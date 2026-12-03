@@ -1,0 +1,625 @@
+export type GradingScale = 'percentage' | 'gpa4';
+
+export interface GpaCourseInput {
+  courseName: string;
+  credits: number | null;
+  grade: number | null;
+}
+
+export interface GpaCalculationInput {
+  scale: GradingScale;
+  previousGpa: number | null;
+  previousCredits: number | null;
+  expectedSemesterCredits?: number | null;
+  courses: GpaCourseInput[];
+}
+
+export interface GpaCalculationResult {
+  valid: boolean;
+  errors: string[];
+  semesterGpa: number | null;
+  cumulativeGpa: number | null;
+  includedCredits: number;
+  totalCumulativeCredits: number;
+  isEstimated: boolean;
+  excludedCoursesCount: number;
+}
+
+export function roundToDecimals(value: number, decimals = 2): number {
+  const factor = Math.pow(10, decimals);
+  return Math.round((value + Number.EPSILON) * factor) / factor;
+}
+
+export function getScaleMax(scale: GradingScale): number {
+  return scale === 'gpa4' ? 4.0 : 100.0;
+}
+
+export function calculateGpa(input: GpaCalculationInput): GpaCalculationResult {
+  const errors: string[] = [];
+  const maxGrade = getScaleMax(input.scale);
+
+  if (input.previousCredits !== null && input.previousCredits < 0) {
+    errors.push('previous_credits_negative');
+  }
+  if (input.previousGpa !== null) {
+    if (input.previousGpa < 0 || input.previousGpa > maxGrade) {
+      errors.push('previous_gpa_out_of_range');
+    }
+    if ((input.previousCredits === null || input.previousCredits === 0) && input.previousGpa > 0) {
+      errors.push('previous_gpa_without_credits');
+    }
+  }
+  if (input.expectedSemesterCredits !== undefined && input.expectedSemesterCredits !== null && input.expectedSemesterCredits < 0) {
+    errors.push('expected_credits_negative');
+  }
+
+  let weightedSum = 0;
+  let includedCredits = 0;
+  let excludedCoursesCount = 0;
+
+  for (const row of input.courses) {
+    if (row.credits === null || Number.isNaN(row.credits)) {
+      if (row.grade !== null) {
+        errors.push('grade_without_credits');
+      } else {
+        excludedCoursesCount++;
+      }
+      continue;
+    }
+    if (row.credits < 0) {
+      errors.push('course_credits_negative');
+      continue;
+    }
+    if (row.credits === 0) {
+      if (row.grade !== null) {
+        excludedCoursesCount++;
+      }
+      continue;
+    }
+    if (row.grade === null || Number.isNaN(row.grade)) {
+      // Missing grade is unknown, NEVER treated as 0
+      excludedCoursesCount++;
+      continue;
+    }
+    if (row.grade < 0 || row.grade > maxGrade) {
+      errors.push('course_grade_out_of_range');
+      continue;
+    }
+    weightedSum += row.grade * row.credits;
+    includedCredits += row.credits;
+  }
+
+  if (errors.length > 0) {
+    return {
+      valid: false,
+      errors: Array.from(new Set(errors)),
+      semesterGpa: null,
+      cumulativeGpa: null,
+      includedCredits: 0,
+      totalCumulativeCredits: 0,
+      isEstimated: false,
+      excludedCoursesCount,
+    };
+  }
+
+  if (includedCredits <= 0) {
+    return {
+      valid: false,
+      errors: ['zero_included_credits'],
+      semesterGpa: null,
+      cumulativeGpa: null,
+      includedCredits: 0,
+      totalCumulativeCredits: 0,
+      isEstimated: excludedCoursesCount > 0,
+      excludedCoursesCount,
+    };
+  }
+
+  const rawSemester = weightedSum / includedCredits;
+  const prevCreds = input.previousCredits ?? 0;
+  const prevGpa = input.previousGpa ?? 0;
+  const totalCumulativeCredits = prevCreds + includedCredits;
+
+  let rawCumulative = rawSemester;
+  if (prevCreds > 0 && input.previousGpa !== null) {
+    rawCumulative = (prevGpa * prevCreds + rawSemester * includedCredits) / totalCumulativeCredits;
+  }
+
+  const expectedCreds = input.expectedSemesterCredits ?? null;
+  const isEstimated =
+    excludedCoursesCount > 0 ||
+    (expectedCreds !== null && expectedCreds > includedCredits);
+
+  return {
+    valid: true,
+    errors: [],
+    semesterGpa: roundToDecimals(rawSemester, 2),
+    cumulativeGpa: roundToDecimals(rawCumulative, 2),
+    includedCredits: roundToDecimals(includedCredits, 2),
+    totalCumulativeCredits: roundToDecimals(totalCumulativeCredits, 2),
+    isEstimated,
+    excludedCoursesCount,
+  };
+}
+
+export interface AcademicTermProgressInput {
+  academicYear: number;
+  termCode: string;
+  trackingState: 'open' | 'closed';
+  registeredCredits: number | null;
+  completedCredits: number | null;
+}
+
+export interface AcademicProgressInput {
+  targetCredits: number | null;
+  baselineCompletedCredits: number | null;
+  terms: AcademicTermProgressInput[];
+}
+
+export interface AcademicProgressSummary {
+  targetCredits: number | null;
+  baselineCompletedCredits: number;
+  termCompletedCredits: number;
+  actualCompletedCredits: number;
+  openPendingCredits: number;
+  projectedCredits: number;
+  remainingCredits: number | null;
+  actualPercent: number | null;
+  projectedPercent: number | null;
+  visualBarPercent: number;
+  exceedsTarget: boolean;
+  hasMissingTermData: boolean;
+}
+
+export function calculateAcademicProgress(input: AcademicProgressInput): AcademicProgressSummary {
+  const baseline = Math.max(0, input.baselineCompletedCredits ?? 0);
+  let termCompleted = 0;
+  let openPending = 0;
+  let hasMissingTermData = false;
+
+  for (const term of input.terms) {
+    if (term.completedCredits === null || term.registeredCredits === null) {
+      hasMissingTermData = true;
+    }
+    const completed = Math.max(0, term.completedCredits ?? 0);
+    const registered = Math.max(0, term.registeredCredits ?? 0);
+    termCompleted += completed;
+
+    // Only OPEN personal tracking terms contribute remaining registered credits to projection
+    if (term.trackingState === 'open') {
+      openPending += Math.max(registered - completed, 0);
+    }
+  }
+
+  const actualCompletedCredits = roundToDecimals(baseline + termCompleted, 2);
+  const projectedCredits = roundToDecimals(actualCompletedCredits + openPending, 2);
+  const target = input.targetCredits !== null && input.targetCredits > 0 ? input.targetCredits : null;
+
+  const remainingCredits = target !== null ? roundToDecimals(Math.max(target - actualCompletedCredits, 0), 2) : null;
+  const actualPercent = target !== null ? roundToDecimals((actualCompletedCredits / target) * 100, 2) : null;
+  const projectedPercent = target !== null ? roundToDecimals((projectedCredits / target) * 100, 2) : null;
+  const exceedsTarget = target !== null && actualCompletedCredits > target;
+  const visualBarPercent = actualPercent !== null ? Math.min(100, Math.max(0, actualPercent)) : 0;
+
+  return {
+    targetCredits: target,
+    baselineCompletedCredits: roundToDecimals(baseline, 2),
+    termCompletedCredits: roundToDecimals(termCompleted, 2),
+    actualCompletedCredits,
+    openPendingCredits: roundToDecimals(openPending, 2),
+    projectedCredits,
+    remainingCredits,
+    actualPercent,
+    projectedPercent,
+    visualBarPercent,
+    exceedsTarget,
+    hasMissingTermData,
+  };
+}
+
+export const TRIAL_DURATION_HOURS = 21 * 24; // 504 hours
+export const MONTHLY_PRICE_USD = 6.0;
+
+export interface SubscriptionSnapshot {
+  trialStartedAt: string;
+  trialEndsAt: string;
+  paidUntil: string | null;
+  autoRenew: boolean;
+}
+
+export interface SubscriptionAccessStatus {
+  accessState: 'active_paid' | 'active_trial' | 'expired';
+  hasToolAccess: boolean;
+  isSimulatedPaid: boolean;
+  remainingMs: number;
+  remainingDays: number;
+  remainingHours: number;
+  activeUntil: string;
+}
+
+export function evaluateSubscriptionStatus(
+  sub: SubscriptionSnapshot,
+  nowMs: number = Date.now(),
+  hasSimulatedTransaction = false
+): SubscriptionAccessStatus {
+  const trialEndMs = Date.parse(sub.trialEndsAt);
+  const paidEndMs = sub.paidUntil ? Date.parse(sub.paidUntil) : 0;
+
+  // Exclusive end boundary: active strictly while nowMs < endMs
+  if (paidEndMs > nowMs) {
+    const remainingMs = paidEndMs - nowMs;
+    return {
+      accessState: 'active_paid',
+      hasToolAccess: true,
+      isSimulatedPaid: hasSimulatedTransaction,
+      remainingMs,
+      remainingDays: Math.floor(remainingMs / (24 * 3600 * 1000)),
+      remainingHours: Math.ceil(remainingMs / (3600 * 1000)),
+      activeUntil: sub.paidUntil!,
+    };
+  }
+
+  if (trialEndMs > nowMs) {
+    const remainingMs = trialEndMs - nowMs;
+    return {
+      accessState: 'active_trial',
+      hasToolAccess: true,
+      isSimulatedPaid: false,
+      remainingMs,
+      remainingDays: Math.floor(remainingMs / (24 * 3600 * 1000)),
+      remainingHours: Math.ceil(remainingMs / (3600 * 1000)),
+      activeUntil: sub.trialEndsAt,
+    };
+  }
+
+  return {
+    accessState: 'expired',
+    hasToolAccess: false,
+    isSimulatedPaid: false,
+    remainingMs: 0,
+    remainingDays: 0,
+    remainingHours: 0,
+    activeUntil: paidEndMs > trialEndMs && sub.paidUntil ? sub.paidUntil : sub.trialEndsAt,
+  };
+}
+
+export const XP_POLICY = {
+  topic_completed: 10,
+  lesson_completed: 15,
+  task_completed: 10,
+  quiz_completed: 20,
+  daily_goal_bonus: 25,
+} as const;
+
+export type XpActivityType = keyof typeof XP_POLICY;
+
+export interface ActivityEntry {
+  activityType: XpActivityType;
+  sourceKey: string;
+  activityDate: string; // YYYY-MM-DD in local timezone at creation time
+  xpAwarded: number;
+}
+
+export interface DailyGoalRecord {
+  goalDate: string; // YYYY-MM-DD
+  targetActivities: number;
+}
+
+export interface DailyProgressSummary {
+  totalXp: number;
+  todayXp: number;
+  todayQualifyingActivities: number;
+  todayTargetActivities: number;
+  todayGoalMet: boolean;
+  currentStreak: number;
+}
+
+export function summarizeDailyMasar(
+  entries: ActivityEntry[],
+  goalsByDate: Record<string, number>,
+  todayDate: string,
+  defaultGoal = 3
+): DailyProgressSummary {
+  let totalXp = 0;
+  let todayXp = 0;
+  let todayQualifyingActivities = 0;
+  const qualifyingCountByDate: Record<string, number> = {};
+
+  for (const e of entries) {
+    totalXp += e.xpAwarded;
+    if (e.activityDate === todayDate) {
+      todayXp += e.xpAwarded;
+    }
+    // Daily goal bonus NEVER counts as a qualifying activity toward the goal itself
+    if (e.activityType !== 'daily_goal_bonus') {
+      qualifyingCountByDate[e.activityDate] = (qualifyingCountByDate[e.activityDate] ?? 0) + 1;
+      if (e.activityDate === todayDate) {
+        todayQualifyingActivities += 1;
+      }
+    }
+  }
+
+  const todayTargetActivities = Math.max(1, goalsByDate[todayDate] ?? defaultGoal);
+  const todayGoalMet = todayQualifyingActivities >= todayTargetActivities;
+
+  // Compute streak backward from today (if today met) or yesterday (if today still in progress)
+  const addDays = (isoDate: string, delta: number): string => {
+    const [y, m, d] = isoDate.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d + delta));
+    return dt.toISOString().slice(0, 10);
+  };
+
+  let streak = 0;
+  let cursor = todayGoalMet ? todayDate : addDays(todayDate, -1);
+  while (true) {
+    const target = Math.max(1, goalsByDate[cursor] ?? defaultGoal);
+    const count = qualifyingCountByDate[cursor] ?? 0;
+    if (count >= target) {
+      streak += 1;
+      cursor = addDays(cursor, -1);
+    } else {
+      break;
+    }
+  }
+
+  return {
+    totalXp,
+    todayXp,
+    todayQualifyingActivities,
+    todayTargetActivities,
+    todayGoalMet,
+    currentStreak: streak,
+  };
+}
+
+export interface TopicQuizStats {
+  topicId: number;
+  topicTitleAr: string;
+  topicTitleEn: string;
+  answeredCount: number;
+  correctCount: number;
+}
+
+export interface TopicPerformanceAnalysis {
+  topicId: number;
+  topicTitleAr: string;
+  topicTitleEn: string;
+  answeredCount: number;
+  correctCount: number;
+  accuracyPercent: number;
+  status: 'insufficient_evidence' | 'good' | 'needs_review' | 'priority_review';
+}
+
+export const MIN_EVIDENCE_QUESTIONS = 3;
+
+export function analyzeQuizPerformance(stats: TopicQuizStats[]): TopicPerformanceAnalysis[] {
+  return stats.map((s) => {
+    const accuracyPercent = s.answeredCount > 0 ? roundToDecimals((s.correctCount / s.answeredCount) * 100, 1) : 0;
+    let status: TopicPerformanceAnalysis['status'] = 'insufficient_evidence';
+    if (s.answeredCount >= MIN_EVIDENCE_QUESTIONS) {
+      if (accuracyPercent >= 80) status = 'good';
+      else if (accuracyPercent >= 60) status = 'needs_review';
+      else status = 'priority_review';
+    }
+    return {
+      ...s,
+      accuracyPercent,
+      status,
+    };
+  });
+}
+
+export interface RecommendationCandidate {
+  id: number;
+  type: 'resource' | 'path';
+  titleAr: string;
+  titleEn: string;
+  matchesMajor: boolean;
+  matchesCurrentCourses: boolean;
+  matchesLevelNeed: boolean;
+  matchesInterests: boolean;
+  hasQualitySignal: boolean;
+}
+
+export interface RankedRecommendation extends RecommendationCandidate {
+  reasonCodes: string[];
+  score: number;
+}
+
+export function computeLocalRecommendations(
+  candidates: RecommendationCandidate[],
+  availableSignals: {
+    hasMajor: boolean;
+    hasCurrentCourses: boolean;
+    hasLevelNeed: boolean;
+    hasInterests: boolean;
+    hasQualitySignals: boolean;
+  }
+): RankedRecommendation[] {
+  const rawWeights = {
+    major: availableSignals.hasMajor ? 35 : 0,
+    courses: availableSignals.hasCurrentCourses ? 30 : 0,
+    level: availableSignals.hasLevelNeed ? 15 : 0,
+    interests: availableSignals.hasInterests ? 15 : 0,
+    quality: availableSignals.hasQualitySignals ? 5 : 0,
+  };
+  const weightSum = rawWeights.major + rawWeights.courses + rawWeights.level + rawWeights.interests + rawWeights.quality;
+
+  if (weightSum === 0) {
+    return candidates.map((c) => ({
+      ...c,
+      reasonCodes: ['general_published'],
+      score: 0,
+    }));
+  }
+
+  const results = candidates.map((c) => {
+    let earned = 0;
+    const reasonCodes: string[] = [];
+    if (rawWeights.major > 0 && c.matchesMajor) {
+      earned += rawWeights.major;
+      reasonCodes.push('major_match');
+    }
+    if (rawWeights.courses > 0 && c.matchesCurrentCourses) {
+      earned += rawWeights.courses;
+      reasonCodes.push('current_course_match');
+    }
+    if (rawWeights.level > 0 && c.matchesLevelNeed) {
+      earned += rawWeights.level;
+      reasonCodes.push('level_need_match');
+    }
+    if (rawWeights.interests > 0 && c.matchesInterests) {
+      earned += rawWeights.interests;
+      reasonCodes.push('interest_match');
+    }
+    if (rawWeights.quality > 0 && c.hasQualitySignal) {
+      earned += rawWeights.quality;
+      reasonCodes.push('verified_quality');
+    }
+    const normalizedScore = roundToDecimals((earned / weightSum) * 100, 1);
+    return {
+      ...c,
+      reasonCodes: reasonCodes.length > 0 ? reasonCodes : ['general_published'],
+      score: normalizedScore,
+    };
+  });
+
+  return results.sort((a, b) => b.score - a.score || a.id - b.id);
+}
+
+export interface StudyPlannerTopic {
+  topicId: number;
+  titleAr: string;
+  titleEn: string;
+  estimatedMinutes: number;
+  accuracyPercent: number | null; // null if no sufficient evidence
+}
+
+export interface StudySessionProposal {
+  date: string; // YYYY-MM-DD
+  startTime: string; // HH:MM
+  endTime: string; // HH:MM
+  topicId: number;
+  titleAr: string;
+  titleEn: string;
+  durationMinutes: number;
+  priority: 'high' | 'medium' | 'normal';
+  hasConflict: boolean;
+}
+
+export interface StudyPlanProposalResult {
+  valid: boolean;
+  error?: string;
+  insufficientTime: boolean;
+  totalRequiredMinutes: number;
+  totalAvailableMinutes: number;
+  sessions: StudySessionProposal[];
+}
+
+export function generateLocalStudyPlan(params: {
+  todayDate: string;
+  examDate: string;
+  dailyMinutes: number;
+  preferredStartHour?: number;
+  busyDates?: Record<string, Array<{ startHour: number; endHour: number }>>;
+  topics: StudyPlannerTopic[];
+}): StudyPlanProposalResult {
+  if (params.dailyMinutes <= 0) {
+    return { valid: false, error: 'invalid_daily_minutes', insufficientTime: false, totalRequiredMinutes: 0, totalAvailableMinutes: 0, sessions: [] };
+  }
+  if (params.topics.length === 0) {
+    return { valid: false, error: 'no_topics_selected', insufficientTime: false, totalRequiredMinutes: 0, totalAvailableMinutes: 0, sessions: [] };
+  }
+  const todayMs = Date.parse(params.todayDate + 'T00:00:00Z');
+  const examMs = Date.parse(params.examDate + 'T00:00:00Z');
+  if (Number.isNaN(todayMs) || Number.isNaN(examMs) || examMs <= todayMs) {
+    return { valid: false, error: 'invalid_exam_date', insufficientTime: false, totalRequiredMinutes: 0, totalAvailableMinutes: 0, sessions: [] };
+  }
+
+  const daysUntilExam = Math.max(1, Math.floor((examMs - todayMs) / (24 * 3600 * 1000)));
+  const totalAvailableMinutes = daysUntilExam * params.dailyMinutes;
+  const totalRequiredMinutes = params.topics.reduce((acc, t) => acc + Math.max(20, t.estimatedMinutes), 0);
+
+  // Prioritize lowest accuracy first, then unknown, then highest accuracy
+  const prioritized = [...params.topics].sort((a, b) => {
+    const scoreA = a.accuracyPercent === null ? 65 : a.accuracyPercent;
+    const scoreB = b.accuracyPercent === null ? 65 : b.accuracyPercent;
+    return scoreA - scoreB;
+  });
+
+  const sessions: StudySessionProposal[] = [];
+  const remainingMinutesPerDay: number[] = Array(daysUntilExam).fill(params.dailyMinutes);
+  const startBaseHour = params.preferredStartHour ?? 17;
+
+  const formatDate = (offsetDays: number): string => {
+    const dt = new Date(todayMs + offsetDays * 24 * 3600 * 1000);
+    return dt.toISOString().slice(0, 10);
+  };
+
+  const toHHMM = (totalMinsFromMidnight: number): string => {
+    const h = Math.floor(totalMinsFromMidnight / 60) % 24;
+    const m = totalMinsFromMidnight % 60;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  };
+
+  // Distribute topics using spaced slots across available days
+  let dayCursor = 0;
+  for (const topic of prioritized) {
+    let minsLeft = Math.max(20, topic.estimatedMinutes);
+    const priority: StudySessionProposal['priority'] =
+      topic.accuracyPercent !== null && topic.accuracyPercent < 60
+        ? 'high'
+        : topic.accuracyPercent !== null && topic.accuracyPercent < 80
+        ? 'medium'
+        : 'normal';
+
+    let guard = 0;
+    while (minsLeft > 0 && guard < daysUntilExam * 2) {
+      guard++;
+      const dIdx = dayCursor % daysUntilExam;
+      dayCursor++;
+      const cap = remainingMinutesPerDay[dIdx];
+      if (cap <= 0) continue;
+
+      const chunk = Math.min(minsLeft, cap, 60);
+      const usedToday = params.dailyMinutes - cap;
+      const startMins = startBaseHour * 60 + usedToday;
+      const endMins = startMins + chunk;
+      const dateStr = formatDate(dIdx);
+
+      const busySlots = params.busyDates?.[dateStr] ?? [];
+      const sHour = startMins / 60;
+      const eHour = endMins / 60;
+      const hasConflict = busySlots.some((b) => sHour < b.endHour && eHour > b.startHour);
+
+      sessions.push({
+        date: dateStr,
+        startTime: toHHMM(startMins),
+        endTime: toHHMM(endMins),
+        topicId: topic.topicId,
+        titleAr: topic.titleAr,
+        titleEn: topic.titleEn,
+        durationMinutes: chunk,
+        priority,
+        hasConflict,
+      });
+
+      remainingMinutesPerDay[dIdx] -= chunk;
+      minsLeft -= chunk;
+    }
+  }
+
+  return {
+    valid: true,
+    insufficientTime: totalRequiredMinutes > totalAvailableMinutes,
+    totalRequiredMinutes,
+    totalAvailableMinutes,
+    sessions: sessions.sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime)),
+  };
+}
+
+export function isMedicalProgram(programNameAr?: string | null, programNameEn?: string | null, customMajor?: string | null): boolean {
+  const combined = `${programNameAr ?? ''} ${programNameEn ?? ''} ${customMajor ?? ''}`.toLowerCase();
+  const medicalKeywords = ['طب', 'تمريض', 'صيدلة', 'medicine', 'nursing', 'pharmacy', 'medical'];
+  return medicalKeywords.some((kw) => combined.includes(kw));
+}

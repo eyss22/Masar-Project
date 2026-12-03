@@ -1,0 +1,199 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  analyzeQuizPerformance,
+  calculateAcademicProgress,
+  calculateGpa,
+  computeLocalRecommendations,
+  evaluateSubscriptionStatus,
+  generateLocalStudyPlan,
+  isMedicalProgram,
+  summarizeDailyMasar,
+  XP_POLICY,
+} from './academicMath';
+
+test('GPA-01 reference weighted percentage calculation (82% on 60h + 9h @ 90/85/95 => 90.00% sem, 83.04% cum)', () => {
+  const res = calculateGpa({
+    scale: 'percentage',
+    previousGpa: 82,
+    previousCredits: 60,
+    courses: [
+      { courseName: 'C1', credits: 3, grade: 90 },
+      { courseName: 'C2', credits: 3, grade: 85 },
+      { courseName: 'C3', credits: 3, grade: 95 },
+    ],
+  });
+  assert.equal(res.valid, true);
+  assert.equal(res.semesterGpa, 90);
+  assert.equal(res.cumulativeGpa, 83.04);
+  assert.equal(res.includedCredits, 9);
+  assert.equal(res.totalCumulativeCredits, 69);
+  assert.equal(res.isEstimated, false);
+});
+
+test('GPA-07 weighted difference (3h @ 90 + 1h @ 70 => 85%, not 80%)', () => {
+  const res = calculateGpa({
+    scale: 'percentage',
+    previousGpa: null,
+    previousCredits: 0,
+    courses: [
+      { courseName: 'Major', credits: 3, grade: 90 },
+      { courseName: 'Lab', credits: 1, grade: 70 },
+    ],
+  });
+  assert.equal(res.valid, true);
+  assert.equal(res.semesterGpa, 85);
+  assert.equal(res.cumulativeGpa, 85);
+});
+
+test('GPA-06 missing grade is unknown (excluded, marks estimated) and never treated as 0', () => {
+  const res = calculateGpa({
+    scale: 'gpa4',
+    previousGpa: 3.5,
+    previousCredits: 30,
+    expectedSemesterCredits: 9,
+    courses: [
+      { courseName: 'Algo', credits: 3, grade: 3.8 },
+      { courseName: 'OS', credits: 3, grade: null },
+    ],
+  });
+  assert.equal(res.valid, true);
+  assert.equal(res.semesterGpa, 3.8);
+  assert.equal(res.includedCredits, 3);
+  assert.equal(res.isEstimated, true);
+  assert.equal(res.excludedCoursesCount, 1);
+});
+
+test('GPA validation rejects negative credits, out-of-range grades, and zero denominator', () => {
+  const neg = calculateGpa({
+    scale: 'gpa4',
+    previousGpa: 3.0,
+    previousCredits: 10,
+    courses: [{ courseName: 'Bad', credits: -3, grade: 3.5 }],
+  });
+  assert.equal(neg.valid, false);
+  assert.ok(neg.errors.includes('course_credits_negative'));
+
+  const outOfRange = calculateGpa({
+    scale: 'gpa4',
+    previousGpa: 3.0,
+    previousCredits: 10,
+    courses: [{ courseName: 'TooHigh', credits: 3, grade: 4.5 }],
+  });
+  assert.equal(outOfRange.valid, false);
+  assert.ok(outOfRange.errors.includes('course_grade_out_of_range'));
+
+  const zeroDenom = calculateGpa({
+    scale: 'percentage',
+    previousGpa: null,
+    previousCredits: 0,
+    courses: [{ courseName: 'Pending', credits: 3, grade: null }],
+  });
+  assert.equal(zeroDenom.valid, false);
+  assert.ok(zeroDenom.errors.includes('zero_included_credits'));
+});
+
+test('PROG reference scenario: baseline 60, open term reg 18 comp 15, target 130 => Actual 75, Projected 78, Remaining 55', () => {
+  const openSummary = calculateAcademicProgress({
+    targetCredits: 130,
+    baselineCompletedCredits: 60,
+    terms: [
+      {
+        academicYear: 2026,
+        termCode: 'fall',
+        trackingState: 'open',
+        registeredCredits: 18,
+        completedCredits: 15,
+      },
+    ],
+  });
+  assert.equal(openSummary.actualCompletedCredits, 75);
+  assert.equal(openSummary.projectedCredits, 78);
+  assert.equal(openSummary.remainingCredits, 55);
+  assert.equal(openSummary.actualPercent, 57.69);
+  assert.equal(openSummary.projectedPercent, 60);
+
+  // Closing the term with 15 completed removes the 3 projected credits
+  const closedSummary = calculateAcademicProgress({
+    targetCredits: 130,
+    baselineCompletedCredits: 60,
+    terms: [
+      {
+        academicYear: 2026,
+        termCode: 'fall',
+        trackingState: 'closed',
+        registeredCredits: 18,
+        completedCredits: 15,
+      },
+    ],
+  });
+  assert.equal(closedSummary.actualCompletedCredits, 75);
+  assert.equal(closedSummary.projectedCredits, 75);
+});
+
+test('SUB-03 trial end boundary is exclusive at exact 504h UTC timestamp', () => {
+  const sub = {
+    trialStartedAt: '2026-11-01T00:00:00.000Z',
+    trialEndsAt: '2026-11-22T00:00:00.000Z',
+    paidUntil: null,
+    autoRenew: false,
+  };
+  const oneSecondBefore = Date.parse('2026-11-21T23:59:59.000Z');
+  const exactEnd = Date.parse('2026-11-22T00:00:00.000Z');
+  assert.equal(evaluateSubscriptionStatus(sub, oneSecondBefore).accessState, 'active_trial');
+  assert.equal(evaluateSubscriptionStatus(sub, oneSecondBefore).hasToolAccess, true);
+  assert.equal(evaluateSubscriptionStatus(sub, exactEnd).accessState, 'expired');
+  assert.equal(evaluateSubscriptionStatus(sub, exactEnd).hasToolAccess, false);
+});
+
+test('DAILY XP policy: 10+15+10+25=60 XP, bonus does not count toward goal count, past streak unaffected by today goal change', () => {
+  const entries = [
+    { activityType: 'topic_completed' as const, sourceKey: 'topic:1', activityDate: '2026-11-30', xpAwarded: XP_POLICY.topic_completed },
+    { activityType: 'lesson_completed' as const, sourceKey: 'lesson:1', activityDate: '2026-11-30', xpAwarded: XP_POLICY.lesson_completed },
+    { activityType: 'task_completed' as const, sourceKey: 'task:1', activityDate: '2026-11-30', xpAwarded: XP_POLICY.task_completed },
+    { activityType: 'daily_goal_bonus' as const, sourceKey: 'bonus:2026-11-30', activityDate: '2026-11-30', xpAwarded: XP_POLICY.daily_goal_bonus },
+  ];
+  const summary = summarizeDailyMasar(entries, { '2026-11-30': 3 }, '2026-11-30', 3);
+  assert.equal(summary.totalXp, 60);
+  assert.equal(summary.todayQualifyingActivities, 3);
+  assert.equal(summary.todayGoalMet, true);
+  assert.equal(summary.currentStreak, 1);
+});
+
+test('INTEL performance analysis enforces minimum evidence threshold and study planner warns on insufficient time', () => {
+  const perf = analyzeQuizPerformance([
+    { topicId: 1, topicTitleAr: 'تراكيب', topicTitleEn: 'DS', answeredCount: 2, correctCount: 0 },
+    { topicId: 2, topicTitleAr: 'قواعد', topicTitleEn: 'DB', answeredCount: 5, correctCount: 4 },
+    { topicId: 3, topicTitleAr: 'شبكات', topicTitleEn: 'Net', answeredCount: 4, correctCount: 1 },
+  ]);
+  assert.equal(perf[0].status, 'insufficient_evidence');
+  assert.equal(perf[1].status, 'good');
+  assert.equal(perf[2].status, 'priority_review');
+
+  const plan = generateLocalStudyPlan({
+    todayDate: '2026-12-01',
+    examDate: '2026-12-03', // 2 days = 120 mins
+    dailyMinutes: 60,
+    topics: [
+      { topicId: 1, titleAr: 'موضوع 1', titleEn: 'T1', estimatedMinutes: 90, accuracyPercent: 50 },
+      { topicId: 2, titleAr: 'موضوع 2', titleEn: 'T2', estimatedMinutes: 60, accuracyPercent: 85 },
+    ],
+  });
+  assert.equal(plan.valid, true);
+  assert.equal(plan.insufficientTime, true);
+  assert.ok(plan.sessions.length >= 2);
+});
+
+test('INTEL recommendation re-normalizes missing signals and medical dictionary eligibility checks program accurately', () => {
+  const recs = computeLocalRecommendations(
+    [
+      { id: 1, type: 'resource', titleAr: 'A', titleEn: 'A', matchesMajor: true, matchesCurrentCourses: false, matchesLevelNeed: false, matchesInterests: false, hasQualitySignal: false },
+      { id: 2, type: 'resource', titleAr: 'B', titleEn: 'B', matchesMajor: true, matchesCurrentCourses: true, matchesLevelNeed: false, matchesInterests: false, hasQualitySignal: false },
+    ],
+    { hasMajor: true, hasCurrentCourses: true, hasLevelNeed: false, hasInterests: false, hasQualitySignals: false }
+  );
+  assert.equal(recs[0].id, 2);
+  assert.equal(recs[0].score, 100);
+  assert.equal(isMedicalProgram('التمريض', 'Nursing', null), true);
+  assert.equal(isMedicalProgram('نظم المعلومات الإدارية', 'MIS', null), false);
+});

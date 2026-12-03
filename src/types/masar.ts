@@ -1,0 +1,84 @@
+export type Locale = 'ar' | 'en';
+
+export type NavSection =
+  | 'dashboard'
+  | 'daily'
+  | 'plan'
+  | 'progress'
+  | 'calendar'
+  | 'gpa'
+  | 'library'
+  | 'explore'
+  | 'guidance'
+  | 'intelligence'
+  | 'notifications'
+  | 'profile'
+  | 'subscription'
+  | 'admin';
+
+export interface AuthUser {
+  id: number;
+  fullName: string;
+  email: string;
+  role: 'student' | 'super_admin';
+  locale: Locale;
+  timezone: string;
+  emailVerified: boolean;
+  mfaVerified: boolean;
+}
+
+export interface UserPreferences {
+  notifyReminders: boolean;
+  notifyDailyGoal: boolean;
+  notifySubscription: boolean;
+  interests: string[];
+  onboardingSkipped: boolean;
+}
+
+export interface AcademicProfile {
+  id: number;
+  userId: number;
+  programId: number | null;
+  degreeId: number | null;
+  degreeCode: string | null;
+  degreeNameAr: string | null;
+  degreeNameEn: string | null;
+  programNameAr: string | null;
+  programNameEn: string | null;
+  collegeNameAr: string | null;
+  collegeNameEn: string | null;
+  universityNameAr: string | null;
+  universityNameEn: string | null;
+  universityCustom: string | null;
+  collegeCustom: string | null;
+  majorCustom: string | null;
+  admissionYear: number | null;
+  currentLevel: number | null;
+  currentTerm: number | null;
+  isMedical: boolean;
+}
+
+export interface SubscriptionSummary {
+  subscriptionId: number;
+  trialStartedAt: string;
+  trialEndsAt: string;
+  paidUntil: string | null;
+  autoRenew: boolean;
+  accessState: 'active_paid' | 'active_trial' | 'expired';
+  hasToolAccess: boolean;
+  isSimulatedPaid: boolean;
+  remainingMs: number;
+  remainingDays: number;
+  remainingHours: number;
+  activeUntil: string;
+}
+
+export interface MeResponse {
+  authenticated: boolean;
+  user?: AuthUser;
+  preferences?: UserPreferences | null;
+  academicProfile?: AcademicProfile | null;
+  subscription?: SubscriptionSummary | null;
+  unreadNotifications?: number;
+  featureFlags: Record<string, boolean>;
+}

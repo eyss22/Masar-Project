@@ -1,0 +1,108 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    /* MASAR Modern SaaS Canvas & Scholarly Identity (60-30-10 discipline) */
+    --masar-bg: #f8fafc;
+    --masar-surface: #ffffff;
+    --masar-surface-subtle: #f1f5f9;
+    --masar-border: #e2e8f0;
+    --masar-border-strong: #cbd5e1;
+
+    --masar-ink: #0f172a;
+    --masar-muted: #475569;
+    --masar-subtle-ink: #64748b;
+
+    --masar-primary: #1e3a5f;
+    --masar-primary-hover: #152a45;
+    --masar-secondary: #0f766e;
+    --masar-accent: #d97706;
+    --masar-danger: #b91c1c;
+
+    /* Architectural Shape & Elevation Tokens */
+    --masar-radius-sm: 0.375rem;
+    --masar-radius-md: 0.5rem;
+    --masar-radius-lg: 0.75rem;
+
+    /* Motion Tokens */
+    --masar-ease: cubic-bezier(0.16, 1, 0.3, 1);
+    --masar-duration: 160ms;
+  }
+
+  html[dir="rtl"] body {
+    font-family: 'IBM Plex Sans Arabic', 'Readex Pro', system-ui, -apple-system, sans-serif;
+    line-height: 1.65;
+  }
+
+  html[dir="ltr"] body {
+    font-family: 'Manrope', 'IBM Plex Sans Arabic', system-ui, -apple-system, sans-serif;
+    line-height: 1.58;
+  }
+
+  h1, h2, h3 {
+    text-wrap: balance;
+    font-family: 'Readex Pro', 'IBM Plex Sans Arabic', 'Manrope', sans-serif;
+  }
+
+  /* Tabular numerals only — never override font-family to monospace on Arabic words */
+  .font-tabular,
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .font-code {
+    font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    transition-property: color, background-color, border-color, opacity, transform;
+    transition-duration: var(--masar-duration);
+    transition-timing-function: var(--masar-ease);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--masar-primary);
+    outline-offset: 2px;
+  }
+}
+
+@keyframes masar-float {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes masar-wave {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-7deg);
+  }
+}
+
+.masar-companion-float {
+  animation: masar-float 4.2s ease-in-out infinite;
+}
+
+.masar-companion-wave {
+  transform-origin: 78% 60%;
+  animation: masar-wave 2.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

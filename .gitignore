@@ -1,0 +1,15 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+storage/
+!php-xampp/storage/
+!php-xampp/storage/.gitkeep
+.playwright-cli/
+releases/
+.aistudio/
+masar-complete.zip

@@ -1,0 +1,91 @@
+:root {
+  --masar-bg: #FAF9F6;
+  --masar-surface: #FFFFFF;
+  --masar-surface-subtle: #F3F1EC;
+  --masar-border: #E5E2DC;
+  --masar-ink: #18181B;
+  --masar-muted: #52525B;
+  --masar-primary: #1E3A5F;
+  --masar-primary-hover: #152A45;
+  --masar-secondary: #1B5E4B;
+  --masar-accent: #B45309;
+  --masar-danger: #991B1B;
+  --masar-radius-md: 0.5rem;
+  --masar-radius-lg: 0.75rem;
+  --masar-ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+body {
+  background-color: var(--masar-bg);
+  color: var(--masar-ink);
+  font-family: 'IBM Plex Sans Arabic', 'Readex Pro', 'Manrope', system-ui, sans-serif;
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4 {
+  font-family: 'Readex Pro', 'IBM Plex Sans Arabic', 'Manrope', sans-serif;
+}
+
+.font-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.masar-surface {
+  background: var(--masar-surface);
+  border: 1px solid var(--masar-border);
+  border-radius: var(--masar-radius-lg);
+}
+
+.masar-topbar {
+  background: rgba(250, 249, 246, 0.95);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--masar-border);
+  height: 58px;
+}
+
+.masar-nav-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5625rem 0.75rem;
+  border-radius: var(--masar-radius-md);
+  color: var(--masar-muted);
+  text-decoration: none;
+  font-size: 0.85rem;
+  font-weight: 500;
+  transition: background-color 150ms var(--masar-ease), color 150ms var(--masar-ease);
+}
+
+.masar-nav-link:hover {
+  background-color: var(--masar-surface-subtle);
+  color: var(--masar-ink);
+}
+
+.masar-nav-link.active {
+  background-color: #F0EDE6;
+  color: var(--masar-ink);
+  font-weight: 600;
+}
+
+.btn-masar-primary {
+  background-color: var(--masar-primary);
+  border-color: var(--masar-primary);
+  color: #FFFFFF;
+  border-radius: var(--masar-radius-md);
+  font-weight: 600;
+}
+
+.btn-masar-primary:hover {
+  background-color: var(--masar-primary-hover);
+  border-color: var(--masar-primary-hover);
+  color: #FFFFFF;
+}
+
+.btn-masar-secondary {
+  background-color: var(--masar-secondary);
+  border-color: var(--masar-secondary);
+  color: #FFFFFF;
+  border-radius: var(--masar-radius-md);
+  font-weight: 600;
+}
