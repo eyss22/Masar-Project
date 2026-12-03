@@ -533,7 +533,7 @@ export const AcademicProgressView: React.FC<{ locale: Locale }> = ({ locale }) =
                       type="button"
                       onClick={() => void handleDeleteTerm(tm.id)}
                       aria-label={`${isAr ? 'حذف الفصل' : 'Delete term'} ${tm.academic_year}`}
-                      className="p-2 rounded-lg text-[#B91C1C] hover:bg-red-50 min-h-[36px] min-w-[36px] inline-flex items-center justify-center"
+                      className="p-2 rounded-lg text-[#B91C1C] hover:bg-red-50 min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] inline-flex items-center justify-center"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>

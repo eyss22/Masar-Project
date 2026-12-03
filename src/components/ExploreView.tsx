@@ -249,7 +249,7 @@ export const ExploreView: React.FC<{ locale: Locale }> = ({ locale }) => {
                     <button
                       type="button"
                       onClick={() => setSelectedPathId(p.id)}
-                      className="px-3.5 py-2 rounded-xl border border-[#CBD5E1] text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC] min-h-[38px]"
+                      className="px-3.5 py-2 rounded-xl border border-[#CBD5E1] text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC] min-h-[44px] sm:min-h-[38px]"
                     >
                       {isAr ? 'استعراض الدروس' : 'View Curriculum'}
                     </button>
@@ -257,7 +257,7 @@ export const ExploreView: React.FC<{ locale: Locale }> = ({ locale }) => {
                       <button
                         type="button"
                         onClick={() => void handleEnroll(p.id)}
-                        className="px-4 py-2 rounded-xl bg-[#1E3A5F] text-white text-xs font-semibold hover:bg-[#152A45] min-h-[38px]"
+                        className="px-4 py-2 rounded-xl bg-[#1E3A5F] text-white text-xs font-semibold hover:bg-[#152A45] min-h-[44px] sm:min-h-[38px]"
                       >
                         {isAr ? 'الالتحاق بالمسار' : 'Enroll in Path'}
                       </button>
@@ -285,7 +285,7 @@ export const ExploreView: React.FC<{ locale: Locale }> = ({ locale }) => {
             <button
               type="button"
               onClick={() => setSelectedPathId(null)}
-              className="px-4 py-2 rounded-xl border border-[#CBD5E1] text-xs font-semibold hover:bg-[#F8FAFC] min-h-[38px]"
+              className="px-4 py-2 rounded-xl border border-[#CBD5E1] text-xs font-semibold hover:bg-[#F8FAFC] min-h-[44px] sm:min-h-[38px]"
             >
               {isAr ? 'عودة للمسارات' : 'Back to Paths'}
             </button>
@@ -298,7 +298,7 @@ export const ExploreView: React.FC<{ locale: Locale }> = ({ locale }) => {
                 <button
                   type="button"
                   onClick={() => void handleEnroll(activePath.id)}
-                  className="px-3.5 py-2 rounded-xl bg-[#1E3A5F] text-white text-xs font-semibold"
+                  className="px-3.5 py-2 rounded-xl bg-[#1E3A5F] text-white text-xs font-semibold min-h-[44px] sm:min-h-[38px]"
                 >
                   {isAr ? 'الالتحاق الآن' : 'Enroll Now'}
                 </button>
@@ -314,7 +314,7 @@ export const ExploreView: React.FC<{ locale: Locale }> = ({ locale }) => {
               .map((lv) => (
                 <div key={lv.id} className="space-y-4">
                   <h3 className="text-sm font-bold text-[#1E3A5F]">{isAr ? lv.title_ar : lv.title_en}</h3>
-                  <div className="space-y-4 border-s-2 border-[#E2E8F0] ps-4">
+                  <div className="space-y-4 ps-3 sm:ps-4">
                     {data.stages
                       .filter((st) => st.level_id === lv.id)
                       .map((st) => (
@@ -342,7 +342,7 @@ export const ExploreView: React.FC<{ locale: Locale }> = ({ locale }) => {
                                     <button
                                       type="button"
                                       onClick={() => void handleCompleteLesson(ls.id)}
-                                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold shrink-0 min-h-[38px] ${
+                                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold shrink-0 min-h-[44px] sm:min-h-[38px] ${
                                         ls.completed
                                           ? 'bg-[#F0FDFA] text-[#0F766E] border border-[#99F6E4]'
                                           : 'bg-[#0F766E] text-white hover:bg-[#115E59]'
@@ -409,15 +409,19 @@ export const ExploreView: React.FC<{ locale: Locale }> = ({ locale }) => {
                       ? 'مدفوع / غير محدد'
                       : 'Paid / Unspecified'}
                   </span>
-                  <a
-                    href={o.external_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-[#1E3A5F] font-semibold hover:underline"
-                  >
-                    <span>{isAr ? 'الرابط الرسمي' : 'Official Link'}</span>
-                    <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                  </a>
+                  {/^https?:\/\//i.test(o.external_url) ? (
+                    <a
+                      href={o.external_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[#1E3A5F] font-semibold hover:underline"
+                    >
+                      <span>{isAr ? 'الرابط الرسمي' : 'Official Link'}</span>
+                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                    </a>
+                  ) : (
+                    <span className="text-[#475569]">{isAr ? 'رابط غير متاح' : 'Link unavailable'}</span>
+                  )}
                 </div>
               </Surface>
             ))}

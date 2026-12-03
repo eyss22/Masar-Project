@@ -144,7 +144,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     },
   };
 
-  const activeCompanion = companionConfig[data.mascotMood];
+  const effectiveMood = data.mascotMood === 'trial_ending' ? 'welcome' : data.mascotMood;
+  const activeCompanion = companionConfig[effectiveMood];
 
   const contextLabel = data.profile
     ? isAr
@@ -154,7 +155,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     ? 'لم يكتمل التخصيص الأكاديمي بعد'
     : 'Academic context not set yet';
 
-  const sub = data.subscription;
   const ArrowIcon = isAr ? ArrowUpLeft : ArrowUpRight;
   const dailyPct = Math.min(
     100,
@@ -164,36 +164,25 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Header Row */}
-      <header className="pb-5 border-b border-[#E2E8F0] flex flex-col md:flex-row items-start md:items-end justify-between gap-4">
+      <header className="pb-5 border-b border-[#DCE6F2] flex flex-col md:flex-row items-start md:items-end justify-between gap-4">
         <div className="min-w-0">
           <div className="text-xs font-semibold text-[#0F766E] mb-1">{contextLabel}</div>
-          <h1 className="text-2xl lg:text-[26px] font-bold tracking-tight text-[#0F172A]">
+          <h1 className="text-2xl lg:text-[26px] font-bold tracking-tight text-[#152033]">
             {isAr ? `مرحبًا، ${user.fullName}` : `Welcome back, ${user.fullName}`}
           </h1>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {!data.profile && (
+        {!data.profile && (
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={onStartOnboarding}
-              className="px-4 py-2 min-h-[38px] rounded-lg bg-[#1E3A5F] text-white text-xs font-semibold hover:bg-[#152A45] whitespace-nowrap"
+              className="px-4 py-2 min-h-[44px] sm:min-h-[38px] rounded-lg bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF] whitespace-nowrap"
             >
               {isAr ? 'إكمال التخصيص الأكاديمي' : 'Complete Academic Setup'}
             </button>
-          )}
-          <button
-            type="button"
-            onClick={() => onNavigate('subscription')}
-            className="px-3.5 py-2 min-h-[38px] rounded-lg border border-[#E2E8F0] bg-white text-xs font-medium text-[#475569] hover:text-[#0F172A] hover:bg-[#F1F5F9] whitespace-nowrap font-tabular"
-          >
-            {sub?.accessState === 'active_trial' &&
-              (isAr ? `التجربة المجانية: ${sub.remainingDays} يوم` : `Free Trial: ${sub.remainingDays}d left`)}
-            {sub?.accessState === 'active_paid' &&
-              (isAr ? `اشتراك نشط (محاكاة): ${sub.remainingDays} يوم` : `Simulated Paid: ${sub.remainingDays}d`)}
-            {sub?.accessState === 'expired' && strings.expiredLabel}
-          </button>
-        </div>
+          </div>
+        )}
       </header>
 
       {/* «رفيق مسار» Dynamic Companion Strip */}
@@ -209,7 +198,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('intelligence')}
-              className="px-3.5 py-2 rounded-lg bg-[#1E3A5F] text-white text-xs font-semibold hover:bg-[#152A45] whitespace-nowrap min-h-[36px]"
+              className="px-3.5 py-2 rounded-lg bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#152A45] whitespace-nowrap min-h-[44px] sm:min-h-[36px]"
             >
               {isAr ? 'تنظيم المراجعة' : 'Plan Review'}
             </button>
@@ -217,7 +206,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('daily')}
-              className="px-3.5 py-2 rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A] text-xs font-semibold hover:bg-[#F1F5F9] whitespace-nowrap min-h-[36px]"
+              className="px-3.5 py-2 rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A] text-xs font-semibold hover:bg-[#F1F5F9] whitespace-nowrap min-h-[44px] sm:min-h-[36px]"
             >
               {isAr ? 'سجل اليوم' : 'Daily Habits'}
             </button>
@@ -241,13 +230,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 targetCredits={data.progressSummary.targetCredits}
               />
             ) : (
-              <div className="text-sm text-[#64748B] py-4">{strings.notSet}</div>
+              <div className="text-sm text-[#475569] py-4">{strings.notSet}</div>
             )}
           </div>
           <button
             type="button"
             onClick={() => onNavigate('progress')}
-            className="pt-3 border-t border-[#F1F5F9] text-xs font-semibold text-[#1E3A5F] flex items-center justify-between hover:underline"
+            className="pt-3 border-t border-[#F1F5F9] text-xs font-semibold text-[#1D4ED8] flex items-center justify-between hover:underline min-h-[44px] sm:min-h-[36px]"
           >
             <span>{isAr ? 'تفاصيل التقدم الأكاديمي' : 'View Academic Progress'}</span>
             <ArrowIcon className="w-3.5 h-3.5" />
@@ -264,11 +253,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <>
                 <div dir="ltr" className="text-3xl font-bold font-tabular text-[#0F172A] inline-block">
                   {data.lastReliableGpa.value}
-                  <span className="text-sm font-normal text-[#64748B] ml-1">
+                  <span className="text-sm font-normal text-[#475569] ms-1">
                     {data.lastReliableGpa.scale === 'percentage' ? '%' : '/ 4.00'}
                   </span>
                 </div>
-                <div className="text-xs text-[#64748B] mt-2.5 leading-relaxed">
+                <div className="text-xs text-[#475569] mt-2.5 leading-relaxed">
                   {strings.studentEnteredNote} ·{' '}
                   {(() => {
                     const src = data.lastReliableGpa.sourceLabel;
@@ -285,8 +274,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </>
             ) : (
               <>
-                <div className="text-xl font-bold text-[#64748B]">{strings.notSet}</div>
-                <div className="text-xs text-[#64748B] mt-1.5">
+                <div className="text-xl font-bold text-[#475569]">{strings.notSet}</div>
+                <div className="text-xs text-[#475569] mt-1.5">
                   {isAr ? 'لا يُعرض صفر عند غياب المعدل الفعلي.' : 'Unknown GPA is never shown as 0.'}
                 </div>
               </>
@@ -323,14 +312,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <div className="w-full h-2 rounded-full bg-[#E2E8F0] mt-3.5 overflow-hidden">
               <div className="h-full bg-[#0F766E] rounded-full" style={{ width: `${dailyPct}%` }} />
             </div>
-            <div className="text-[11px] text-[#64748B] mt-2 font-tabular">
+            <div className="text-[11px] text-[#475569] mt-2 font-tabular">
               {isAr ? `نقاط اليوم المكتسبة: ${data.dailySummary.todayXp} XP` : `Earned today: ${data.dailySummary.todayXp} XP`}
             </div>
           </div>
           <button
             type="button"
             onClick={() => onNavigate('daily')}
-            className="mt-4 pt-3 border-t border-[#F1F5F9] text-xs font-semibold text-[#1E3A5F] flex items-center justify-between hover:underline"
+            className="mt-4 pt-3 border-t border-[#F1F5F9] text-xs font-semibold text-[#1D4ED8] flex items-center justify-between hover:underline min-h-[44px] sm:min-h-[36px]"
           >
             <span>{isAr ? 'متابعة النشاط اليومي' : 'Open Daily MASAR'}</span>
             <ArrowIcon className="w-3.5 h-3.5" />
@@ -348,7 +337,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('calendar')}
-              className="text-xs font-semibold text-[#1E3A5F] hover:underline whitespace-nowrap"
+              className="text-xs font-semibold text-[#1D4ED8] hover:underline whitespace-nowrap"
             >
               {isAr ? 'فتح التقويم' : 'Open Calendar'}
             </button>
@@ -374,7 +363,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <li key={ev.id} className="py-3.5 flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <div className="text-sm font-semibold text-[#0F172A] truncate">{ev.title}</div>
-                    <div className="text-xs text-[#64748B] mt-1 flex flex-wrap items-center gap-1.5">
+                    <div className="text-xs text-[#475569] mt-1 flex flex-wrap items-center gap-1.5">
                       <span>{translateEnum('eventType', ev.event_type, locale)}</span>
                       <span aria-hidden="true">·</span>
                       <span className="font-tabular">{ev.local_date ?? (ev.start_at || ev.due_at || '').slice(0, 10)}</span>
@@ -387,7 +376,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onNavigate('calendar')}
-                    className="px-3 py-1.5 min-h-[34px] rounded-lg border border-[#E2E8F0] text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC] shrink-0"
+                    className="px-3 py-1.5 min-h-[44px] sm:min-h-[36px] rounded-lg border border-[#E2E8F0] text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC] shrink-0"
                   >
                     {isAr ? 'عرض' : 'View'}
                   </button>
@@ -413,9 +402,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   key={s.sec}
                   type="button"
                   onClick={() => onNavigate(s.sec)}
-                  className="flex items-center gap-2.5 px-3 py-2.5 min-h-[42px] rounded-lg border border-[#E2E8F0] hover:border-[#1E3A5F] hover:bg-[#F8FAFC] text-xs font-semibold text-[#0F172A]"
+                  className="flex items-center gap-2.5 px-3 py-2.5 min-h-[44px] rounded-lg border border-[#E2E8F0] hover:border-[#1D4ED8] hover:bg-[#F8FAFC] text-xs font-semibold text-[#0F172A]"
                 >
-                  <span className="text-[#1E3A5F] shrink-0">{s.icon}</span>
+                  <span className="text-[#1D4ED8] shrink-0">{s.icon}</span>
                   <span className="truncate">{s.label}</span>
                 </button>
               ))}
@@ -430,7 +419,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('intelligence')}
-                className="text-xs font-semibold text-[#0F766E] hover:underline whitespace-nowrap"
+                className="text-xs font-semibold text-[#0F766E] hover:underline whitespace-nowrap min-h-[40px] px-1"
               >
                 {isAr ? 'المزيد' : 'More'}
               </button>
@@ -439,7 +428,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {data.quickRecommendations.map((r) => (
                 <li key={r.id} className="text-xs text-[#0F172A] flex items-center justify-between gap-2 py-2.5">
                   <span className="truncate font-medium">{isAr ? r.title_ar : r.title_en}</span>
-                  <span className="text-[#64748B] shrink-0">{translateEnum('resourceType', r.resource_type, locale)}</span>
+                  <span className="text-[#475569] shrink-0">{translateEnum('resourceType', r.resource_type, locale)}</span>
                 </li>
               ))}
             </ul>

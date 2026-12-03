@@ -2,22 +2,24 @@
 
 @layer base {
   :root {
-    /* MASAR Modern SaaS Canvas & Scholarly Identity (60-30-10 discipline) */
-    --masar-bg: #f8fafc;
+    /* MASAR Educational Platform Palette (60-30-10 discipline) */
+    --masar-bg: #f6f9fc;
     --masar-surface: #ffffff;
-    --masar-surface-subtle: #f1f5f9;
-    --masar-border: #e2e8f0;
-    --masar-border-strong: #cbd5e1;
+    --masar-surface-subtle: #eef4fb;
+    --masar-border: #dce6f2;
+    --masar-border-strong: #c4d4e8;
 
-    --masar-ink: #0f172a;
+    --masar-ink: #152033;
     --masar-muted: #475569;
-    --masar-subtle-ink: #64748b;
+    --masar-subtle-ink: #475569;
 
-    --masar-primary: #1e3a5f;
-    --masar-primary-hover: #152a45;
-    --masar-secondary: #0f766e;
+    --masar-primary: #1d4ed8;
+    --masar-primary-hover: #1e40af;
+    --masar-secondary: #0d9488;
     --masar-accent: #d97706;
     --masar-danger: #b91c1c;
+    --masar-ring: #1d4ed8;
+    --masar-ring-dark: #38bdf8;
 
     /* Architectural Shape & Elevation Tokens */
     --masar-radius-sm: 0.375rem;
@@ -66,7 +68,12 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--masar-primary);
+    outline: 2px solid var(--masar-ring);
+    outline-offset: 2px;
+  }
+
+  [data-admin="true"] :focus-visible {
+    outline: 2px solid var(--masar-ring-dark);
     outline-offset: 2px;
   }
 }

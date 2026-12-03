@@ -156,8 +156,24 @@ export function createAdminRouter(): Router {
       programs: db.prepare('SELECT * FROM programs ORDER BY id').all(),
       referencePlans: db.prepare('SELECT * FROM reference_plans ORDER BY id DESC').all(),
       courses: db.prepare('SELECT * FROM courses ORDER BY id DESC').all(),
-      topics: db.prepare('SELECT * FROM topics ORDER BY id DESC LIMIT 100').all(),
-      resources: db.prepare('SELECT id, title_ar, title_en, resource_type, language, status, file_path, external_url FROM resources ORDER BY id DESC LIMIT 100').all(),
+      topics: db
+        .prepare(
+          `SELECT t.*, c.code AS course_code, c.title_ar AS course_title_ar, c.title_en AS course_title_en
+           FROM topics t
+           JOIN courses c ON c.id = t.course_id
+           ORDER BY c.id DESC, t.sort_order ASC, t.id ASC`
+        )
+        .all(),
+      resources: db
+        .prepare(
+          `SELECT r.id, r.title_ar, r.title_en, r.resource_type, r.language, r.author, r.license,
+                  r.status, r.file_path, r.external_url, r.created_at,
+                  (SELECT tr.topic_id FROM topic_resources tr WHERE tr.resource_id = r.id LIMIT 1) AS topic_id
+           FROM resources r
+           ORDER BY r.id DESC
+           LIMIT 200`
+        )
+        .all(),
     });
   });
 
@@ -186,7 +202,7 @@ export function createAdminRouter(): Router {
       return;
     }
     db.prepare('UPDATE universities SET status = ? WHERE id = ?').run(status, Number(req.params.id));
-    auditLog(db, authReq.authUser!.id, 'university_status_changed', 'university', Number(req.params.id), { status });
+    auditLog(authReq.db, authReq.authUser!.id, 'university_status_changed', 'university', Number(req.params.id), { status });
     res.json({ ok: true });
   });
 
@@ -199,11 +215,28 @@ export function createAdminRouter(): Router {
       return;
     }
     const cleanStatus = ['draft', 'published', 'archived'].includes(status) ? status : 'draft';
-    const ins = db
-      .prepare('INSERT INTO courses (code, title_ar, title_en, description_ar, description_en, status) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(code ? String(code).trim() : null, String(titleAr).trim(), String(titleEn).trim(), String(descriptionAr ?? ''), String(descriptionEn ?? ''), cleanStatus);
-    auditLog(db, authReq.authUser!.id, 'course_created', 'course', Number(ins.lastInsertRowid), { titleEn, status: cleanStatus });
-    res.status(201).json({ id: Number(ins.lastInsertRowid) });
+    const courseId = runInTransaction(db, () => {
+      const ins = db
+        .prepare('INSERT INTO courses (code, title_ar, title_en, description_ar, description_en, status) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(
+          code ? String(code).trim() : null,
+          String(titleAr).trim(),
+          String(titleEn).trim(),
+          String(descriptionAr ?? ''),
+          String(descriptionEn ?? ''),
+          cleanStatus
+        );
+      const id = Number(ins.lastInsertRowid);
+      if (cleanStatus === 'published') {
+        db.prepare(
+          `INSERT INTO topics (course_id, title_ar, title_en, description_ar, description_en, sort_order, status)
+           VALUES (?, ?, ?, '', '', 1, 'published')`
+        ).run(id, 'الكتب والمراجع الأساسية', 'Core Books & References');
+      }
+      auditLog(db, authReq.authUser!.id, 'course_created', 'course', id, { titleEn, status: cleanStatus });
+      return id;
+    });
+    res.status(201).json({ id: courseId });
   });
 
   router.patch('/courses/:id/status', (req, res) => {
@@ -221,8 +254,24 @@ export function createAdminRouter(): Router {
   router.post('/resources', (req, res) => {
     const authReq = req as unknown as AuthenticatedRequest;
     const db = authReq.db;
-    const { titleAr, titleEn, resourceType, language, externalUrl, contentText, topicId, status } = req.body ?? {};
-    if (!titleAr || !titleEn) {
+    const {
+      title,
+      titleAr,
+      titleEn,
+      resourceType,
+      language,
+      author,
+      license,
+      externalUrl,
+      contentText,
+      topicId,
+      courseId,
+      courseName,
+      status,
+    } = req.body ?? {};
+    const cleanTitleAr = String(titleAr ?? title ?? titleEn ?? '').trim().slice(0, 250);
+    const cleanTitleEn = String(titleEn ?? title ?? titleAr ?? '').trim().slice(0, 250);
+    if (!cleanTitleAr || !cleanTitleEn) {
       res.status(400).json({ error: 'missing_required_fields' });
       return;
     }
@@ -235,35 +284,103 @@ export function createAdminRouter(): Router {
     const validTypes = ['book', 'summary', 'video', 'lecture', 'exercise', 'exam', 'article', 'external_link'];
     const cleanType = validTypes.includes(resourceType) ? resourceType : 'summary';
 
-    const resId = runInTransaction(db, () => {
+    let resolvedTopicId: number | null = topicId ? Number(topicId) : null;
+    if (resolvedTopicId !== null) {
+      const topicRow = db.prepare('SELECT id FROM topics WHERE id = ?').get(resolvedTopicId) as { id: number } | undefined;
+      if (!topicRow) {
+        res.status(400).json({ error: 'invalid_topic' });
+        return;
+      }
+    } else if (courseId) {
+      const courseRow = db.prepare('SELECT id FROM courses WHERE id = ?').get(Number(courseId)) as { id: number } | undefined;
+      if (!courseRow) {
+        res.status(400).json({ error: 'invalid_course' });
+        return;
+      }
+    }
+
+    const result = runInTransaction(db, () => {
+      let targetTopicId = resolvedTopicId;
+
+      if (targetTopicId === null) {
+        let targetCourseId: number | null = courseId ? Number(courseId) : null;
+
+        if (!targetCourseId) {
+          const cleanCourseName = String(courseName ?? '').trim();
+          const targetAr = cleanCourseName || 'كتب ومراجع عامة';
+          const targetEn = cleanCourseName || 'General Books & References';
+
+          const matchedCourse = db
+            .prepare(
+              `SELECT id FROM courses
+               WHERE LOWER(TRIM(title_ar)) = LOWER(?) OR LOWER(TRIM(title_en)) = LOWER(?)
+               ORDER BY id ASC LIMIT 1`
+            )
+            .get(targetAr, targetEn) as { id: number } | undefined;
+
+          if (matchedCourse) {
+            targetCourseId = matchedCourse.id;
+          } else {
+            const cIns = db
+              .prepare(
+                `INSERT INTO courses (code, title_ar, title_en, description_ar, description_en, status)
+                 VALUES (NULL, ?, ?, '', '', 'published')`
+              )
+              .run(targetAr, targetEn);
+            targetCourseId = Number(cIns.lastInsertRowid);
+          }
+        }
+
+        const existingTopic = db
+          .prepare('SELECT id FROM topics WHERE course_id = ? ORDER BY sort_order ASC, id ASC LIMIT 1')
+          .get(targetCourseId) as { id: number } | undefined;
+        if (existingTopic) {
+          targetTopicId = existingTopic.id;
+        } else {
+          const createdTopic = db
+            .prepare(
+              `INSERT INTO topics (course_id, title_ar, title_en, description_ar, description_en, sort_order, status)
+               VALUES (?, ?, ?, '', '', 1, 'published')`
+            )
+            .run(targetCourseId, 'الكتب والمراجع الأساسية', 'Core Books & References');
+          targetTopicId = Number(createdTopic.lastInsertRowid);
+        }
+      }
+
       const ins = db
         .prepare(
-          `INSERT INTO resources (title_ar, title_en, resource_type, language, external_url, content_text, status, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          `INSERT INTO resources (title_ar, title_en, resource_type, language, external_url, content_text, author, license, status, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
-          String(titleAr).trim(),
-          String(titleEn).trim(),
+          cleanTitleAr,
+          cleanTitleEn,
           cleanType,
           ['ar', 'en', 'bilingual'].includes(language) ? language : 'ar',
           externalUrl ? String(externalUrl).trim() : null,
-          contentText ? String(contentText) : null,
+          contentText ? String(contentText).trim() : null,
+          author ? String(author).trim() : '',
+          license ? String(license).trim() : 'Educational License',
           cleanStatus,
           nowIso,
           nowIso
         );
       const id = Number(ins.lastInsertRowid);
-      if (topicId) {
+      if (targetTopicId) {
         db.prepare('INSERT OR IGNORE INTO topic_resources (topic_id, resource_id, sort_order) VALUES (?, ?, 1)').run(
-          Number(topicId),
+          targetTopicId,
           id
         );
       }
-      auditLog(db, authReq.authUser!.id, 'resource_created', 'resource', id, { titleEn, status: cleanStatus });
-      return id;
+      auditLog(db, authReq.authUser!.id, 'resource_created', 'resource', id, {
+        titleEn: cleanTitleEn,
+        resourceType: cleanType,
+        status: cleanStatus,
+      });
+      return { id, topicId: targetTopicId };
     });
 
-    res.status(201).json({ id: resId });
+    res.status(201).json(result);
   });
 
   // Secure Admin File Upload (base64 JSON payload with magic byte validation: PDF <= 25MB, PNG/JPG <= 2MB)
@@ -271,8 +388,14 @@ export function createAdminRouter(): Router {
     const authReq = req as unknown as AuthenticatedRequest;
     const db = authReq.db;
     const resId = Number(req.params.id);
-    const exists = db.prepare('SELECT id FROM resources WHERE id = ?').get(resId);
-    if (!exists) {
+    if (!Number.isInteger(resId) || resId <= 0) {
+      res.status(400).json({ error: 'invalid_resource_id' });
+      return;
+    }
+    const existing = db.prepare('SELECT id, file_path FROM resources WHERE id = ?').get(resId) as
+      | { id: number; file_path: string | null }
+      | undefined;
+    if (!existing) {
       res.status(404).json({ error: 'resource_not_found' });
       return;
     }
@@ -314,6 +437,16 @@ export function createAdminRouter(): Router {
     }
 
     fs.writeFileSync(targetPath, buffer);
+    if (existing.file_path) {
+      const oldPath = path.resolve(uploadsBase, existing.file_path);
+      if (oldPath.startsWith(uploadsBase + path.sep) && fs.existsSync(oldPath)) {
+        try {
+          fs.unlinkSync(oldPath);
+        } catch {
+          // non-fatal cleanup
+        }
+      }
+    }
     db.prepare('UPDATE resources SET file_path = ?, updated_at = ? WHERE id = ?').run(
       randomName,
       new Date().toISOString(),

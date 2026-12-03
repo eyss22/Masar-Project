@@ -86,15 +86,15 @@ export const NotificationsView: React.FC<{
         title={isAr ? 'الإشعارات والتنبيهات' : 'Notifications & Alerts'}
         subtitle={
           isAr
-            ? 'تذكيرات الجلسات والامتحانات وتنبيهات التجربة والاشتراك.'
-            : 'Session reminders, exam alerts, and trial/subscription notices.'
+            ? 'تذكيرات الجلسات والامتحانات والتنبيهات الأكاديمية المهمة.'
+            : 'Session reminders, exam alerts, and academic workspace notices.'
         }
         action={
           items.some((i) => !i.read_at) ? (
             <button
               type="button"
               onClick={() => void markAllRead()}
-              className="px-4 py-2 rounded-xl border border-[#CBD5E1] bg-white text-xs font-semibold hover:bg-[#F8FAFC] inline-flex items-center gap-1.5 min-h-[40px]"
+              className="px-4 py-2 rounded-xl border border-[#CBD5E1] bg-white text-xs font-semibold hover:bg-[#F6F9FC] inline-flex items-center gap-1.5 min-h-[40px]"
             >
               <CheckCheck className="w-4 h-4 text-[#0F766E]" aria-hidden="true" />
               <span>{isAr ? 'تحديد الكل كمقروء' : 'Mark All Read'}</span>
@@ -112,7 +112,7 @@ export const NotificationsView: React.FC<{
           <EmptyState
             companionMood="resting"
             title={isAr ? 'لا توجد إشعارات حاليًا' : 'No notifications right now'}
-            description={isAr ? 'ستظهر هنا تذكيرات مواعيدك وتنبيهات التجربة والاشتراك.' : 'Your schedule reminders and subscription notices will appear here.'}
+            description={isAr ? 'ستظهر هنا تذكيرات مواعيدك وتنبيهات المهام الأكاديمية.' : 'Your schedule reminders and academic notices will appear here.'}
           />
         </Surface>
       ) : (
@@ -134,8 +134,8 @@ export const NotificationsView: React.FC<{
             message={
               items.some((i) => !i.read_at)
                 ? isAr
-                  ? 'راجع تذكيرات الجلسات وتنبيهات التجربة لتبقى خطتك محدثة.'
-                  : 'Review upcoming session reminders and trial/subscription notices.'
+                  ? 'راجع تذكيرات الجلسات والاختبارات لتبقى خطتك محدثة.'
+                  : 'Review upcoming session reminders and academic notices.'
                 : isAr
                 ? 'جميع إشعاراتك مقروءة ومحدثة — جدولك تحت السيطرة.'
                 : 'All notifications have been reviewed.'
@@ -168,7 +168,7 @@ export const NotificationsView: React.FC<{
                     <button
                       type="button"
                       onClick={() => void markRead(n.id)}
-                      className="px-3.5 py-2 rounded-xl border border-[#CBD5E1] bg-white text-xs font-semibold hover:bg-[#F8FAFC] shrink-0 min-h-[36px]"
+                      className="px-3.5 py-2 rounded-xl border border-[#CBD5E1] bg-white text-xs font-semibold hover:bg-[#F8FAFC] shrink-0 min-h-[44px] sm:min-h-[36px]"
                     >
                       {isAr ? 'تمت القراءة' : 'Mark Read'}
                     </button>
@@ -315,8 +315,8 @@ export const ProfilePrivacyView: React.FC<{
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow={isAr ? 'الخصوصية والتحكم بالبيانات' : 'Account Security & Data Ownership'}
-        title={isAr ? 'الملف الشخصي والخصوصية' : 'Profile & Privacy'}
+        eyebrow={isAr ? 'إعدادات الحساب والبيانات' : 'Account Settings & Data'}
+        title={isAr ? 'الملف الشخصي والإعدادات' : 'Profile & Settings'}
         subtitle={
           isAr
             ? 'إدارة بياناتك الشخصية، كلمة المرور، السياق الأكاديمي، وتصدير بياناتك الكاملة بصيغة JSON.'
@@ -327,7 +327,7 @@ export const ProfilePrivacyView: React.FC<{
             <button
               type="button"
               onClick={handleExportJson}
-              className="px-4 py-2.5 rounded-xl bg-[#0F766E] text-white text-xs font-semibold hover:bg-[#115E59] inline-flex items-center gap-1.5 min-h-[40px]"
+              className="px-4 py-2.5 rounded-xl bg-[#0F766E] text-white text-xs font-semibold hover:bg-[#115E59] inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[40px]"
             >
               <Download className="w-4 h-4" aria-hidden="true" />
               <span>{isAr ? 'تصدير بياناتي (JSON)' : 'Export My Data (JSON)'}</span>
@@ -417,7 +417,7 @@ export const ProfilePrivacyView: React.FC<{
                   />
                 </div>
 
-                <div className="space-y-2.5 pt-3 border-t border-[#F1F5F9] text-xs text-[#0F172A]">
+                <div className="space-y-2.5 pt-3 border-t border-[#F1F5F9] text-xs text-[#152033]">
                   <label className="flex items-center gap-2.5 cursor-pointer">
                     <input
                       type="checkbox"
@@ -434,21 +434,13 @@ export const ProfilePrivacyView: React.FC<{
                     />
                     <span>{isAr ? 'إشعارات الهدف اليومي' : 'Daily goal notifications'}</span>
                   </label>
-                  <label className="flex items-center gap-2.5 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={notifySubscription}
-                      onChange={(e) => setNotifySubscription(e.target.checked)}
-                    />
-                    <span>{isAr ? 'إشعارات انتهاء التجربة والاشتراك' : 'Trial & subscription alerts'}</span>
-                  </label>
                 </div>
               </>
             )}
 
             <button
               type="submit"
-              className="px-5 py-2.5 rounded-xl bg-[#1E3A5F] text-white text-xs font-semibold hover:bg-[#152A45] min-h-[42px]"
+              className="px-5 py-2.5 rounded-xl bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF] min-h-[42px]"
             >
               {isAr ? 'حفظ التغييرات' : 'Save Changes'}
             </button>
@@ -458,8 +450,8 @@ export const ProfilePrivacyView: React.FC<{
         <div className="lg:col-span-5 space-y-6">
           {isStudent && (
             <Surface className="space-y-3">
-              <div className="flex items-center gap-2 text-sm font-bold text-[#0F172A]">
-                <GraduationCap className="w-4 h-4 text-[#1E3A5F]" aria-hidden="true" />
+              <div className="flex items-center gap-2 text-sm font-bold text-[#152033]">
+                <GraduationCap className="w-4 h-4 text-[#1D4ED8]" aria-hidden="true" />
                 <span>{isAr ? 'السياق الأكاديمي الحالي' : 'Current Academic Context'}</span>
               </div>
               <p className="text-xs text-[#475569] leading-relaxed">
@@ -475,14 +467,14 @@ export const ProfilePrivacyView: React.FC<{
                 <button
                   type="button"
                   onClick={() => onOpenOnboarding(false)}
-                  className="px-3.5 py-2 rounded-xl border border-[#CBD5E1] text-xs font-semibold hover:bg-[#F8FAFC] min-h-[38px]"
+                  className="px-3.5 py-2 rounded-xl border border-[#CBD5E1] text-xs font-semibold hover:bg-[#F6F9FC] min-h-[44px] sm:min-h-[38px]"
                 >
                   {isAr ? 'تعديل السياق الحالي' : 'Edit Current Context'}
                 </button>
                 <button
                   type="button"
                   onClick={() => onOpenOnboarding(true)}
-                  className="px-3.5 py-2 rounded-xl bg-[#1E3A5F]/10 text-[#1E3A5F] text-xs font-semibold hover:bg-[#1E3A5F]/15 min-h-[38px]"
+                  className="px-3.5 py-2 rounded-xl bg-[#1D4ED8]/10 text-[#1D4ED8] text-xs font-semibold hover:bg-[#1D4ED8]/15 min-h-[44px] sm:min-h-[38px]"
                 >
                   {isAr ? 'بدء تخصص / سياق جديد' : 'Switch / Archive Context'}
                 </button>

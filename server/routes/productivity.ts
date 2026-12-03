@@ -594,7 +594,7 @@ export function createProductivityRouter(): Router {
     const db = authReq.db;
     const user = authReq.authUser!;
     const { sessions, approved } = req.body ?? {};
-    if (!approved || !Array.isArray(sessions) || sessions.length === 0) {
+    if (!approved || !Array.isArray(sessions) || sessions.length === 0 || sessions.length > 60) {
       res.status(400).json({ error: 'explicit_approval_required' });
       return;
     }
@@ -603,7 +603,14 @@ export function createProductivityRouter(): Router {
     const inserted = runInTransaction(db, () => {
       let count = 0;
       for (const s of sessions) {
-        const dedupKey = `studyplan:${user.id}:${s.topicId}:${s.date}:${s.startTime}`;
+        if (!s || typeof s !== 'object') continue;
+        const dateStr = String(s.date ?? '');
+        const startStr = String(s.startTime ?? '');
+        const endStr = String(s.endTime ?? '');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || !/^\d{2}:\d{2}$/.test(startStr) || !/^\d{2}:\d{2}$/.test(endStr)) {
+          continue;
+        }
+        const dedupKey = `studyplan:${user.id}:${Number(s.topicId) || 0}:${dateStr}:${startStr}`;
         const existing = db
           .prepare('SELECT id FROM calendar_events WHERE user_id = ? AND dedup_key = ?')
           .get(user.id, dedupKey);
@@ -615,10 +622,10 @@ export function createProductivityRouter(): Router {
            VALUES (?, ?, 'جلسة مراجعة مجدولة عبر مخطط مسار المحلي', 'review_session', ?, ?, ?, ?, ?, 'none', ?, ?, ?)`
         ).run(
           user.id,
-          `مراجعة: ${String(s.titleAr || s.titleEn || 'موضوع دراسي')}`,
-          `${s.date}T${s.startTime}:00Z`,
-          `${s.date}T${s.endTime}:00Z`,
-          s.date,
+          `مراجعة: ${String(s.titleAr || s.titleEn || 'موضوع دراسي').slice(0, 180)}`,
+          `${dateStr}T${startStr}:00Z`,
+          `${dateStr}T${endStr}:00Z`,
+          dateStr,
           user.timezone,
           s.priority === 'high' ? 'high' : 'medium',
           dedupKey,
@@ -766,7 +773,9 @@ export function createProductivityRouter(): Router {
       return;
     }
 
-    const answersMap: Record<number, number> = req.body?.answers ?? {};
+    const rawAnswers = req.body?.answers;
+    const answersMap: Record<number, number> =
+      rawAnswers && typeof rawAnswers === 'object' && !Array.isArray(rawAnswers) ? rawAnswers : {};
     const rows = db
       .prepare('SELECT id, question_id, snapshot_json FROM quiz_attempt_answers WHERE attempt_id = ?')
       .all(attemptId) as Array<{ id: number; question_id: number; snapshot_json: string }>;
@@ -783,7 +792,10 @@ export function createProductivityRouter(): Router {
           explanationEn: string;
           options: Array<{ id: number; option_text_ar: string; option_text_en: string; is_correct: number }>;
         };
-        const selectedOptId = answersMap[r.question_id] ? Number(answersMap[r.question_id]) : null;
+        const rawSel = Object.prototype.hasOwnProperty.call(answersMap, r.question_id)
+          ? answersMap[r.question_id]
+          : null;
+        const selectedOptId = rawSel && Number.isInteger(Number(rawSel)) ? Number(rawSel) : null;
         const correctOpt = snap.options.find((o) => o.is_correct === 1);
         const isCorr = Boolean(selectedOptId && correctOpt && selectedOptId === correctOpt.id);
         if (isCorr) correct++;

@@ -18,7 +18,7 @@ export const MasarBrandMark: React.FC<{ size?: number; className?: string }> = (
     aria-hidden="true"
     className={`shrink-0 ${className}`}
   >
-    <rect width="36" height="36" rx="8" fill="#1E3A5F" />
+    <rect width="36" height="36" rx="9" fill="#1D4ED8" />
     <path
       d="M9 24.5L14.5 11.5L19.2 20L24 13L27 24.5"
       stroke="#FFFFFF"
@@ -26,8 +26,8 @@ export const MasarBrandMark: React.FC<{ size?: number; className?: string }> = (
       strokeLinecap="round"
       strokeLinejoin="round"
     />
-    <path d="M9 28H27" stroke="#0F766E" strokeWidth="2.2" strokeLinecap="round" />
-    <circle cx="24" cy="13" r="1.8" fill="#F59E0B" />
+    <path d="M9 28H27" stroke="#14B8A6" strokeWidth="2.2" strokeLinecap="round" />
+    <circle cx="24" cy="13" r="1.8" fill="#FBBF24" />
   </svg>
 );
 
@@ -40,10 +40,10 @@ export const PageHeader: React.FC<{
   eyebrow?: string;
   action?: React.ReactNode;
 }> = ({ title, subtitle, eyebrow, action }) => (
-  <header className="pb-5 border-b border-[#E2E8F0] flex flex-wrap items-end justify-between gap-4">
+  <header className="pb-5 border-b border-[#DCE6F2] flex flex-wrap items-end justify-between gap-4">
     <div className="min-w-0 max-w-2xl">
       {eyebrow && <div className="text-xs font-semibold text-[#0F766E] mb-1">{eyebrow}</div>}
-      <h1 className="text-2xl font-bold tracking-tight text-[#0F172A]">{title}</h1>
+      <h1 className="text-2xl font-bold tracking-tight text-[#152033]">{title}</h1>
       {subtitle && <p className="text-sm text-[#475569] mt-1 leading-relaxed">{subtitle}</p>}
     </div>
     {action && <div className="flex flex-wrap items-center gap-2 shrink-0">{action}</div>}
@@ -66,7 +66,7 @@ export const Surface: React.FC<{
   };
   return (
     <section
-      className={`bg-white border border-[#E2E8F0] rounded-xl ${padMap[padding]} ${className}`}
+      className={`bg-white border border-[#DCE6F2] rounded-xl ${padMap[padding]} ${className}`}
     >
       {children}
     </section>
@@ -81,34 +81,67 @@ export const SegmentedControl: React.FC<{
   value: string;
   onChange: (id: string) => void;
   ariaLabel?: string;
-}> = ({ options, value, onChange, ariaLabel }) => (
-  <div
-    role="tablist"
-    aria-label={ariaLabel}
-    className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#F1F5F9] rounded-lg border border-[#E2E8F0]"
-  >
-    {options.map((opt) => {
-      const active = opt.id === value;
-      return (
-        <button
-          key={opt.id}
-          role="tab"
-          aria-selected={active}
-          type="button"
-          onClick={() => onChange(opt.id)}
-          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 min-h-[36px] ${
-            active
-              ? 'bg-white text-[#0F172A] border border-[#E2E8F0]'
-              : 'text-[#475569] hover:text-[#0F172A] hover:bg-white/60'
-          }`}
-        >
-          {opt.icon}
-          <span>{opt.label}</span>
-        </button>
-      );
-    })}
-  </div>
-);
+}> = ({ options, value, onChange, ariaLabel }) => {
+  const tabRefs = React.useRef<Array<HTMLButtonElement | null>>([]);
+
+  const handleKeyDown = (idx: number, e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (e.nativeEvent.isComposing || options.length === 0) return;
+    const isRtl = typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
+    let nextIdx: number | null = null;
+    if (e.key === 'ArrowRight') {
+      nextIdx = isRtl
+        ? (idx - 1 + options.length) % options.length
+        : (idx + 1) % options.length;
+    } else if (e.key === 'ArrowLeft') {
+      nextIdx = isRtl
+        ? (idx + 1) % options.length
+        : (idx - 1 + options.length) % options.length;
+    } else if (e.key === 'Home') {
+      nextIdx = 0;
+    } else if (e.key === 'End') {
+      nextIdx = options.length - 1;
+    }
+    if (nextIdx !== null) {
+      e.preventDefault();
+      onChange(options[nextIdx].id);
+      tabRefs.current[nextIdx]?.focus();
+    }
+  };
+
+  return (
+    <div
+      role="tablist"
+      aria-label={ariaLabel}
+      className="inline-flex max-w-full flex-wrap items-center gap-1 p-1 bg-[#F1F5F9] rounded-lg border border-[#E2E8F0]"
+    >
+      {options.map((opt, idx) => {
+        const active = opt.id === value;
+        return (
+          <button
+            key={opt.id}
+            ref={(el) => {
+              tabRefs.current[idx] = el;
+            }}
+            role="tab"
+            aria-selected={active}
+            tabIndex={active ? 0 : -1}
+            type="button"
+            onClick={() => onChange(opt.id)}
+            onKeyDown={(e) => handleKeyDown(idx, e)}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 min-h-[44px] sm:min-h-[38px] ${
+              active
+                ? 'bg-white text-[#0F172A] border border-[#E2E8F0]'
+                : 'text-[#475569] hover:text-[#0F172A] hover:bg-white/60'
+            }`}
+          >
+            {opt.icon}
+            <span>{opt.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+};
 
 /**
  * Restrained inline notice / alert banner (icon + explicit label + 1px border).
@@ -183,7 +216,7 @@ export const ErrorState: React.FC<{
         <button
           type="button"
           onClick={onRetry}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#1E3A5F] text-white text-xs font-semibold hover:bg-[#152A45] min-h-[40px]"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF] min-h-[44px] sm:min-h-[40px]"
         >
           <RotateCw className="w-3.5 h-3.5" />
           <span>{strings.retry}</span>
@@ -209,7 +242,7 @@ export const EmptyState: React.FC<{
         <MasarCompanion mood={companionMood} size={68} />
       </div>
     ) : (
-      icon && <div className="text-[#64748B] flex justify-center mb-3">{icon}</div>
+      icon && <div className="text-[#475569] flex justify-center mb-3">{icon}</div>
     )}
     <h3 className="text-sm font-bold text-[#0F172A]">{title}</h3>
     {description && <p className="text-xs text-[#475569] mt-1.5 leading-relaxed">{description}</p>}

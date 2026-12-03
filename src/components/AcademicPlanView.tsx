@@ -469,7 +469,7 @@ export const AcademicPlanView: React.FC<{ locale: Locale }> = ({ locale }) => {
                               aria-label={isAr ? `نقل ${c.course_name}` : `Move ${c.course_name}`}
                               value={c.personal_plan_term_id}
                               onChange={(e) => void handleMoveCourse(c.id, Number(e.target.value))}
-                              className="px-2 py-1.5 rounded-lg border border-[#CBD5E1] text-xs bg-white min-h-[34px]"
+                              className="px-2 py-1.5 rounded-lg border border-[#CBD5E1] text-xs bg-white min-h-[44px] sm:min-h-[36px]"
                             >
                               {data.terms.map((tOpt) => (
                                 <option key={tOpt.id} value={tOpt.id}>
@@ -482,7 +482,7 @@ export const AcademicPlanView: React.FC<{ locale: Locale }> = ({ locale }) => {
                             type="button"
                             onClick={() => void handleDeleteCourse(c.id)}
                             aria-label={`${isAr ? 'حذف' : 'Delete'} ${c.course_name}`}
-                            className="p-2 rounded-lg text-[#B91C1C] hover:bg-red-50 min-h-[36px] min-w-[36px] flex items-center justify-center"
+                            className="p-2 rounded-lg text-[#B91C1C] hover:bg-red-50 min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>

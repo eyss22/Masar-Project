@@ -326,7 +326,7 @@ export const CalendarView: React.FC<{ locale: Locale }> = ({ locale }) => {
                     <ul className="divide-y divide-[#F1F5F9]">
                       {dayList.map((ev) => (
                         <li key={ev.id} className="py-2 flex items-center justify-between gap-2 text-xs">
-                          <span className={ev.completed_at ? 'line-through text-[#64748B]' : 'font-semibold text-[#0F172A]'}>
+                          <span className={ev.completed_at ? 'line-through text-[#475569]' : 'font-semibold text-[#0F172A]'}>
                             {ev.title}
                           </span>
                           <span className="text-[#475569]">
@@ -353,7 +353,7 @@ export const CalendarView: React.FC<{ locale: Locale }> = ({ locale }) => {
               {events.map((ev) => (
                 <li key={ev.id} className="py-3.5 flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <div className={`text-sm font-semibold ${ev.completed_at ? 'line-through text-[#64748B]' : 'text-[#0F172A]'}`}>
+                    <div className={`text-sm font-semibold ${ev.completed_at ? 'line-through text-[#475569]' : 'text-[#0F172A]'}`}>
                       {ev.title}
                     </div>
                     <div className="text-xs text-[#475569] mt-1 flex flex-wrap items-center gap-1.5">
@@ -377,9 +377,9 @@ export const CalendarView: React.FC<{ locale: Locale }> = ({ locale }) => {
                       <button
                         type="button"
                         onClick={() => void handleComplete(ev.id)}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 min-h-[36px] rounded-xl bg-[#0F766E] text-white text-xs font-semibold hover:bg-[#115E59]"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 min-h-[44px] sm:min-h-[36px] rounded-xl bg-[#0F766E] text-white text-xs font-semibold hover:bg-[#115E59]"
                       >
-                        <Check className="w-3.5 h-3.5" />
+                        <Check className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>{isAr ? 'إنجاز (+10 XP)' : 'Complete (+10 XP)'}</span>
                       </button>
                     )}
@@ -387,7 +387,7 @@ export const CalendarView: React.FC<{ locale: Locale }> = ({ locale }) => {
                       type="button"
                       onClick={() => void handleDelete(ev.id)}
                       aria-label={`${isAr ? 'حذف' : 'Delete'} ${ev.title}`}
-                      className="p-2 rounded-xl text-[#B91C1C] hover:bg-red-50 min-h-[36px] min-w-[36px] inline-flex items-center justify-center"
+                      className="p-2 rounded-xl text-[#B91C1C] hover:bg-red-50 min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] inline-flex items-center justify-center"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>

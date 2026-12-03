@@ -25,7 +25,7 @@ export function createAuthRouter(): Router {
 
   router.post('/register', (req, res) => {
     const db = (req as AuthenticatedRequest).db;
-    const { fullName, email, password, confirmPassword, acceptTerms, locale } = req.body ?? {};
+    const { fullName, email, password, confirmPassword, locale } = req.body ?? {};
     const cleanName = String(fullName ?? '').trim();
     const cleanEmail = String(email ?? '').trim().toLowerCase();
     const cleanLocale = locale === 'en' ? 'en' : 'ar';
@@ -36,10 +36,6 @@ export function createAuthRouter(): Router {
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) || cleanEmail.length > 254) {
       res.status(400).json({ error: 'invalid_email' });
-      return;
-    }
-    if (!acceptTerms) {
-      res.status(400).json({ error: 'terms_acceptance_required' });
       return;
     }
     if (password !== confirmPassword) {
@@ -113,7 +109,7 @@ export function createAuthRouter(): Router {
 
       db.prepare(
         `INSERT INTO notifications (user_id, notification_type, title_ar, title_en, message_ar, message_en, action_url, deduplication_key, created_at)
-         VALUES (?, 'welcome', 'مرحبًا بك في مسار', 'Welcome to MASAR', 'بدأت تجربتك المجانية لمدة 21 يومًا. أكمل التخصيص الأكاديمي للانطلاق.', 'Your 21-day free trial has started. Complete your academic setup to begin.', '/onboarding', ?, ?)`
+         VALUES (?, 'welcome', 'مرحبًا بك في مسار', 'Welcome to MASAR', 'حسابك جاهز الآن. أكمل التخصيص الأكاديمي للانطلاق في تنظيم خطتك ومقرراتك.', 'Your learning workspace is ready. Complete your academic setup to begin.', '/onboarding', ?, ?)`
       ).run(newId, `welcome-${newId}`, nowIso);
 
       auditLog(db, newId, 'user_registered', 'user', newId, { locale: cleanLocale });
@@ -322,6 +318,11 @@ export function createAuthRouter(): Router {
 
   router.post('/reset-password', (req, res) => {
     const db = (req as AuthenticatedRequest).db;
+    const rl = checkRateLimit(db, `${req.ip}`, 'reset_password', 10, 300);
+    if (!rl.allowed) {
+      res.status(429).json({ error: 'rate_limited', retryAfterSec: rl.retryAfterSec });
+      return;
+    }
     const { token, newPassword, confirmPassword } = req.body ?? {};
     const rawToken = String(token ?? '').trim();
     if (!rawToken) {
@@ -368,7 +369,16 @@ export function createAuthRouter(): Router {
 
   router.post('/verify-email', (req, res) => {
     const db = (req as AuthenticatedRequest).db;
+    const rl = checkRateLimit(db, `${req.ip}`, 'verify_email', 20, 300);
+    if (!rl.allowed) {
+      res.status(429).json({ error: 'rate_limited', retryAfterSec: rl.retryAfterSec });
+      return;
+    }
     const rawToken = String(req.body?.token ?? '').trim();
+    if (!rawToken) {
+      res.status(400).json({ error: 'invalid_or_expired_token' });
+      return;
+    }
     const nowIso = new Date().toISOString();
     const tokenRow = db
       .prepare(
@@ -400,6 +410,11 @@ export function createAuthRouter(): Router {
     const authReq = req as AuthenticatedRequest;
     const db = authReq.db;
     const user = authReq.authUser!;
+    const rl = checkRateLimit(db, `resend:${user.id}`, 'resend_verify', 5, 300);
+    if (!rl.allowed) {
+      res.status(429).json({ error: 'rate_limited', retryAfterSec: rl.retryAfterSec });
+      return;
+    }
     if (user.emailVerifiedAt) {
       res.json({ ok: true, alreadyVerified: true });
       return;

@@ -112,7 +112,7 @@ export const GuidanceView: React.FC<{ locale: Locale }> = ({ locale }) => {
       />
 
       <div className="relative max-w-md">
-        <Search className="w-4 h-4 text-[#64748B] absolute top-1/2 -translate-y-1/2 start-3.5" aria-hidden="true" />
+        <Search className="w-4 h-4 text-[#475569] absolute top-1/2 -translate-y-1/2 start-3.5" aria-hidden="true" />
         <label htmlFor="guidance-search" className="sr-only">
           {isAr ? 'بحث في الإرشادات' : 'Search guidance'}
         </label>
@@ -122,7 +122,7 @@ export const GuidanceView: React.FC<{ locale: Locale }> = ({ locale }) => {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder={isAr ? 'ابحث في الإرشادات أو المصطلحات...' : 'Search guidance or medical terms...'}
-          className="w-full ps-10 pe-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm min-h-[42px]"
+          className="w-full ps-10 pe-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm min-h-[44px] sm:min-h-[42px]"
         />
       </div>
 

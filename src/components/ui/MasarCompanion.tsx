@@ -55,7 +55,7 @@ export const MasarCompanion: React.FC<MasarCompanionProps> = ({
         <g>
           <path d="M22 28L24.5 22L27 28L33 30.5L27 33L24.5 39L22 33L16 30.5L22 28Z" fill="#F59E0B" />
           <path d="M96 22L97.8 17.5L99.6 22L104 23.8L99.6 25.6L97.8 30L96 25.6L91.5 23.8L96 22Z" fill="#0F766E" />
-          <circle cx="32" cy="16" r="2.8" fill="#1E3A5F" opacity="0.7" />
+          <circle cx="32" cy="16" r="2.8" fill="#1D4ED8" opacity="0.7" />
           <circle cx="92" cy="40" r="2.4" fill="#F59E0B" />
         </g>
       )}
@@ -87,12 +87,12 @@ export const MasarCompanion: React.FC<MasarCompanionProps> = ({
       {isCelebrating ? (
         <path
           d="M32 60C20 48 16 34 25 29C31 35 35 46 37 56Z"
-          fill="#152A45"
+          fill="#1E40AF"
         />
       ) : (
         <path
           d="M32 56C22 61 20 76 28 83C33 78 35 68 35 59Z"
-          fill="#152A45"
+          fill="#1E40AF"
         />
       )}
 
@@ -100,7 +100,7 @@ export const MasarCompanion: React.FC<MasarCompanionProps> = ({
       {isCelebrating ? (
         <path
           d="M88 60C100 48 104 34 95 29C89 35 85 46 83 56Z"
-          fill="#152A45"
+          fill="#1E40AF"
         />
       ) : mood === 'welcome' ? (
         <g className={animate ? 'masar-companion-wave' : ''}>
@@ -117,12 +117,12 @@ export const MasarCompanion: React.FC<MasarCompanionProps> = ({
       ) : (
         <path
           d="M88 56C98 61 100 76 92 83C87 78 85 68 85 59Z"
-          fill="#152A45"
+          fill="#1E40AF"
         />
       )}
 
       {/* Main Body */}
-      <rect x="32" y="21" width="56" height="78" rx="28" fill="#1E3A5F" />
+      <rect x="32" y="21" width="56" height="78" rx="28" fill="#1D4ED8" />
 
       {/* Crisp White Belly / Academic Page Chest */}
       <path
@@ -167,7 +167,7 @@ export const MasarCompanion: React.FC<MasarCompanionProps> = ({
 
           {/* Motivating / Alert subtle brows */}
           {isMotivating && (
-            <g stroke="#1E3A5F" strokeWidth="2" strokeLinecap="round">
+            <g stroke="#1D4ED8" strokeWidth="2" strokeLinecap="round">
               <path d="M44 33.5L52 35" />
               <path d="M76 33.5L68 35" />
             </g>
@@ -183,7 +183,7 @@ export const MasarCompanion: React.FC<MasarCompanionProps> = ({
 
       {/* Studying Glasses */}
       {isStudying && (
-        <g stroke="#1E3A5F" strokeWidth="2" fill="none">
+        <g stroke="#1D4ED8" strokeWidth="2" fill="none">
           <rect x="41.5" y="34" width="14" height="12" rx="4" />
           <rect x="64.5" y="34" width="14" height="12" rx="4" />
           <path d="M55.5 40H64.5" />
@@ -197,8 +197,8 @@ export const MasarCompanion: React.FC<MasarCompanionProps> = ({
       {/* Open Folio Book held when Studying */}
       {isStudying && (
         <g>
-          <path d="M41 74L60 78V94L41 90V74Z" fill="#F1F5F9" stroke="#1E3A5F" strokeWidth="1.8" strokeLinejoin="round" />
-          <path d="M79 74L60 78V94L79 90V74Z" fill="#FFFFFF" stroke="#1E3A5F" strokeWidth="1.8" strokeLinejoin="round" />
+          <path d="M41 74L60 78V94L41 90V74Z" fill="#F1F5F9" stroke="#1D4ED8" strokeWidth="1.8" strokeLinejoin="round" />
+          <path d="M79 74L60 78V94L79 90V74Z" fill="#FFFFFF" stroke="#1D4ED8" strokeWidth="1.8" strokeLinejoin="round" />
           <path d="M46 79L55 81M46 84L55 86" stroke="#0F766E" strokeWidth="1.6" strokeLinecap="round" />
           <path d="M65 81L74 79M65 86L74 84" stroke="#0F766E" strokeWidth="1.6" strokeLinecap="round" />
         </g>
@@ -239,7 +239,7 @@ export const CompanionBanner: React.FC<CompanionCalloutProps> = ({
   locale,
 }) => {
   const surfaceClass = {
-    neutral: 'bg-white border-[#E2E8F0]',
+    neutral: 'bg-white border-[#DCE6F2]',
     success: 'bg-[#F0FDFA] border-[#99F6E4]',
     warning: 'bg-[#FFFBEB] border-[#FDE68A]',
   }[tone];
@@ -256,7 +256,7 @@ export const CompanionBanner: React.FC<CompanionCalloutProps> = ({
       className={`border rounded-xl px-4 py-3.5 sm:px-5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${surfaceClass}`}
     >
       <div className="flex items-center gap-3.5 min-w-0">
-        <div className="shrink-0 w-14 h-14 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center">
+        <div className="shrink-0 w-14 h-14 rounded-xl bg-[#F6F9FC] border border-[#DCE6F2] flex items-center justify-center">
           <MasarCompanion
             mood={mood}
             size={48}

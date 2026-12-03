@@ -2,11 +2,12 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   BarChart3,
   Bell,
+  BookMarked,
   BookOpen,
   Calculator,
   Calendar,
   Compass,
-  CreditCard,
+  Flag,
   Flame,
   GraduationCap,
   HelpCircle,
@@ -14,15 +15,17 @@ import {
   Languages,
   LogOut,
   Menu,
-  ShieldCheck,
+  MessageSquare,
+  ScrollText,
   TrendingUp,
   User,
+  Users,
   WifiOff,
   X,
 } from 'lucide-react';
 import type { AuthUser, Locale, NavSection, SubscriptionSummary } from '../types/masar';
 import { t } from '../i18n/translations';
-import { MasarBrandMark, SubtleBanner } from './ui/DesignSystem';
+import { MasarBrandMark } from './ui/DesignSystem';
 import { MasarCompanion, type CompanionMood } from './ui/MasarCompanion';
 
 interface LayoutShellProps {
@@ -90,11 +93,8 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
   };
 
   const isAdmin = user.role === 'super_admin';
-  const isExpired = !isAdmin && subscription && !subscription.hasToolAccess;
 
-  const drawerCompanionMood: CompanionMood = isExpired
-    ? 'resting'
-    : unreadNotifications > 0
+  const drawerCompanionMood: CompanionMood = unreadNotifications > 0
     ? 'alert'
     : activeSection === 'daily'
     ? 'motivating'
@@ -136,7 +136,6 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
       items: [
         { id: 'notifications', label: strings.navNotifications, icon: <Bell className="w-4 h-4 shrink-0" /> },
         { id: 'profile', label: strings.navProfile, icon: <User className="w-4 h-4 shrink-0" /> },
-        { id: 'subscription', label: strings.navSubscription, icon: <CreditCard className="w-4 h-4 shrink-0" /> },
       ],
     },
   ];
@@ -145,7 +144,24 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
     {
       groupLabel: strings.navAdmin,
       items: [
-        { id: 'admin', label: strings.navAdminConsole, icon: <ShieldCheck className="w-4 h-4 shrink-0" /> },
+        { id: 'admin', label: strings.navAdminReports, icon: <BarChart3 className="w-4 h-4 shrink-0" /> },
+        { id: 'admin_users', label: strings.navAdminUsers, icon: <Users className="w-4 h-4 shrink-0" /> },
+        { id: 'admin_requests', label: strings.navAdminRequests, icon: <MessageSquare className="w-4 h-4 shrink-0" /> },
+        { id: 'admin_audit', label: strings.navAdminAudit, icon: <ScrollText className="w-4 h-4 shrink-0" /> },
+      ],
+    },
+    {
+      groupLabel: strings.navAdminContent,
+      items: [
+        { id: 'admin_books', label: strings.navAdminBooks, icon: <BookMarked className="w-4 h-4 shrink-0" /> },
+        { id: 'admin_catalog', label: strings.navAdminCatalog, icon: <GraduationCap className="w-4 h-4 shrink-0" /> },
+        { id: 'admin_explore', label: strings.navAdminExplore, icon: <Compass className="w-4 h-4 shrink-0" /> },
+      ],
+    },
+    {
+      groupLabel: strings.navAdminSystem,
+      items: [
+        { id: 'admin_flags', label: strings.navAdminFlags, icon: <Flag className="w-4 h-4 shrink-0" /> },
         { id: 'profile', label: strings.navProfile, icon: <User className="w-4 h-4 shrink-0" /> },
       ],
     },
@@ -192,18 +208,14 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
         }`}
       >
         {!isAdmin && (
-          <div className="px-2.5 py-2 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] flex items-center gap-2.5">
+          <div className="px-2.5 py-2 rounded-lg bg-[#F6F9FC] border border-[#DCE6F2] flex items-center gap-2.5">
             <MasarCompanion mood={drawerCompanionMood} size={34} animate={false} />
             <div className="min-w-0">
-              <div className="text-[11px] font-bold text-[#0F172A] truncate">
+              <div className="text-[11px] font-bold text-[#152033] truncate">
                 {isAr ? 'رفيق مسار' : 'Rafiq MASAR'}
               </div>
               <div className="text-[11px] text-[#475569] truncate">
-                {isExpired
-                  ? isAr
-                    ? 'سجلاتك جاهزة للتصدير'
-                    : 'Records safe for export'
-                  : unreadNotifications > 0
+                {unreadNotifications > 0
                   ? isAr
                     ? `لديك ${unreadNotifications} تنبيه جديد`
                     : `${unreadNotifications} new alerts`
@@ -219,7 +231,7 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
           <div key={grp.groupLabel}>
             <div
               className={`px-2.5 mb-1 text-[11px] font-semibold ${
-                isAdmin ? 'text-slate-400' : 'text-[#64748B]'
+                isAdmin ? 'text-slate-300' : 'text-[#475569]'
               }`}
             >
               {grp.groupLabel}
@@ -227,31 +239,30 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
             <ul className="space-y-0.5">
               {grp.items.map((item) => {
                 const active = activeSection === item.id;
-                const locked = Boolean(isExpired && item.lockedWhenExpired);
                 return (
                   <li key={item.id}>
                     <button
                       type="button"
                       onClick={() => handleSelectNav(item.id)}
                       aria-current={active ? 'page' : undefined}
-                      className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 min-h-[34px] rounded-lg text-[13px] whitespace-nowrap ${
+                      className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 min-h-[44px] lg:min-h-[38px] rounded-lg text-[13px] whitespace-nowrap ${
                         active
                           ? isAdmin
-                            ? 'bg-[#1E3A5F] text-white font-semibold'
-                            : 'bg-[#F1F5F9] text-[#0F172A] font-semibold'
+                            ? 'bg-[#1D4ED8] text-white font-semibold'
+                            : 'bg-[#EEF4FB] text-[#1D4ED8] font-semibold'
                           : isAdmin
-                          ? 'text-slate-300 hover:bg-slate-800/80 hover:text-white font-medium'
-                          : 'text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A] font-medium'
-                      } ${locked ? 'opacity-55' : ''}`}
+                          ? 'text-slate-200 hover:bg-slate-800/80 hover:text-white font-medium'
+                          : 'text-[#334155] hover:bg-[#F6F9FC] hover:text-[#152033] font-medium'
+                      }`}
                     >
                       <span className="flex items-center gap-2.5 min-w-0 truncate">
-                        <span className={active ? (isAdmin ? 'text-white' : 'text-[#1E3A5F]') : 'opacity-75'}>
+                        <span className={active ? (isAdmin ? 'text-white' : 'text-[#1D4ED8]') : 'opacity-75'}>
                           {item.icon}
                         </span>
                         <span className="truncate">{item.label}</span>
                       </span>
                       {item.id === 'notifications' && unreadNotifications > 0 && (
-                        <span className="text-xs font-tabular font-bold text-[#1E3A5F]">
+                        <span className="text-xs font-tabular font-bold text-[#1D4ED8]">
                           {unreadNotifications}
                         </span>
                       )}
@@ -271,14 +282,14 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
       >
         <div className="px-2 py-1 mb-2">
           <div className="text-xs font-semibold truncate">{user.fullName}</div>
-          <div className={`text-[11px] truncate ${isAdmin ? 'text-slate-400' : 'text-[#64748B]'}`}>{user.email}</div>
+          <div className={`text-[11px] truncate ${isAdmin ? 'text-slate-300' : 'text-[#475569]'}`}>{user.email}</div>
         </div>
         <button
           type="button"
           onClick={onLogout}
-          className={`w-full flex items-center justify-center gap-2 px-3 py-2 min-h-[38px] rounded-lg text-xs font-semibold whitespace-nowrap ${
+          className={`w-full flex items-center justify-center gap-2 px-3 py-2 min-h-[44px] lg:min-h-[38px] rounded-lg text-xs font-semibold whitespace-nowrap ${
             isAdmin
-              ? 'bg-slate-800 text-slate-200 hover:bg-slate-700'
+              ? 'bg-slate-800 text-slate-100 hover:bg-slate-700'
               : 'bg-white border border-[#E2E8F0] text-[#0F172A] hover:bg-[#F1F5F9]'
           }`}
         >
@@ -290,10 +301,18 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
   );
 
   return (
-    <div dir={isRtl ? 'rtl' : 'ltr'} className="min-h-screen flex bg-[#F8FAFC] text-[#0F172A]">
+    <div dir={isRtl ? 'rtl' : 'ltr'} className="min-h-screen flex bg-[#F6F9FC] text-[#152033]">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-[60] focus:px-4 focus:py-2.5 focus:rounded-lg focus:bg-[#1D4ED8] focus:text-white focus:text-xs focus:font-semibold"
+      >
+        {isAr ? 'تخطي إلى المحتوى الرئيسي' : 'Skip to main content'}
+      </a>
+
       {/* Desktop collapsible unified drawer */}
       <aside
-        className={`hidden lg:block shrink-0 border-[#E2E8F0] transition-all duration-200 overflow-hidden ${
+        data-admin={isAdmin ? 'true' : undefined}
+        className={`hidden lg:block shrink-0 border-[#DCE6F2] transition-all duration-200 overflow-hidden ${
           isRtl ? 'border-l' : 'border-r'
         } ${desktopOpen ? 'w-64' : 'w-0 border-none'}`}
         aria-hidden={!desktopOpen}
@@ -313,6 +332,7 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
             aria-hidden="true"
           />
           <aside
+            data-admin={isAdmin ? 'true' : undefined}
             role="dialog"
             aria-modal="true"
             aria-label={strings.openMenu}
@@ -325,12 +345,13 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Clean Modern SaaS Top Bar */}
+        {/* Clean Educational Top Bar */}
         <header
+          data-admin={isAdmin ? 'true' : undefined}
           className={`sticky top-0 z-30 h-14 px-4 lg:px-8 border-b flex items-center justify-between gap-4 ${
             isAdmin
               ? 'bg-[#0F172A] text-white border-slate-800'
-              : 'bg-[#F8FAFC]/95 backdrop-blur-sm text-[#0F172A] border-[#E2E8F0]'
+              : 'bg-[#F6F9FC]/95 backdrop-blur-sm text-[#152033] border-[#DCE6F2]'
           }`}
         >
           <div className="flex items-center gap-3 min-w-0">
@@ -346,7 +367,7 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
               }}
               aria-label={strings.openMenu}
               aria-expanded={mobileOpen || desktopOpen}
-              className={`p-2 rounded-lg min-h-[42px] min-w-[42px] flex items-center justify-center ${
+              className={`p-2 rounded-lg min-h-[44px] min-w-[44px] flex items-center justify-center ${
                 isAdmin ? 'hover:bg-slate-800 text-slate-200' : 'hover:bg-[#E2E8F0]/70 text-[#0F172A]'
               }`}
             >
@@ -366,7 +387,7 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
                 type="button"
                 onClick={() => handleSelectNav('notifications')}
                 aria-label={strings.navNotifications}
-                className="relative p-2 rounded-lg hover:bg-[#E2E8F0]/70 text-[#0F172A] min-h-[38px] min-w-[38px] flex items-center justify-center"
+                className="relative p-2 rounded-lg hover:bg-[#E2E8F0]/70 text-[#0F172A] min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-[38px] flex items-center justify-center"
               >
                 <Bell className="w-4 h-4" />
                 {unreadNotifications > 0 && (
@@ -380,13 +401,13 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
             <button
               type="button"
               onClick={onToggleLocale}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border whitespace-nowrap shrink-0 min-h-[36px] ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border whitespace-nowrap shrink-0 min-h-[44px] sm:min-h-[36px] ${
                 isAdmin
-                  ? 'border-slate-700 text-slate-200 hover:bg-slate-800'
+                  ? 'border-slate-700 text-slate-100 hover:bg-slate-800'
                   : 'bg-white border-[#E2E8F0] text-[#0F172A] hover:bg-[#F1F5F9]'
               }`}
             >
-              <Languages className="w-3.5 h-3.5 shrink-0 text-[#64748B]" />
+              <Languages className={`w-3.5 h-3.5 shrink-0 ${isAdmin ? 'text-slate-300' : 'text-[#475569]'}`} />
               <span>{strings.switchLang}</span>
             </button>
 
@@ -399,7 +420,7 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
                   : 'bg-white border-[#E2E8F0] text-[#0F172A] hover:bg-[#F1F5F9]'
               }`}
             >
-              <User className="w-3.5 h-3.5 shrink-0 text-[#1E3A5F]" />
+              <User className={`w-3.5 h-3.5 shrink-0 ${isAdmin ? 'text-sky-300' : 'text-[#1E3A5F]'}`} />
               <span className="max-w-[120px] truncate">{user.fullName}</span>
             </button>
           </div>
@@ -413,28 +434,8 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
           </div>
         )}
 
-        {/* Subscription Expired Banner (when applicable) */}
-        {isExpired && (
-          <div className="px-4 lg:px-8 pt-4 max-w-[1260px] w-full mx-auto">
-            <SubtleBanner
-              tone="warning"
-              action={
-                <button
-                  type="button"
-                  onClick={() => handleSelectNav('subscription')}
-                  className="px-3.5 py-1.5 rounded-lg bg-[#1E3A5F] text-white text-xs font-semibold hover:bg-[#152A45] whitespace-nowrap min-h-[36px]"
-                >
-                  {strings.renewNow}
-                </button>
-              }
-            >
-              {strings.expiredBannerText}
-            </SubtleBanner>
-          </div>
-        )}
-
         {/* Main Workspace Viewport (NO bottom mobile navigation bar) */}
-        <main className="flex-1 px-4 py-6 lg:px-8 lg:py-8 max-w-[1260px] w-full mx-auto">{children}</main>
+        <main id="main-content" tabIndex={-1} className="flex-1 px-4 py-6 lg:px-8 lg:py-8 max-w-[1260px] w-full mx-auto focus:outline-none">{children}</main>
       </div>
     </div>
   );

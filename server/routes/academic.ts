@@ -236,6 +236,16 @@ export function createAcademicRouter(): Router {
     }
 
     const { referencePlanId, manualTitle } = req.body ?? {};
+    const refPlanIdNum = referencePlanId ? Number(referencePlanId) : null;
+    if (refPlanIdNum !== null) {
+      const refExists = db
+        .prepare("SELECT id FROM reference_plans WHERE id = ? AND status = 'published'")
+        .get(refPlanIdNum);
+      if (!refExists) {
+        res.status(404).json({ error: 'reference_plan_not_found' });
+        return;
+      }
+    }
     const nowIso = new Date().toISOString();
 
     const planId = runInTransaction(db, () => {
@@ -373,11 +383,24 @@ export function createAcademicRouter(): Router {
       return;
     }
 
-    const cleanName = String(courseName ?? '').trim();
+    const cleanName = String(courseName ?? '').trim().slice(0, 200);
     const numCredits = Number(credits);
-    if (!cleanName || Number.isNaN(numCredits) || numCredits < 0 || numCredits > 30) {
+    if (!cleanName || !Number.isFinite(numCredits) || numCredits < 0 || numCredits > 30) {
       res.status(400).json({ error: 'invalid_course_input' });
       return;
+    }
+
+    let resolvedCourseId: number | null = null;
+    if (courseId !== null && courseId !== undefined && courseId !== '') {
+      const cIdNum = Number(courseId);
+      const validCourse = Number.isInteger(cIdNum) && cIdNum > 0
+        ? db.prepare("SELECT id FROM courses WHERE id = ? AND status = 'published'").get(cIdNum)
+        : undefined;
+      if (!validCourse) {
+        res.status(400).json({ error: 'invalid_course' });
+        return;
+      }
+      resolvedCourseId = cIdNum;
     }
 
     const nowIso = new Date().toISOString();
@@ -386,7 +409,7 @@ export function createAcademicRouter(): Router {
         `INSERT INTO personal_courses (personal_plan_term_id, course_id, course_name, credits, sort_order, created_at, updated_at)
          VALUES (?, ?, ?, ?, 1, ?, ?)`
       )
-      .run(Number(termId), courseId ? Number(courseId) : null, cleanName, numCredits, nowIso, nowIso);
+      .run(Number(termId), resolvedCourseId, cleanName, numCredits, nowIso, nowIso);
     res.status(201).json({ id: Number(ins.lastInsertRowid) });
   });
 
@@ -431,16 +454,32 @@ export function createAcademicRouter(): Router {
       const existing = db.prepare('SELECT course_name, credits, course_id FROM personal_courses WHERE id = ?').get(
         Number(req.params.id)
       ) as { course_name: string; credits: number; course_id: number | null };
-      const newName = courseName !== undefined ? String(courseName).trim() : existing.course_name;
+      const newName = courseName !== undefined ? String(courseName).trim().slice(0, 200) : existing.course_name;
       const newCredits = credits !== undefined ? Number(credits) : existing.credits;
-      if (!newName || Number.isNaN(newCredits) || newCredits < 0) {
+      if (!newName || !Number.isFinite(newCredits) || newCredits < 0 || newCredits > 30) {
         res.status(400).json({ error: 'invalid_course_input' });
         return;
+      }
+      let nextCourseId = existing.course_id;
+      if (courseId !== undefined) {
+        if (!courseId) {
+          nextCourseId = null;
+        } else {
+          const cIdNum = Number(courseId);
+          const validCourse = Number.isInteger(cIdNum) && cIdNum > 0
+            ? db.prepare("SELECT id FROM courses WHERE id = ? AND status = 'published'").get(cIdNum)
+            : undefined;
+          if (!validCourse) {
+            res.status(400).json({ error: 'invalid_course' });
+            return;
+          }
+          nextCourseId = cIdNum;
+        }
       }
       db.prepare('UPDATE personal_courses SET course_name = ?, credits = ?, course_id = ?, updated_at = ? WHERE id = ?').run(
         newName,
         newCredits,
-        courseId !== undefined ? (courseId ? Number(courseId) : null) : existing.course_id,
+        nextCourseId,
         new Date().toISOString(),
         Number(req.params.id)
       );

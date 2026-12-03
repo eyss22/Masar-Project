@@ -168,7 +168,7 @@ export const DailyMasarView: React.FC<{ locale: Locale }> = ({ locale }) => {
         <div className="p-5">
           <div className="text-xs font-semibold text-[#475569]">{isAr ? 'إجمالي النقاط' : 'Total XP'}</div>
           <div dir="ltr" className="text-3xl font-bold font-tabular text-[#1E3A5F] mt-1 w-fit">{data.summary.totalXp} XP</div>
-          <div className="text-xs text-[#64748B] font-tabular mt-1">
+          <div className="text-xs text-[#475569] font-tabular mt-1">
             {isAr ? `نقاط اليوم: ${data.summary.todayXp} XP` : `Earned today: ${data.summary.todayXp} XP`}
           </div>
         </div>
@@ -179,7 +179,7 @@ export const DailyMasarView: React.FC<{ locale: Locale }> = ({ locale }) => {
             <Flame className="w-5 h-5 text-[#D97706]" aria-hidden="true" />
             <span>{data.summary.currentStreak}</span>
           </div>
-          <div className="text-xs text-[#64748B] mt-1">
+          <div className="text-xs text-[#475569] mt-1">
             {isAr ? 'تحتسب الأيام عند إكمال هدفك اليومي' : 'Counts consecutive days meeting your target'}
           </div>
         </div>
@@ -216,12 +216,12 @@ export const DailyMasarView: React.FC<{ locale: Locale }> = ({ locale }) => {
                 max={20}
                 value={goalInput}
                 onChange={(e) => setGoalInput(e.target.value)}
-                className="w-20 px-3 py-2 rounded-lg border border-[#CBD5E1] text-sm font-tabular min-h-[40px]"
+                className="w-20 px-3 py-2 rounded-lg border border-[#CBD5E1] text-sm font-tabular min-h-[44px] sm:min-h-[40px]"
               />
               <button
                 type="submit"
                 disabled={savingGoal}
-                className="px-4 py-2 rounded-lg bg-[#1E3A5F] text-white text-xs font-semibold hover:bg-[#152A45] disabled:opacity-60 min-h-[40px] whitespace-nowrap"
+                className="px-4 py-2 rounded-lg bg-[#1E3A5F] text-white text-xs font-semibold hover:bg-[#152A45] disabled:opacity-60 min-h-[44px] sm:min-h-[40px] whitespace-nowrap"
               >
                 {isAr ? 'تحديث الهدف' : 'Update Goal'}
               </button>
@@ -263,7 +263,7 @@ export const DailyMasarView: React.FC<{ locale: Locale }> = ({ locale }) => {
                     <div className="font-semibold text-[#0F172A]">
                       {translateEnum('activityType', act.activity_type, locale)}
                     </div>
-                    <div className="text-[#64748B] font-tabular mt-0.5">{act.activity_date}</div>
+                    <div className="text-[#475569] font-tabular mt-0.5">{act.activity_date}</div>
                   </div>
                   <span dir="ltr" className="font-tabular font-bold text-[#0F766E] shrink-0">+{act.xp_awarded} XP</span>
                 </li>

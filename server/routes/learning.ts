@@ -207,7 +207,9 @@ export function createLearningRouter(): Router {
         res.status(404).json({ error: 'file_not_found' });
         return;
       }
-      res.download(resolved);
+      const ext = path.extname(resolved).toLowerCase() || '.pdf';
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.download(resolved, `masar-resource-${row.id}${ext}`);
       return;
     }
 

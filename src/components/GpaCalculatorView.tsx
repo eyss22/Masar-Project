@@ -259,7 +259,7 @@ export const GpaCalculatorView: React.FC<{ locale: Locale }> = ({ locale }) => {
                     onClick={() => setRows(rows.filter((_, i) => i !== idx))}
                     disabled={rows.length <= 1}
                     aria-label={isAr ? `حذف الصف ${idx + 1}` : `Remove row ${idx + 1}`}
-                    className="p-2 rounded-xl text-[#B91C1C] hover:bg-red-50 disabled:opacity-30 min-h-[38px] min-w-[38px] inline-flex items-center justify-center"
+                    className="p-2 rounded-xl text-[#B91C1C] hover:bg-red-50 disabled:opacity-30 min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-[38px] inline-flex items-center justify-center"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>

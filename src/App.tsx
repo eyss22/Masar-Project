@@ -19,9 +19,30 @@ import { GuidanceView } from './components/GuidanceView';
 import {
   NotificationsView,
   ProfilePrivacyView,
-  SubscriptionView,
 } from './components/AccountViews';
-import { AdminConsoleView } from './components/AdminConsoleView';
+import { AdminConsoleView, type AdminTab } from './components/AdminConsoleView';
+
+const ADMIN_SECTION_TO_TAB: Record<string, AdminTab> = {
+  admin: 'reports',
+  admin_users: 'users',
+  admin_books: 'books',
+  admin_catalog: 'catalog',
+  admin_explore: 'explore',
+  admin_requests: 'requests',
+  admin_flags: 'flags',
+  admin_audit: 'audit',
+};
+
+const ADMIN_TAB_TO_SECTION: Record<AdminTab, NavSection> = {
+  reports: 'admin',
+  users: 'admin_users',
+  books: 'admin_books',
+  catalog: 'admin_catalog',
+  explore: 'admin_explore',
+  requests: 'admin_requests',
+  flags: 'admin_flags',
+  audit: 'admin_audit',
+};
 
 export default function App() {
   const [me, setMe] = useState<MeResponse | null>(null);
@@ -41,9 +62,11 @@ export default function App() {
       if (data.authenticated && data.user) {
         setLocale(data.user.locale);
         if (data.user.role === 'super_admin') {
-          setActiveSection((prev) => (prev === 'profile' ? 'profile' : 'admin'));
+          setActiveSection((prev) =>
+            prev === 'profile' || prev.startsWith('admin') ? prev : 'admin'
+          );
         } else {
-          setActiveSection((prev) => (prev === 'admin' ? 'dashboard' : prev));
+          setActiveSection((prev) => (prev.startsWith('admin') ? 'dashboard' : prev));
         }
       }
     } catch (err) {
@@ -96,13 +119,13 @@ export default function App() {
   if (!me) {
     if (bootError) {
       return (
-        <div dir={locale === 'ar' ? 'rtl' : 'ltr'} className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-6">
+        <div dir={locale === 'ar' ? 'rtl' : 'ltr'} className="min-h-screen bg-[#F6F9FC] flex items-center justify-center p-6">
           <ErrorState locale={locale} message={bootError} onRetry={() => void refreshMe()} />
         </div>
       );
     }
     return (
-      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-6 text-sm text-[#475569]">
+      <div className="min-h-screen bg-[#F6F9FC] flex items-center justify-center p-6 text-sm text-[#475569]">
         {locale === 'ar' ? 'جاري تهيئة مساحة مسار...' : 'Loading MASAR workspace...'}
       </div>
     );
@@ -131,9 +154,6 @@ export default function App() {
     setOnboardingModal({ open: false, switchMode: false });
     await refreshMe();
   };
-
-  const isExpiredStudent =
-    isStudent && Boolean(me.subscription && !me.subscription.hasToolAccess);
 
   const renderContent = () => {
     if (showInitialOnboarding || onboardingModal.open) {
@@ -170,15 +190,14 @@ export default function App() {
           />
         );
       }
-      return <AdminConsoleView locale={locale} />;
-    }
-
-    // Expired students keep full access to Dashboard (banner), Notifications, Profile/Export, Subscription, Support
-    if (
-      isExpiredStudent &&
-      !['dashboard', 'notifications', 'profile', 'subscription'].includes(activeSection)
-    ) {
-      return <SubscriptionView locale={locale} onRefreshMe={refreshMe} />;
+      const adminTab = ADMIN_SECTION_TO_TAB[activeSection] ?? 'reports';
+      return (
+        <AdminConsoleView
+          locale={locale}
+          activeTab={adminTab}
+          onTabChange={(nextTab) => setActiveSection(ADMIN_TAB_TO_SECTION[nextTab])}
+        />
+      );
     }
 
     switch (activeSection) {
@@ -222,8 +241,6 @@ export default function App() {
             onOpenOnboarding={(switchMode) => setOnboardingModal({ open: true, switchMode })}
           />
         );
-      case 'subscription':
-        return <SubscriptionView locale={locale} onRefreshMe={refreshMe} />;
       default:
         return (
           <DashboardView

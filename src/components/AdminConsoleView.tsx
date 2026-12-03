@@ -1,15 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import {
   BarChart3,
-  BookOpen,
+  BookMarked,
   Compass,
   Flag,
+  GraduationCap,
   MessageSquare,
   Plus,
   ScrollText,
+  Search,
   ShieldCheck,
   Upload,
   Users,
+  X,
 } from 'lucide-react';
 import type { Locale } from '../types/masar';
 import { apiFetch, ApiError } from '../utils/api';
@@ -24,7 +27,7 @@ import {
   Surface,
 } from './ui/DesignSystem';
 
-type AdminTab = 'reports' | 'users' | 'catalog' | 'explore' | 'requests' | 'flags' | 'audit';
+export type AdminTab = 'reports' | 'users' | 'books' | 'catalog' | 'explore' | 'requests' | 'flags' | 'audit';
 
 interface ReportsResponse {
   students: {
@@ -54,20 +57,43 @@ interface AdminCatalogData {
   countries: Array<{ id: number; name_ar: string; name_en: string }>;
   universities: Array<{ id: number; country_id: number; name_ar: string; name_en: string; status: string }>;
   courses: Array<{ id: number; code: string | null; title_ar: string; title_en: string; status: string }>;
-  topics: Array<{ id: number; course_id: number; title_ar: string; title_en: string }>;
+  topics: Array<{
+    id: number;
+    course_id: number;
+    title_ar: string;
+    title_en: string;
+    course_code?: string | null;
+    course_title_ar?: string;
+    course_title_en?: string;
+  }>;
   resources: Array<{
     id: number;
     title_ar: string;
     title_en: string;
     resource_type: string;
+    language: string;
+    author?: string;
+    license?: string;
     status: string;
     file_path: string | null;
+    external_url?: string | null;
+    topic_id?: number | null;
   }>;
 }
 
-export const AdminConsoleView: React.FC<{ locale: Locale }> = ({ locale }) => {
+export const AdminConsoleView: React.FC<{
+  locale: Locale;
+  activeTab?: AdminTab;
+  onTabChange?: (tab: AdminTab) => void;
+}> = ({ locale, activeTab, onTabChange }) => {
   const isAr = locale === 'ar';
-  const [tab, setTab] = useState<AdminTab>('reports');
+  const [internalTab, setInternalTab] = useState<AdminTab>(activeTab ?? 'reports');
+  const tab = activeTab ?? internalTab;
+  const setTab = (next: AdminTab) => {
+    setInternalTab(next);
+    onTabChange?.(next);
+  };
+
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reports, setReports] = useState<ReportsResponse | null>(null);
@@ -97,9 +123,14 @@ export const AdminConsoleView: React.FC<{ locale: Locale }> = ({ locale }) => {
   const [courseCode, setCourseCode] = useState('');
   const [courseAr, setCourseAr] = useState('');
   const [courseEn, setCourseEn] = useState('');
-  const [resTitleAr, setResTitleAr] = useState('');
-  const [resTitleEn, setResTitleEn] = useState('');
-  const [resTopicId, setResTopicId] = useState('');
+
+  // Simple Book attachment form
+  const [courseInput, setCourseInput] = useState('');
+  const [bookTitle, setBookTitle] = useState('');
+  const [resFile, setResFile] = useState<File | null>(null);
+  const [resSaving, setResSaving] = useState(false);
+  const [bookFilter, setBookFilter] = useState<'all' | 'book'>('all');
+  const [bookSearch, setBookSearch] = useState('');
 
   const [oppFieldId, setOppFieldId] = useState('');
   const [oppType, setOppType] = useState<'training_course' | 'professional_certificate'>('training_course');
@@ -124,7 +155,6 @@ export const AdminConsoleView: React.FC<{ locale: Locale }> = ({ locale }) => {
       setReports(rep);
       setUsers(usr.users);
       setCatalog(cat);
-      if (cat.topics.length > 0 && !resTopicId) setResTopicId(String(cat.topics[0].id));
       setExploreData(exp);
       if (exp.fields.length > 0 && !oppFieldId) setOppFieldId(String(exp.fields[0].id));
       setRequests(reqs.requests);
@@ -198,28 +228,69 @@ export const AdminConsoleView: React.FC<{ locale: Locale }> = ({ locale }) => {
     }
   };
 
+  const readFileAsDataUrl = (file: File) =>
+    new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(new Error('file_read_error'));
+      reader.readAsDataURL(file);
+    });
+
   const handleAddResource = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setNotice(null);
+    const finalTitle = bookTitle.trim() || (resFile ? resFile.name.replace(/\.[^.]+$/, '') : '');
+    if (!finalTitle) {
+      setError(isAr ? 'أدخل اسم الكتاب أو أرفق ملفًا أولًا.' : 'Please enter a book title or attach a file first.');
+      return;
+    }
+    setResSaving(true);
     try {
-      await apiFetch('/api/admin/resources', {
+      const cleanCourse = courseInput.trim();
+      const matchedCourse = cleanCourse
+        ? catalog?.courses.find((c) => {
+            const label = `${c.code ? `${c.code} · ` : ''}${isAr ? c.title_ar : c.title_en}`;
+            return (
+              label.toLowerCase() === cleanCourse.toLowerCase() ||
+              c.title_ar.toLowerCase() === cleanCourse.toLowerCase() ||
+              c.title_en.toLowerCase() === cleanCourse.toLowerCase() ||
+              (c.code && c.code.toLowerCase() === cleanCourse.toLowerCase())
+            );
+          })
+        : undefined;
+
+      const created = await apiFetch<{ id: number }>('/api/admin/resources', {
         method: 'POST',
         body: {
-          titleAr: resTitleAr,
-          titleEn: resTitleEn,
-          resourceType: 'summary',
-          language: 'bilingual',
-          topicId: resTopicId ? Number(resTopicId) : undefined,
-          contentText: `${resTitleEn} — Published by MASAR Admin.`,
+          titleAr: finalTitle,
+          titleEn: finalTitle,
+          resourceType: 'book',
+          language: 'ar',
+          courseId: matchedCourse ? matchedCourse.id : undefined,
+          courseName: !matchedCourse && cleanCourse ? cleanCourse : undefined,
+          contentText: finalTitle,
           status: 'published',
         },
       });
-      setResTitleAr('');
-      setResTitleEn('');
+
+      if (resFile) {
+        const base64Data = await readFileAsDataUrl(resFile);
+        await apiFetch(`/api/admin/resources/${created.id}/upload`, {
+          method: 'POST',
+          body: { fileName: resFile.name, base64Data },
+        });
+      }
+
+      setBookTitle('');
+      setCourseInput('');
+      setResFile(null);
       await loadAll();
-      setNotice(isAr ? 'تمت إضافة المصدر التعليمي ونشره.' : 'Resource added and published.');
+      setNotice(isAr ? 'تم إرفاق الكتاب ونشره في المكتبة التعليمية.' : 'Book attached and published to the library.');
     } catch (err) {
       setError(err instanceof ApiError ? translateError(locale, err.code) : String(err));
+    } finally {
+      setResSaving(false);
     }
   };
 
@@ -326,7 +397,8 @@ export const AdminConsoleView: React.FC<{ locale: Locale }> = ({ locale }) => {
         options={[
           { id: 'reports', label: isAr ? 'التقارير' : 'Reports', icon: <BarChart3 className="w-3.5 h-3.5" /> },
           { id: 'users', label: isAr ? 'الحسابات' : 'Users', icon: <Users className="w-3.5 h-3.5" /> },
-          { id: 'catalog', label: isAr ? 'الجامعات والمكتبة' : 'Catalog & Library', icon: <BookOpen className="w-3.5 h-3.5" /> },
+          { id: 'books', label: isAr ? 'الكتب والمكتبة' : 'Books & Library', icon: <BookMarked className="w-3.5 h-3.5" /> },
+          { id: 'catalog', label: isAr ? 'الجامعات والمقررات' : 'Universities & Courses', icon: <GraduationCap className="w-3.5 h-3.5" /> },
           { id: 'explore', label: isAr ? 'اكتشف والإرشادات' : 'Explore & Guides', icon: <Compass className="w-3.5 h-3.5" /> },
           { id: 'requests', label: isAr ? 'طلبات المستخدمين' : 'Requests', icon: <MessageSquare className="w-3.5 h-3.5" /> },
           { id: 'flags', label: isAr ? 'مفاتيح AI' : 'Feature Flags', icon: <Flag className="w-3.5 h-3.5" /> },
@@ -388,7 +460,7 @@ export const AdminConsoleView: React.FC<{ locale: Locale }> = ({ locale }) => {
                   ['guidanceItems', isAr ? 'الإرشادات' : 'Guidance Items'],
                 ] as const
               ).map(([key, label]) => (
-                <div key={key} className="border-s-2 border-[#E2E8F0] ps-3">
+                <div key={key} className="pt-2.5 border-t border-[#F1F5F9]">
                   <div className="text-[#475569] truncate">{label}</div>
                   <div className="text-lg font-bold font-tabular text-[#0F172A] mt-0.5">
                     {reports.catalog[key] ?? 0}
@@ -449,10 +521,229 @@ export const AdminConsoleView: React.FC<{ locale: Locale }> = ({ locale }) => {
         </Surface>
       )}
 
+      {tab === 'books' && catalog && (() => {
+        const filteredResources = catalog.resources.filter((r) => {
+          if (bookFilter === 'book' && r.resource_type !== 'book') return false;
+          if (bookSearch.trim()) {
+            const q = bookSearch.trim().toLowerCase();
+            return (
+              r.title_ar.toLowerCase().includes(q) ||
+              r.title_en.toLowerCase().includes(q)
+            );
+          }
+          return true;
+        });
+
+        return (
+          <div className="space-y-6">
+            <Surface>
+              <form onSubmit={handleAddResource} className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#F1F5F9]">
+                  <div>
+                    <h2 className="text-base font-bold text-[#0F172A] flex items-center gap-2">
+                      <BookMarked className="w-4 h-4 text-[#1E3A5F]" aria-hidden="true" />
+                      <span>{isAr ? 'إرفاق كتاب للمكتبة' : 'Attach Book to Library'}</span>
+                    </h2>
+                    <p className="text-xs text-[#475569] mt-0.5">
+                      {isAr
+                        ? 'اختر المقرر وأرفق ملف الكتاب ليظهر مباشرة في مكتبة الطالب.'
+                        : 'Select the course and attach the book file to publish directly to Student Library.'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-end">
+                  <div className="md:col-span-4">
+                    <label htmlFor="book-course-input" className="block text-[11px] font-semibold text-[#475569] mb-1">
+                      {isAr ? 'المقرر الدراسي (اختياري)' : 'Course (Optional)'}
+                    </label>
+                    <input
+                      id="book-course-input"
+                      type="text"
+                      list="admin-courses-datalist"
+                      value={courseInput}
+                      onChange={(e) => setCourseInput(e.target.value)}
+                      placeholder={isAr ? 'اكتب اسم المقرر أو اختر من القائمة...' : 'Type any course or pick from list...'}
+                      className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-xs bg-white min-h-[44px] sm:min-h-[40px]"
+                    />
+                    <datalist id="admin-courses-datalist">
+                      {catalog.courses.map((c) => (
+                        <option
+                          key={c.id}
+                          value={`${c.code ? `${c.code} · ` : ''}${isAr ? c.title_ar : c.title_en}`}
+                        />
+                      ))}
+                    </datalist>
+                  </div>
+
+                  <div className="md:col-span-4">
+                    <label htmlFor="book-title-input" className="block text-[11px] font-semibold text-[#475569] mb-1">
+                      {isAr ? 'اسم الكتاب' : 'Book Title'}
+                    </label>
+                    <input
+                      id="book-title-input"
+                      type="text"
+                      placeholder={isAr ? 'مثال: مبادئ نظم المعلومات الإدارية' : 'e.g. Principles of Information Systems'}
+                      value={bookTitle}
+                      onChange={(e) => setBookTitle(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-xs min-h-[44px] sm:min-h-[40px]"
+                    />
+                  </div>
+
+                  <div className="md:col-span-4">
+                    <span className="block text-[11px] font-semibold text-[#475569] mb-1">
+                      {isAr ? 'ملف الكتاب (PDF)' : 'Book File (PDF)'}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <label className="flex-1 flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-dashed border-[#94A3B8] bg-[#F8FAFC] hover:bg-[#F1F5F9] cursor-pointer text-xs text-[#334155] min-h-[44px] sm:min-h-[40px] min-w-0">
+                        <span className="truncate">
+                          {resFile ? resFile.name : isAr ? 'اختيار ملف PDF أو صورة غلاف' : 'Attach PDF or cover image'}
+                        </span>
+                        <Upload className="w-4 h-4 text-[#1E3A5F] shrink-0" aria-hidden="true" />
+                        <input
+                          type="file"
+                          accept=".pdf,image/png,image/jpeg"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0] ?? null;
+                            e.target.value = '';
+                            setResFile(f);
+                            if (f && !bookTitle.trim()) {
+                              setBookTitle(f.name.replace(/\.[^.]+$/, ''));
+                            }
+                          }}
+                        />
+                      </label>
+                      {resFile && (
+                        <button
+                          type="button"
+                          onClick={() => setResFile(null)}
+                          aria-label={isAr ? 'إزالة الملف' : 'Remove file'}
+                          className="p-2 rounded-xl border border-[#CBD5E1] text-[#475569] hover:text-[#0F172A] hover:bg-[#F8FAFC] min-h-[44px] min-w-[44px] sm:min-h-[40px] sm:min-w-[40px] flex items-center justify-center"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={resSaving}
+                    className="px-5 py-2.5 min-h-[44px] sm:min-h-[40px] rounded-xl bg-[#1E3A5F] text-white text-xs font-semibold hover:bg-[#152A45] disabled:opacity-60"
+                  >
+                    {resSaving
+                      ? isAr
+                        ? 'جاري الرفع والنشر...'
+                        : 'Uploading...'
+                      : isAr
+                      ? 'إرفاق ونشر الكتاب'
+                      : 'Attach & Publish Book'}
+                  </button>
+                </div>
+              </form>
+            </Surface>
+
+            <Surface className="overflow-x-auto space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3 className="text-base font-bold text-[#0F172A]">
+                  {isAr ? 'الكتب والمصادر المنشورة في المكتبة' : 'Library Books & Published Resources'}
+                </h3>
+                <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                  <div className="relative flex-1 sm:flex-initial">
+                    <Search className="w-3.5 h-3.5 text-[#475569] absolute top-1/2 -translate-y-1/2 start-3" aria-hidden="true" />
+                    <label htmlFor="admin-books-search" className="sr-only">
+                      {isAr ? 'ابحث باسم الكتاب' : 'Search by book title'}
+                    </label>
+                    <input
+                      id="admin-books-search"
+                      type="search"
+                      value={bookSearch}
+                      onChange={(e) => setBookSearch(e.target.value)}
+                      placeholder={isAr ? 'ابحث باسم الكتاب...' : 'Search by book title...'}
+                      className="w-full sm:w-56 ps-8 pe-3 py-1.5 rounded-lg border border-[#CBD5E1] text-xs min-h-[44px] sm:min-h-[36px]"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setBookFilter('all')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold min-h-[44px] sm:min-h-[36px] ${
+                      bookFilter === 'all' ? 'bg-[#1E3A5F] text-white' : 'bg-[#F1F5F9] text-[#475569]'
+                    }`}
+                  >
+                    {isAr ? 'الكل' : 'All'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBookFilter('book')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold min-h-[44px] sm:min-h-[36px] ${
+                      bookFilter === 'book' ? 'bg-[#0F766E] text-white' : 'bg-[#F1F5F9] text-[#475569]'
+                    }`}
+                  >
+                    {isAr ? 'الكتب فقط' : 'Books Only'}
+                  </button>
+                </div>
+              </div>
+
+              {filteredResources.length === 0 ? (
+                <EmptyState
+                  companionMood="studying"
+                  title={isAr ? 'لا توجد كتب أو مصادر مطابقة' : 'No matching books or resources'}
+                />
+              ) : (
+                <table className="w-full text-xs text-start">
+                  <thead>
+                    <tr className="border-b border-[#E2E8F0] text-[#475569]">
+                      <th className="py-2.5 pe-3 text-start font-semibold">ID</th>
+                      <th className="py-2.5 pe-3 text-start font-semibold">{isAr ? 'الكتاب / المصدر' : 'Title'}</th>
+                      <th className="py-2.5 pe-3 text-start font-semibold whitespace-nowrap">{isAr ? 'النوع' : 'Type'}</th>
+                      <th className="py-2.5 pe-3 text-start font-semibold whitespace-nowrap">{isAr ? 'الحالة' : 'Status'}</th>
+                      <th className="py-2.5 text-start font-semibold whitespace-nowrap">{isAr ? 'الملف' : 'File'}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F1F5F9]">
+                    {filteredResources.slice(0, 40).map((r) => (
+                      <tr key={r.id}>
+                        <td className="py-2.5 pe-3 font-tabular text-[#475569]">{r.id}</td>
+                        <td className="py-2.5 pe-3 font-semibold text-[#0F172A]">{isAr ? r.title_ar : r.title_en}</td>
+                        <td className="py-2.5 pe-3 whitespace-nowrap">{translateEnum('resourceType', r.resource_type, locale)}</td>
+                        <td className="py-2.5 pe-3 whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => void handleResourceStatus(r.id, r.status)}
+                            className="px-2.5 py-1 rounded-lg border border-[#CBD5E1] hover:bg-[#F8FAFC] font-semibold"
+                          >
+                            {translateEnum('status', r.status, locale)}
+                          </button>
+                        </td>
+                        <td className="py-2.5 whitespace-nowrap">
+                          <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#CBD5E1] cursor-pointer hover:bg-[#F8FAFC]">
+                            <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>{r.file_path ? r.file_path.slice(0, 10) : isAr ? 'رفع ملف' : 'Upload'}</span>
+                            <input
+                              type="file"
+                              accept=".pdf,image/png,image/jpeg"
+                              className="hidden"
+                              onChange={(e) => void handleUploadSamplePdf(r.id, e)}
+                            />
+                          </label>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </Surface>
+          </div>
+        );
+      })()}
+
       {tab === 'catalog' && catalog && (
         <div className="space-y-6">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            <Surface padding="sm">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <Surface padding="md">
               <form onSubmit={handleAddUni} className="space-y-3">
                 <h2 className="text-sm font-bold text-[#0F172A] flex items-center gap-1.5">
                   <Plus className="w-4 h-4 text-[#1E3A5F]" aria-hidden="true" />
@@ -480,7 +771,7 @@ export const AdminConsoleView: React.FC<{ locale: Locale }> = ({ locale }) => {
               </form>
             </Surface>
 
-            <Surface padding="sm">
+            <Surface padding="md">
               <form onSubmit={handleAddCourse} className="space-y-3">
                 <h2 className="text-sm font-bold text-[#0F172A] flex items-center gap-1.5">
                   <Plus className="w-4 h-4 text-[#0F766E]" aria-hidden="true" />
@@ -509,97 +800,62 @@ export const AdminConsoleView: React.FC<{ locale: Locale }> = ({ locale }) => {
                   onChange={(e) => setCourseEn(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-xs"
                 />
-                <button type="submit" className="px-4 py-2 rounded-xl bg-[#0F766E] text-white text-xs font-semibold">
-                  {isAr ? 'إضافة المقرر' : 'Create Course'}
-                </button>
-              </form>
-            </Surface>
-
-            <Surface padding="sm">
-              <form onSubmit={handleAddResource} className="space-y-3">
-                <h2 className="text-sm font-bold text-[#0F172A] flex items-center gap-1.5">
-                  <Plus className="w-4 h-4 text-[#1E3A5F]" aria-hidden="true" />
-                  <span>{isAr ? 'إضافة مصدر تعليمي' : 'Add Resource'}</span>
-                </h2>
-                <select
-                  value={resTopicId}
-                  onChange={(e) => setResTopicId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-xs bg-white"
-                >
-                  {catalog.topics.slice(0, 40).map((tp) => (
-                    <option key={tp.id} value={tp.id}>
-                      {isAr ? tp.title_ar : tp.title_en}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="text"
-                  required
-                  placeholder={isAr ? 'عنوان المصدر بالعربية' : 'Resource Title (AR)'}
-                  value={resTitleAr}
-                  onChange={(e) => setResTitleAr(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-xs"
-                />
-                <input
-                  type="text"
-                  required
-                  placeholder={isAr ? 'عنوان المصدر بالإنجليزية' : 'Resource Title (EN)'}
-                  value={resTitleEn}
-                  onChange={(e) => setResTitleEn(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-xs"
-                />
-                <button type="submit" className="px-4 py-2 rounded-xl bg-[#1E3A5F] text-white text-xs font-semibold">
-                  {isAr ? 'نشر المصدر' : 'Publish Resource'}
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button type="submit" className="px-4 py-2 rounded-xl bg-[#0F766E] text-white text-xs font-semibold">
+                    {isAr ? 'إضافة المقرر' : 'Create Course'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTab('books')}
+                    className="px-4 py-2 rounded-xl border border-[#CBD5E1] text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+                  >
+                    {isAr ? 'إضافة كتاب للمكتبة' : 'Go to Add Book'}
+                  </button>
+                </div>
               </form>
             </Surface>
           </div>
 
           <Surface className="overflow-x-auto">
             <h3 className="text-sm font-bold text-[#0F172A] mb-3">
-              {isAr ? 'أحدث المصادر والملفات الآمنة' : 'Latest Resources & Safe Uploads'}
+              {isAr ? 'الجامعات والمقررات المسجلة' : 'Registered Universities & Courses'}
             </h3>
-            <table className="w-full text-xs text-start">
-              <thead>
-                <tr className="border-b border-[#E2E8F0] text-[#475569]">
-                  <th className="py-2.5 text-start font-semibold">ID</th>
-                  <th className="py-2.5 text-start font-semibold">{isAr ? 'العنوان' : 'Title'}</th>
-                  <th className="py-2.5 text-start font-semibold">{isAr ? 'النوع' : 'Type'}</th>
-                  <th className="py-2.5 text-start font-semibold">{isAr ? 'الحالة' : 'Status'}</th>
-                  <th className="py-2.5 text-start font-semibold">{isAr ? 'الملف' : 'File Upload (PDF/PNG/JPG)'}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#F1F5F9]">
-                {catalog.resources.slice(0, 20).map((r) => (
-                  <tr key={r.id}>
-                    <td className="py-2.5 font-tabular">{r.id}</td>
-                    <td className="py-2.5 font-medium text-[#0F172A]">{isAr ? r.title_ar : r.title_en}</td>
-                    <td className="py-2.5">{translateEnum('resourceType', r.resource_type, locale)}</td>
-                    <td className="py-2.5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
+              <div>
+                <div className="font-semibold text-[#475569] mb-2">{isAr ? 'الجامعات' : 'Universities'}</div>
+                <ul className="divide-y divide-[#F1F5F9]">
+                  {catalog.universities.map((u) => (
+                    <li key={u.id} className="py-2 flex items-center justify-between gap-2">
+                      <span className="font-medium text-[#0F172A]">{isAr ? u.name_ar : u.name_en}</span>
+                      <span className="text-[#0F766E] font-semibold">{translateEnum('status', u.status, locale)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div>
+                <div className="font-semibold text-[#475569] mb-2">{isAr ? 'المقررات' : 'Courses'}</div>
+                <ul className="divide-y divide-[#F1F5F9] max-h-72 overflow-y-auto">
+                  {catalog.courses.map((c) => (
+                    <li key={c.id} className="py-2 flex items-center justify-between gap-2">
+                      <span className="font-medium text-[#0F172A]">
+                        {c.code ? <span className="font-code text-[#1E3A5F] me-1.5">{c.code}</span> : null}
+                        {isAr ? c.title_ar : c.title_en}
+                      </span>
                       <button
                         type="button"
-                        onClick={() => void handleResourceStatus(r.id, r.status)}
-                        className="px-2.5 py-1 rounded-lg border border-[#CBD5E1] hover:bg-[#F8FAFC] font-semibold"
+                        onClick={() => {
+                          setCourseInput(`${c.code ? `${c.code} · ` : ''}${isAr ? c.title_ar : c.title_en}`);
+                          setTab('books');
+                        }}
+                        className="px-2.5 py-1 rounded-lg border border-[#CBD5E1] text-[11px] font-semibold hover:bg-[#F8FAFC] shrink-0"
                       >
-                        {translateEnum('status', r.status, locale)}
+                        {isAr ? '+ كتاب' : '+ Book'}
                       </button>
-                    </td>
-                    <td className="py-2.5">
-                      <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#CBD5E1] cursor-pointer hover:bg-[#F8FAFC]">
-                        <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>{r.file_path ? r.file_path.slice(0, 12) : isAr ? 'رفع ملف' : 'Upload'}</span>
-                        <input
-                          type="file"
-                          accept=".pdf,image/png,image/jpeg"
-                          className="hidden"
-                          onChange={(e) => void handleUploadSamplePdf(r.id, e)}
-                        />
-                      </label>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
           </Surface>
         </div>
       )}
@@ -751,7 +1007,7 @@ export const AdminConsoleView: React.FC<{ locale: Locale }> = ({ locale }) => {
                 <button
                   type="button"
                   onClick={() => void handleToggleFlag(f.feature_key, f.enabled)}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-semibold min-h-[36px] ${
+                  className={`px-3.5 py-2 rounded-xl text-xs font-semibold min-h-[44px] sm:min-h-[36px] ${
                     f.enabled ? 'bg-[#0F766E] text-white' : 'bg-[#F1F5F9] text-[#0F172A] hover:bg-[#E2E8F0]'
                   }`}
                 >

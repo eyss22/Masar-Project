@@ -5,7 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import http from 'node:http';
 import { createMasarApp } from '../server.ts';
-import { computeTotpAtStep } from './security.ts';
+import { computeTotpAtStep, isSafeExternalUrl } from './security.ts';
 import { DEMO_ADMIN_TOTP_SECRET } from './seed.ts';
 
 function createTestServer() {
@@ -190,6 +190,61 @@ test('Auth, MFA, RBAC, Medical Dictionary gating, Subscription expiry, and Idemp
     });
     assert.equal(flagRes.status, 409);
     assert.equal(flagRes.json.error, 'ai_provider_not_configured');
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Security hardening blocks SSRF URLs, unpublished/invalid plan references, and auth token abuse', async () => {
+  assert.equal(isSafeExternalUrl('https://coursera.org/learn/ml'), true);
+  assert.equal(isSafeExternalUrl('http://[::1]/admin'), false);
+  assert.equal(isSafeExternalUrl('http://127.0.0.2/secret'), false);
+  assert.equal(isSafeExternalUrl('http://169.254.169.254/latest/meta-data/'), false);
+  assert.equal(isSafeExternalUrl('http://metadata.internal/'), false);
+  assert.equal(isSafeExternalUrl('javascript:alert(1)'), false);
+
+  const srv = await createTestServer();
+  try {
+    const st1 = await apiReq(srv.baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: { email: 'student1@masar.test', password: 'Masar@Student2026!' },
+    });
+    assert.equal(st1.status, 200);
+
+    // Unpublished/missing reference plan must return 404 instead of silent empty clone
+    const badClone = await apiReq(srv.baseUrl, '/api/plans/clone-reference', {
+      method: 'POST',
+      cookie: st1.cookie,
+      body: { referencePlanId: 999999 },
+    });
+    assert.equal(badClone.status, 404);
+    assert.equal(badClone.json.error, 'reference_plan_not_found');
+
+    // Invalid courseId in personal course creation must return 400 rather than 500 FK error
+    const plansRes = await apiReq(srv.baseUrl, '/api/plans', { cookie: st1.cookie });
+    const termId = ((plansRes.json.terms as Array<{ id: number }>) ?? [])[0]?.id;
+    assert.ok(termId);
+    const badCourse = await apiReq(srv.baseUrl, '/api/plans/courses', {
+      method: 'POST',
+      cookie: st1.cookie,
+      body: { termId, courseName: 'Security Probe', credits: 3, courseId: 999999 },
+    });
+    assert.equal(badCourse.status, 400);
+    assert.equal(badCourse.json.error, 'invalid_course');
+
+    // Verify-email rate limiter triggers after max attempts
+    for (let i = 0; i < 20; i++) {
+      await apiReq(srv.baseUrl, '/api/auth/verify-email', {
+        method: 'POST',
+        body: { token: `bad-token-${i}` },
+      });
+    }
+    const rlBlocked = await apiReq(srv.baseUrl, '/api/auth/verify-email', {
+      method: 'POST',
+      body: { token: 'bad-token-21' },
+    });
+    assert.equal(rlBlocked.status, 429);
+    assert.equal(rlBlocked.json.error, 'rate_limited');
   } finally {
     await srv.close();
   }

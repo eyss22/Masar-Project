@@ -3,9 +3,11 @@ import { Router } from 'express';
 import { runInTransaction } from '../db.ts';
 import {
   auditLog,
+  checkRateLimit,
   hashPassword,
   requireAuth,
   requireStudent,
+  resetRateLimit,
   validateNewPassword,
   verifyPassword,
   type AuthenticatedRequest,
@@ -168,7 +170,12 @@ export function createAccountRouter(): Router {
 
     const cleanName = fullName !== undefined ? String(fullName).trim() : user.fullName;
     const cleanLocale = locale === 'en' ? 'en' : locale === 'ar' ? 'ar' : user.locale;
-    const cleanTz = timezone ? String(timezone).trim() : user.timezone;
+    let cleanTz = timezone ? String(timezone).trim().slice(0, 64) : user.timezone;
+    try {
+      Intl.DateTimeFormat(undefined, { timeZone: cleanTz });
+    } catch {
+      cleanTz = user.timezone;
+    }
     if (!cleanName || cleanName.length < 2 || cleanName.length > 150) {
       res.status(400).json({ error: 'invalid_full_name' });
       return;
@@ -184,7 +191,9 @@ export function createAccountRouter(): Router {
         user.id
       );
       if (user.role === 'student') {
-        const cleanInterests = Array.isArray(interests) ? interests.map((x) => String(x).trim()).filter(Boolean) : undefined;
+        const cleanInterests = Array.isArray(interests)
+          ? interests.slice(0, 20).map((x) => String(x).trim().slice(0, 60)).filter(Boolean)
+          : undefined;
         const existing = db.prepare('SELECT * FROM user_preferences WHERE user_id = ?').get(user.id) as
           | { notify_reminders: number; notify_daily_goal: number; notify_subscription: number; interests_json: string }
           | undefined;
@@ -215,6 +224,11 @@ export function createAccountRouter(): Router {
     const authReq = req as AuthenticatedRequest;
     const db = authReq.db;
     const user = authReq.authUser!;
+    const rl = checkRateLimit(db, `pwchange:${user.id}`, 'change_password', 8, 300);
+    if (!rl.allowed) {
+      res.status(429).json({ error: 'rate_limited', retryAfterSec: rl.retryAfterSec });
+      return;
+    }
     const { currentPassword, newPassword, confirmPassword } = req.body ?? {};
 
     const row = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(user.id) as { password_hash: string };
@@ -232,6 +246,7 @@ export function createAccountRouter(): Router {
       return;
     }
 
+    resetRateLimit(db, `pwchange:${user.id}`, 'change_password');
     const nowIso = new Date().toISOString();
     runInTransaction(db, () => {
       db.prepare('UPDATE users SET password_hash = ?, session_version = session_version + 1, updated_at = ? WHERE id = ?').run(

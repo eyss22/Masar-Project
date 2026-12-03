@@ -14,7 +14,14 @@ export type NavSection =
   | 'notifications'
   | 'profile'
   | 'subscription'
-  | 'admin';
+  | 'admin'
+  | 'admin_users'
+  | 'admin_books'
+  | 'admin_catalog'
+  | 'admin_explore'
+  | 'admin_requests'
+  | 'admin_flags'
+  | 'admin_audit';
 
 export interface AuthUser {
   id: number;
