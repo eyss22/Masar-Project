@@ -63,59 +63,21 @@ final class AuthController extends Controller
         $_SESSION['locale'] = $user['locale'];
 
         if ($user['role'] === 'super_admin') {
-            $_SESSION['pending_admin_id'] = (int)$user['id'];
-            $_SESSION['pending_admin_sv'] = (int)$user['session_version'];
-            $this->redirect('admin-mfa');
+            $_SESSION['user_id'] = (int)$user['id'];
+            $_SESSION['session_version'] = (int)$user['session_version'];
+            $_SESSION['mfa_verified'] = 1;
+            $this->redirect('admin');
         }
 
         $_SESSION['user_id'] = (int)$user['id'];
         $_SESSION['session_version'] = (int)$user['session_version'];
-        $_SESSION['mfa_verified'] = 0;
+        $_SESSION['mfa_verified'] = 1;
         $this->redirect('dashboard');
     }
 
     public function adminMfa(): void
     {
-        $pendingId = (int)($_SESSION['pending_admin_id'] ?? 0);
-        if (!$pendingId) {
-            $this->redirect('auth');
-        }
-        $users = new UserModel($this->pdo);
-        $mfa = $users->getAdminMfa($pendingId);
-        $previewCode = '';
-        if (($this->config['app_env'] ?? 'development') !== 'production' && $mfa) {
-            $secret = Security::decryptSecret($mfa['secret_encrypted'], $this->config['security']['app_key']);
-            $previewCode = Security::generateTotpCode($secret);
-        }
-
-        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            $this->verifyPostCsrf();
-            $code = trim((string)($_POST['code'] ?? ''));
-            if (!$mfa) {
-                $_SESSION['flash_error'] = I18n::errorText('invalid_mfa_code', $this->locale());
-                $this->redirect('admin-mfa');
-            }
-            $secret = Security::decryptSecret($mfa['secret_encrypted'], $this->config['security']['app_key']);
-            $step = Security::verifyTotp($secret, $code, $mfa['last_used_step'] !== null ? (int)$mfa['last_used_step'] : null);
-            if ($step === null) {
-                $_SESSION['flash_error'] = I18n::errorText('invalid_mfa_code', $this->locale());
-                $this->redirect('admin-mfa');
-            }
-            $users->updateMfaLastStep($pendingId, $step);
-            session_regenerate_id(true);
-            $_SESSION['user_id'] = $pendingId;
-            $_SESSION['session_version'] = (int)($_SESSION['pending_admin_sv'] ?? 1);
-            $_SESSION['mfa_verified'] = 1;
-            unset($_SESSION['pending_admin_id'], $_SESSION['pending_admin_sv']);
-            Security::writeAudit($this->pdo, $pendingId, 'admin.mfa_login', 'user', (string)$pendingId);
-            $this->redirect('admin');
-        }
-
-        $this->render('auth', [
-            'mode' => 'mfa',
-            'previewCode' => $previewCode,
-            'pageTitle' => 'Admin TOTP MFA',
-        ]);
+        $this->redirect('auth');
     }
 
     public function register(): void

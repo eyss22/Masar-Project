@@ -20,6 +20,7 @@ import {
 } from '../services/activityService.ts';
 import {
   calculateAcademicProgress,
+  isBookEligibleForStudent,
   MONTHLY_PRICE_USD,
   summarizeDailyMasar,
   type GradingScale,
@@ -144,10 +145,49 @@ export function createAccountRouter(): Router {
       mascotMood = 'streak';
     }
 
-    // Quick recommendations (top 3 published resources/paths)
-    const quickRecommendations = db
-      .prepare("SELECT id, title_ar, title_en, resource_type FROM resources WHERE status = 'published' ORDER BY id ASC LIMIT 3")
-      .all();
+    // Quick recommendations (published and eligible for the student's academic context)
+    const rawRecs = db
+      .prepare(
+        `SELECT r.id, r.title_ar, r.title_en, r.resource_type, r.status,
+                r.scope_type, r.university_id, r.college_id, r.academic_level, r.semester_number
+         FROM resources r
+         WHERE r.status = 'published'
+         ORDER BY r.id ASC LIMIT 30`
+      )
+      .all() as Array<{
+      id: number;
+      title_ar: string;
+      title_en: string;
+      resource_type: string;
+      status: string;
+      scope_type: string;
+      university_id: number | null;
+      college_id: number | null;
+      academic_level: number | null;
+      semester_number: number | null;
+    }>;
+    const quickRecommendations = rawRecs
+      .filter((r) => {
+        const targetIds = (
+          db.prepare('SELECT program_id FROM resource_target_programs WHERE resource_id = ?').all(r.id) as Array<{
+            program_id: number;
+          }>
+        ).map((p) => p.program_id);
+        return isBookEligibleForStudent(
+          {
+            status: r.status,
+            scopeType: r.scope_type,
+            universityId: r.university_id,
+            collegeId: r.college_id,
+            targetProgramIds: targetIds,
+            academicLevel: r.academic_level,
+            semesterNumber: r.semester_number,
+          },
+          profile
+        );
+      })
+      .slice(0, 3)
+      .map((r) => ({ id: r.id, title_ar: r.title_ar, title_en: r.title_en, resource_type: r.resource_type }));
 
     res.json({
       profile,
@@ -245,22 +285,27 @@ export function createAccountRouter(): Router {
       res.status(400).json({ error: check.reason });
       return;
     }
+    if (verifyPassword(String(newPassword), row.password_hash)) {
+      res.status(400).json({ error: 'same_password_not_allowed' });
+      return;
+    }
 
     resetRateLimit(db, `pwchange:${user.id}`, 'change_password');
     const nowIso = new Date().toISOString();
     runInTransaction(db, () => {
-      db.prepare('UPDATE users SET password_hash = ?, session_version = session_version + 1, updated_at = ? WHERE id = ?').run(
-        hashPassword(String(newPassword)),
-        nowIso,
-        user.id
-      );
+      db.prepare(
+        `UPDATE users
+         SET password_hash = ?, must_change_password = 0, password_changed_at = ?,
+             session_version = session_version + 1, updated_at = ?
+         WHERE id = ?`
+      ).run(hashPassword(String(newPassword)), nowIso, nowIso, user.id);
       // Keep current session alive on new version, revoke all other sessions
       db.prepare('UPDATE sessions SET session_version = session_version + 1 WHERE id = ?').run(user.sessionId);
       db.prepare('DELETE FROM sessions WHERE user_id = ? AND id != ?').run(user.id, user.sessionId);
       auditLog(db, user.id, 'password_changed', 'user', user.id, {});
     });
 
-    res.json({ ok: true });
+    res.json({ ok: true, mustChangePassword: false });
   });
 
   // Always available even when subscription expired (Section 5 M15)

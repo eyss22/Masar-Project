@@ -25,7 +25,16 @@ export const CreditProgressDonut: React.FC<{
   return (
     <div className="flex items-center gap-4">
       <div className="relative w-24 h-24 sm:w-28 sm:h-28 shrink-0">
-        <svg viewBox="0 0 112 112" className="w-full h-full -rotate-90" aria-hidden="true">
+        <svg
+          viewBox="0 0 112 112"
+          className="w-full h-full -rotate-90"
+          role="img"
+          aria-label={
+            isAr
+              ? `الساعات المنجزة ${actualCredits}، المتوقع ${projectedCredits}${targetCredits ? ` من أصل ${targetCredits}` : ''}`
+              : `Completed ${actualCredits} credits, projected ${projectedCredits}${targetCredits ? ` out of ${targetCredits}` : ''}`
+          }
+        >
           <circle
             cx="56"
             cy="56"
@@ -178,6 +187,26 @@ export const TermCreditsChart: React.FC<{
           );
         })}
       </div>
+
+      <table className="sr-only">
+        <caption>{isAr ? 'مقارنة الساعات المسجلة والمنجزة عبر الفصول' : 'Credits Comparison Across Terms'}</caption>
+        <thead>
+          <tr>
+            <th>{isAr ? 'الفصل' : 'Term'}</th>
+            <th>{isAr ? 'مسجلة' : 'Registered'}</th>
+            <th>{isAr ? 'منجزة فعليًا' : 'Completed'}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {visibleTerms.map((tm) => (
+            <tr key={tm.id}>
+              <td>{`${tm.academic_year} ${translateEnum('termCode', tm.term_code, locale)}`}</td>
+              <td>{tm.registered_credits ?? 0}</td>
+              <td>{tm.completed_credits ?? 0}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 };
@@ -223,7 +252,7 @@ export const WeeklyMomentumChart: React.FC<{
                 </span>
                 <div className="w-full flex-1 flex items-end justify-center">
                   <div
-                    className={`w-full max-w-[30px] rounded-t transition-all ${
+                    className={`w-full max-w-[30px] rounded-t transition-colors duration-200 ${
                       d.xp === 0
                         ? 'bg-[#E2E8F0]'
                         : isToday
@@ -246,6 +275,26 @@ export const WeeklyMomentumChart: React.FC<{
           })}
         </div>
       </div>
+
+      <table className="sr-only">
+        <caption>{isAr ? 'النقاط المكتسبة يوميًا (XP)' : 'Daily XP Momentum'}</caption>
+        <thead>
+          <tr>
+            <th>{isAr ? 'التاريخ' : 'Date'}</th>
+            <th>XP</th>
+            <th>{isAr ? 'الأنشطة' : 'Activities'}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {days.map((d) => (
+            <tr key={d.date}>
+              <td>{d.date}</td>
+              <td>{d.xp}</td>
+              <td>{d.activities}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 };
@@ -277,7 +326,7 @@ export const TopicAccuracyBars: React.FC<{
             ? 'bg-[#D97706]'
             : p.status === 'priority_review'
             ? 'bg-[#B91C1C]'
-            : 'bg-[#94A3B8]';
+            : 'bg-[#64748B]';
 
         const statusLabel =
           p.status === 'good'

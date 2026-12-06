@@ -284,10 +284,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <button
             type="button"
             onClick={() => onNavigate('gpa')}
-            className="mt-4 pt-3 border-t border-[#F1F5F9] text-xs font-semibold text-[#0F766E] flex items-center justify-between hover:underline"
+            className="mt-4 pt-3 border-t border-[#F1F5F9] text-xs font-semibold text-[#0F766E] flex items-center justify-between hover:underline min-h-[44px] sm:min-h-[36px]"
           >
             <span>{isAr ? 'فتح حاسبة المعدل' : 'Open GPA Calculator'}</span>
-            <ArrowIcon className="w-3.5 h-3.5" />
+            <ArrowIcon className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
         </div>
 
@@ -337,7 +337,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('calendar')}
-              className="text-xs font-semibold text-[#1D4ED8] hover:underline whitespace-nowrap"
+              className="text-xs font-semibold text-[#1D4ED8] hover:underline whitespace-nowrap min-h-[44px] sm:min-h-[36px] px-1"
             >
               {isAr ? 'فتح التقويم' : 'Open Calendar'}
             </button>
@@ -351,7 +351,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate('calendar')}
-                  className="px-4 py-2 rounded-lg border border-[#E2E8F0] text-xs font-semibold hover:bg-[#F8FAFC]"
+                  className="px-4 py-2 min-h-[44px] sm:min-h-[38px] rounded-lg border border-[#E2E8F0] text-xs font-semibold hover:bg-[#F8FAFC]"
                 >
                   {isAr ? 'إضافة موعد جديد' : 'Add Calendar Event'}
                 </button>

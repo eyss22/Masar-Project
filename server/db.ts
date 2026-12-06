@@ -665,5 +665,39 @@ export function initSchema(db: DatabaseSync): void {
       is_correct INTEGER NULL,
       UNIQUE (attempt_id, question_id)
     );
+
+    CREATE TABLE IF NOT EXISTS resource_target_programs (
+      resource_id INTEGER NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
+      program_id INTEGER NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
+      PRIMARY KEY (resource_id, program_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_rtp_program ON resource_target_programs(program_id);
   `);
+
+  ensureColumn(db, 'users', 'must_change_password', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn(db, 'users', 'password_changed_at', 'TEXT NULL');
+  ensureColumn(db, 'users', 'password_reset_by', 'INTEGER NULL REFERENCES users(id) ON DELETE SET NULL');
+
+  ensureColumn(db, 'resources', 'description_ar', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn(db, 'resources', 'description_en', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn(db, 'resources', 'cover_path', 'TEXT NULL');
+  ensureColumn(db, 'resources', 'scope_type', "TEXT NOT NULL DEFAULT 'all_students'");
+  ensureColumn(db, 'resources', 'university_id', 'INTEGER NULL REFERENCES universities(id) ON DELETE SET NULL');
+  ensureColumn(db, 'resources', 'college_id', 'INTEGER NULL REFERENCES colleges(id) ON DELETE SET NULL');
+  ensureColumn(db, 'resources', 'academic_level', 'INTEGER NULL');
+  ensureColumn(db, 'resources', 'semester_number', 'INTEGER NULL');
+  ensureColumn(db, 'resources', 'view_count', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn(db, 'resources', 'download_count', 'INTEGER NOT NULL DEFAULT 0');
+
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_resources_targeting
+    ON resources(status, resource_type, scope_type, university_id, college_id, academic_level, semester_number);
+  `);
+}
+
+function ensureColumn(db: DatabaseSync, tableName: string, columnName: string, columnDef: string): void {
+  const cols = db.prepare(`PRAGMA table_info(${tableName})`).all() as Array<{ name: string }>;
+  if (!cols.some((c) => c.name === columnName)) {
+    db.exec(`ALTER TABLE ${tableName} ADD COLUMN ${columnName} ${columnDef};`);
+  }
 }

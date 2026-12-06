@@ -32,6 +32,7 @@ export interface AuthUser {
   timezone: string;
   emailVerified: boolean;
   mfaVerified: boolean;
+  mustChangePassword?: boolean;
 }
 
 export interface UserPreferences {
@@ -46,6 +47,8 @@ export interface AcademicProfile {
   id: number;
   userId: number;
   programId: number | null;
+  collegeId?: number | null;
+  universityId?: number | null;
   degreeId: number | null;
   degreeCode: string | null;
   degreeNameAr: string | null;
@@ -63,6 +66,15 @@ export interface AcademicProfile {
   currentLevel: number | null;
   currentTerm: number | null;
   isMedical: boolean;
+}
+
+export type BookAudienceScope = 'all_students' | 'university' | 'college_all_majors' | 'selected_majors';
+
+export interface BookTargetProgram {
+  id: number;
+  name_ar: string;
+  name_en: string;
+  college_id: number;
 }
 
 export interface SubscriptionSummary {

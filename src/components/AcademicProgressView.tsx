@@ -293,7 +293,7 @@ export const AcademicProgressView: React.FC<{ locale: Locale }> = ({ locale }) =
               <span>{s.visualBarPercent}%</span>
             </div>
             <div className="w-full h-2.5 rounded-full bg-[#E2E8F0] overflow-hidden">
-              <div className="h-full bg-[#1E3A5F] rounded-full transition-all" style={{ width: `${s.visualBarPercent}%` }} />
+              <div className="h-full bg-[#1E3A5F] rounded-full transition-[width] duration-200" style={{ width: `${s.visualBarPercent}%` }} />
             </div>
             {s.actualPercent !== null && s.actualPercent >= 100 && (
               <div className="mt-3 flex items-center gap-1.5 text-xs text-[#0F766E] font-medium">

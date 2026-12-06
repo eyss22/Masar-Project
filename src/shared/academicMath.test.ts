@@ -5,8 +5,10 @@ import {
   calculateAcademicProgress,
   calculateGpa,
   computeLocalRecommendations,
+  evaluatePasswordStrength,
   evaluateSubscriptionStatus,
   generateLocalStudyPlan,
+  isBookEligibleForStudent,
   isMedicalProgram,
   summarizeDailyMasar,
   XP_POLICY,
@@ -196,4 +198,68 @@ test('INTEL recommendation re-normalizes missing signals and medical dictionary 
   assert.equal(recs[0].score, 100);
   assert.equal(isMedicalProgram('التمريض', 'Nursing', null), true);
   assert.equal(isMedicalProgram('نظم المعلومات الإدارية', 'MIS', null), false);
+});
+
+test('Book eligibility enforces publish status, university/college/major scopes, and optional level/semester', () => {
+  const misStudent = { universityId: 1, collegeId: 2, programId: 10, currentLevel: 3, currentTerm: 1 };
+  const seStudent = { universityId: 1, collegeId: 2, programId: 11, currentLevel: 3, currentTerm: 1 };
+  const engStudent = { universityId: 1, collegeId: 3, programId: 20, currentLevel: 2, currentTerm: 2 };
+  const otherUniStudent = { universityId: 2, collegeId: 5, programId: 30, currentLevel: 3, currentTerm: 1 };
+
+  // Draft book never visible
+  assert.equal(isBookEligibleForStudent({ status: 'draft', scopeType: 'all_students' }, misStudent), false);
+
+  // All students
+  assert.equal(isBookEligibleForStudent({ status: 'published', scopeType: 'all_students' }, misStudent), true);
+  assert.equal(isBookEligibleForStudent({ status: 'published', scopeType: 'all_students' }, null), true);
+
+  // Entire university
+  assert.equal(isBookEligibleForStudent({ status: 'published', scopeType: 'university', universityId: 1 }, seStudent), true);
+  assert.equal(isBookEligibleForStudent({ status: 'published', scopeType: 'university', universityId: 1 }, otherUniStudent), false);
+
+  // Entire college (all majors inside college)
+  assert.equal(isBookEligibleForStudent({ status: 'published', scopeType: 'college_all_majors', universityId: 1, collegeId: 2 }, misStudent), true);
+  assert.equal(isBookEligibleForStudent({ status: 'published', scopeType: 'college_all_majors', universityId: 1, collegeId: 2 }, seStudent), true);
+  assert.equal(isBookEligibleForStudent({ status: 'published', scopeType: 'college_all_majors', universityId: 1, collegeId: 2 }, engStudent), false);
+
+  // Specific selected majors + optional level/semester
+  const targetedBook = {
+    status: 'published',
+    scopeType: 'selected_majors',
+    universityId: 1,
+    collegeId: 2,
+    targetProgramIds: [10],
+    academicLevel: 3,
+    semesterNumber: 1,
+  };
+  assert.equal(isBookEligibleForStudent(targetedBook, misStudent), true);
+  assert.equal(isBookEligibleForStudent(targetedBook, seStudent), false);
+  assert.equal(isBookEligibleForStudent(targetedBook, { ...misStudent, currentLevel: 4 }), false);
+  assert.equal(isBookEligibleForStudent(targetedBook, { ...misStudent, currentTerm: 2 }), false);
+  assert.equal(isBookEligibleForStudent(targetedBook, null), false);
+});
+
+test('Password strength evaluator enforces 8+ char policy, blocks common passwords, and rates complexity', () => {
+  const shortPw = evaluatePasswordStrength('Ab@1234');
+  assert.equal(shortPw.meetsPolicy, false);
+  assert.equal(shortPw.checks.minLength, false);
+
+  const commonPw = evaluatePasswordStrength('password123');
+  assert.equal(commonPw.meetsPolicy, false);
+  assert.equal(commonPw.checks.notCommon, false);
+  assert.equal(commonPw.label, 'weak');
+
+  const eightCharPw = evaluatePasswordStrength('Masar@26');
+  assert.equal(eightCharPw.meetsPolicy, true);
+  assert.equal(eightCharPw.checks.minLength, true);
+  assert.equal(eightCharPw.label, 'strong');
+
+  const strongPw = evaluatePasswordStrength('Masar!Uni#2026Sec');
+  assert.equal(strongPw.meetsPolicy, true);
+  assert.equal(strongPw.label, 'strong');
+  assert.equal(strongPw.score, 4);
+  assert.equal(strongPw.checks.hasUppercase, true);
+  assert.equal(strongPw.checks.hasLowercase, true);
+  assert.equal(strongPw.checks.hasDigit, true);
+  assert.equal(strongPw.checks.hasSymbol, true);
 });

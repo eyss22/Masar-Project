@@ -83,6 +83,8 @@ export interface StudentProfileDetails {
   id: number;
   userId: number;
   programId: number | null;
+  collegeId: number | null;
+  universityId: number | null;
   degreeId: number | null;
   degreeCode: string | null;
   degreeNameAr: string | null;
@@ -109,8 +111,8 @@ export function getCurrentAcademicProfile(db: DatabaseSync, userId: number): Stu
               ap.admission_year, ap.current_level, ap.current_term,
               d.code AS degree_code, d.name_ar AS degree_name_ar, d.name_en AS degree_name_en,
               p.name_ar AS program_name_ar, p.name_en AS program_name_en,
-              c.name_ar AS college_name_ar, c.name_en AS college_name_en,
-              u.name_ar AS university_name_ar, u.name_en AS university_name_en
+              c.id AS college_id, c.name_ar AS college_name_ar, c.name_en AS college_name_en,
+              u.id AS university_id, u.name_ar AS university_name_ar, u.name_en AS university_name_en
        FROM academic_profiles ap
        LEFT JOIN academic_degrees d ON d.id = ap.degree_id
        LEFT JOIN programs p ON p.id = ap.program_id
@@ -124,6 +126,8 @@ export function getCurrentAcademicProfile(db: DatabaseSync, userId: number): Stu
         id: number;
         user_id: number;
         program_id: number | null;
+        college_id: number | null;
+        university_id: number | null;
         degree_id: number | null;
         university_custom: string | null;
         college_custom: string | null;
@@ -148,6 +152,8 @@ export function getCurrentAcademicProfile(db: DatabaseSync, userId: number): Stu
     id: row.id,
     userId: row.user_id,
     programId: row.program_id,
+    collegeId: row.college_id,
+    universityId: row.university_id,
     degreeId: row.degree_id,
     degreeCode: row.degree_code,
     degreeNameAr: row.degree_name_ar,

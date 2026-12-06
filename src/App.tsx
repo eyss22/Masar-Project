@@ -17,6 +17,7 @@ import { ExploreView } from './components/ExploreView';
 import { IntelligenceView } from './components/IntelligenceView';
 import { GuidanceView } from './components/GuidanceView';
 import {
+  ForcePasswordChangeView,
   NotificationsView,
   ProfilePrivacyView,
 } from './components/AccountViews';
@@ -142,6 +143,18 @@ export default function App() {
   }
 
   const user = me.user;
+
+  if (user.mustChangePassword) {
+    return (
+      <ForcePasswordChangeView
+        locale={locale}
+        user={user}
+        onSuccess={refreshMe}
+        onLogout={() => void handleLogout()}
+      />
+    );
+  }
+
   const isStudent = user.role === 'student';
   const showInitialOnboarding =
     isStudent &&

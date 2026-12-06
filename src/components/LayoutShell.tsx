@@ -304,7 +304,7 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
     <div dir={isRtl ? 'rtl' : 'ltr'} className="min-h-screen flex bg-[#F6F9FC] text-[#152033]">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-[60] focus:px-4 focus:py-2.5 focus:rounded-lg focus:bg-[#1D4ED8] focus:text-white focus:text-xs focus:font-semibold"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-50 focus:px-4 focus:py-2.5 focus:rounded-lg focus:bg-[#1D4ED8] focus:text-white focus:text-xs focus:font-semibold"
       >
         {isAr ? 'تخطي إلى المحتوى الرئيسي' : 'Skip to main content'}
       </a>
@@ -312,7 +312,7 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
       {/* Desktop collapsible unified drawer */}
       <aside
         data-admin={isAdmin ? 'true' : undefined}
-        className={`hidden lg:block shrink-0 border-[#DCE6F2] transition-all duration-200 overflow-hidden ${
+        className={`hidden lg:block shrink-0 border-[#DCE6F2] transition-[width] duration-200 overflow-hidden ${
           isRtl ? 'border-l' : 'border-r'
         } ${desktopOpen ? 'w-64' : 'w-0 border-none'}`}
         aria-hidden={!desktopOpen}

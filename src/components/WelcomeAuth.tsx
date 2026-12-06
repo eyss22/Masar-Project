@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -8,7 +8,6 @@ import {
   EyeOff,
   Flame,
   GraduationCap,
-  KeyRound,
   Languages,
 } from 'lucide-react';
 import type { Locale } from '../types/masar';
@@ -17,6 +16,7 @@ import { ApiError, apiFetch } from '../utils/api';
 import { MasarBrandMark, SubtleBanner } from './ui/DesignSystem';
 import { MasarCompanion } from './ui/MasarCompanion';
 import { CreditProgressDonut } from './ui/AcademicCharts';
+import { PasswordInputWithToggle, PasswordStrengthMeter } from './ui/PasswordFields';
 
 interface WelcomeAuthProps {
   locale: Locale;
@@ -24,7 +24,7 @@ interface WelcomeAuthProps {
   onAuthSuccess: () => Promise<void>;
 }
 
-type AuthScreen = 'welcome' | 'login' | 'register' | 'forgot' | 'reset' | 'verify' | 'mfa';
+type AuthScreen = 'welcome' | 'login' | 'register' | 'forgot' | 'reset' | 'verify';
 
 export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale, onAuthSuccess }) => {
   const strings = t(locale);
@@ -40,29 +40,10 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
   const [showPass, setShowPass] = useState(false);
 
   const [tokenInput, setTokenInput] = useState('');
-  const [mfaCode, setMfaCode] = useState('');
 
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
-  const [devHelpers, setDevHelpers] = useState<{
-    adminTotpPreview?: string;
-  } | null>(null);
-
-  const loadDevHelpers = async () => {
-    try {
-      const data = await apiFetch<typeof devHelpers>('/api/auth/dev-helpers');
-      setDevHelpers(data);
-    } catch {
-      // hidden in production
-    }
-  };
-
-  useEffect(() => {
-    if (screen === 'mfa') {
-      void loadDevHelpers();
-    }
-  }, [screen]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -70,16 +51,11 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
     setInfoMsg(null);
     setBusy(true);
     try {
-      const res = await apiFetch<{ requiresMfa?: boolean }>('/api/auth/login', {
+      await apiFetch('/api/auth/login', {
         method: 'POST',
         body: { email, password },
       });
-      if (res.requiresMfa) {
-        setScreen('mfa');
-        void loadDevHelpers();
-      } else {
-        await onAuthSuccess();
-      }
+      await onAuthSuccess();
     } catch (err) {
       setErrorMsg(err instanceof ApiError ? translateError(locale, err.code) : String(err));
     } finally {
@@ -97,20 +73,6 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
         method: 'POST',
         body: { fullName, email, password, confirmPassword, locale },
       });
-      await onAuthSuccess();
-    } catch (err) {
-      setErrorMsg(err instanceof ApiError ? translateError(locale, err.code) : String(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleAdminMfa = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMsg(null);
-    setBusy(true);
-    try {
-      await apiFetch('/api/auth/admin-mfa', { method: 'POST', body: { code: mfaCode } });
       await onAuthSuccess();
     } catch (err) {
       setErrorMsg(err instanceof ApiError ? translateError(locale, err.code) : String(err));
@@ -255,8 +217,6 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
 
   const authCompanionMood = errorMsg
     ? 'alert'
-    : screen === 'mfa'
-    ? 'alert'
     : screen === 'verify' || screen === 'reset'
     ? 'studying'
     : 'welcome';
@@ -272,7 +232,7 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
     >
       <a
         href="#welcome-main"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-[60] focus:px-4 focus:py-2.5 focus:rounded-lg focus:bg-[#1D4ED8] focus:text-white focus:text-xs focus:font-semibold"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-50 focus:px-4 focus:py-2.5 focus:rounded-lg focus:bg-[#1D4ED8] focus:text-white focus:text-xs focus:font-semibold"
       >
         {isAr ? 'تخطي إلى المحتوى الرئيسي' : 'Skip to main content'}
       </a>
@@ -386,9 +346,9 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
                   <span className="font-semibold text-[#152033]">
                     {isAr ? 'خطط دراسية مرنة' : 'Flexible study plans'}
                   </span>
-                  <span aria-hidden="true" className="text-[#94A3B8]">·</span>
+                  <span aria-hidden="true" className="text-[#475569]">·</span>
                   <span>{isAr ? 'حاسبة معدل مرجّحة' : 'Credit-weighted GPA'}</span>
-                  <span aria-hidden="true" className="text-[#94A3B8]">·</span>
+                  <span aria-hidden="true" className="text-[#475569]">·</span>
                   <span>{isAr ? 'عربي RTL وإنجليزي LTR' : 'Arabic RTL & English LTR'}</span>
                 </div>
               </div>
@@ -554,7 +514,6 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
                     {screen === 'forgot' && strings.forgotPassword}
                     {screen === 'reset' && strings.resetPassword}
                     {screen === 'verify' && strings.verifyEmail}
-                    {screen === 'mfa' && (isAr ? 'التحقق الثنائي للمدير (TOTP)' : 'Admin Two-Factor Auth (TOTP)')}
                   </h1>
                   <p className="text-xs text-[#475569]">{strings.brandFull}</p>
                 </div>
@@ -592,15 +551,15 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
                       required
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm"
+                      className="w-full ps-3.5 pe-11 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm min-h-[44px]"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPass((v) => !v)}
                       aria-label={showPass ? (isAr ? 'إخفاء كلمة المرور' : 'Hide password') : isAr ? 'إظهار كلمة المرور' : 'Show password'}
-                      className={`absolute top-1/2 -translate-y-1/2 text-[#475569] p-2 ${isRtl ? 'left-1.5' : 'right-1.5'}`}
+                      className="absolute inset-y-0 end-0 text-[#475569] hover:text-[#152033] min-w-[44px] min-h-[44px] flex items-center justify-center"
                     >
-                      {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      {showPass ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
                     </button>
                   </div>
                 </div>
@@ -656,39 +615,25 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
                     className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm"
                   />
                 </div>
-                <div>
-                  <label htmlFor="reg-password" className="block text-sm font-semibold mb-1.5 text-[#152033]">
-                    {strings.password}
-                  </label>
-                  <input
-                    id="reg-password"
-                    type={showPass ? 'text' : 'password'}
-                    required
-                    minLength={15}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm"
-                  />
-                  <div className="mt-1 text-xs font-tabular text-[#475569]">
-                    {isAr
-                      ? `الطول الحالي: ${password.length} / 15 حرفًا`
-                      : `Current length: ${password.length} / 15 chars`}
-                  </div>
-                </div>
-                <div>
-                  <label htmlFor="reg-confirm" className="block text-sm font-semibold mb-1.5 text-[#152033]">
-                    {strings.confirmPassword}
-                  </label>
-                  <input
-                    id="reg-confirm"
-                    type={showPass ? 'text' : 'password'}
-                    required
-                    minLength={15}
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm"
-                  />
-                </div>
+                <PasswordInputWithToggle
+                  id="reg-password"
+                  label={strings.password}
+                  value={password}
+                  onChange={setPassword}
+                  locale={locale}
+                  minLength={8}
+                  autoComplete="new-password"
+                />
+                <PasswordStrengthMeter password={password} locale={locale} />
+                <PasswordInputWithToggle
+                  id="reg-confirm"
+                  label={strings.confirmPassword}
+                  value={confirmPassword}
+                  onChange={setConfirmPassword}
+                  locale={locale}
+                  minLength={8}
+                  autoComplete="new-password"
+                />
 
                 <button
                   type="submit"
@@ -748,34 +693,25 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
                     className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm font-code"
                   />
                 </div>
-                <div>
-                  <label htmlFor="reset-pw" className="block text-sm font-semibold mb-1.5 text-[#152033]">
-                    {strings.password}
-                  </label>
-                  <input
-                    id="reset-pw"
-                    type="password"
-                    required
-                    minLength={15}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="reset-pw2" className="block text-sm font-semibold mb-1.5 text-[#152033]">
-                    {strings.confirmPassword}
-                  </label>
-                  <input
-                    id="reset-pw2"
-                    type="password"
-                    required
-                    minLength={15}
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm"
-                  />
-                </div>
+                <PasswordInputWithToggle
+                  id="reset-pw"
+                  label={strings.password}
+                  value={password}
+                  onChange={setPassword}
+                  locale={locale}
+                  minLength={8}
+                  autoComplete="new-password"
+                />
+                <PasswordStrengthMeter password={password} locale={locale} />
+                <PasswordInputWithToggle
+                  id="reset-pw2"
+                  label={strings.confirmPassword}
+                  value={confirmPassword}
+                  onChange={setConfirmPassword}
+                  locale={locale}
+                  minLength={8}
+                  autoComplete="new-password"
+                />
                 <button type="submit" disabled={busy} className="w-full py-2.5 min-h-[44px] rounded-xl bg-[#1D4ED8] text-white text-sm font-semibold hover:bg-[#1E40AF]">
                   {strings.resetPassword}
                 </button>
@@ -805,48 +741,6 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
                 </button>
                 <button type="button" onClick={() => setScreen('login')} className="w-full text-xs text-[#1D4ED8] hover:underline min-h-[40px]">
                   {strings.backToLogin}
-                </button>
-              </form>
-            )}
-
-            {screen === 'mfa' && (
-              <form onSubmit={handleAdminMfa} className="space-y-4">
-                <p className="text-sm text-[#475569]">
-                  {isAr
-                    ? 'أدخل رمز التحقق الثنائي TOTP المكون من 6 أرقام (أو رمز الاسترداد) لإكمال دخول المشرف.'
-                    : 'Enter the 6-digit TOTP code (or recovery code) to complete Super Admin sign-in.'}
-                </p>
-                {devHelpers?.adminTotpPreview && (
-                  <div className="p-3 rounded-xl bg-[#EEF4FB] border border-[#D4E2F4] text-xs flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-1.5 text-[#475569]">
-                      <KeyRound className="w-4 h-4 text-[#1D4ED8]" />
-                      {isAr ? 'رمز TOTP التجريبي الحالي:' : 'Current Dev TOTP:'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setMfaCode(devHelpers.adminTotpPreview!)}
-                      className="font-code font-bold text-[#1D4ED8] underline"
-                    >
-                      {devHelpers.adminTotpPreview}
-                    </button>
-                  </div>
-                )}
-                <div>
-                  <label htmlFor="mfa-code" className="block text-sm font-semibold mb-1.5 text-[#152033]">
-                    {isAr ? 'رمز التحقق (6 أرقام)' : '6-digit TOTP Code'}
-                  </label>
-                  <input
-                    id="mfa-code"
-                    type="text"
-                    required
-                    value={mfaCode}
-                    onChange={(e) => setMfaCode(e.target.value)}
-                    placeholder="123456"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm font-code"
-                  />
-                </div>
-                <button type="submit" disabled={busy} className="w-full py-2.5 min-h-[44px] rounded-xl bg-[#1D4ED8] text-white text-sm font-semibold hover:bg-[#1E40AF]">
-                  {isAr ? 'تأكيد الدخول' : 'Verify & Enter Admin Console'}
                 </button>
               </form>
             )}

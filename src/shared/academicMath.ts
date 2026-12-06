@@ -623,3 +623,168 @@ export function isMedicalProgram(programNameAr?: string | null, programNameEn?: 
   const medicalKeywords = ['طب', 'تمريض', 'صيدلة', 'medicine', 'nursing', 'pharmacy', 'medical'];
   return medicalKeywords.some((kw) => combined.includes(kw));
 }
+
+export type BookScopeType =
+  | 'all_students'
+  | 'university'
+  | 'college'
+  | 'college_all_majors'
+  | 'selected_majors';
+
+export interface BookEligibilityRule {
+  status?: 'draft' | 'published' | 'archived' | string;
+  scopeType?: BookScopeType | string | null;
+  universityId?: number | null;
+  collegeId?: number | null;
+  targetProgramIds?: number[];
+  academicLevel?: number | null;
+  semesterNumber?: number | null;
+}
+
+export interface StudentEligibilityProfile {
+  universityId?: number | null;
+  collegeId?: number | null;
+  programId?: number | null;
+  currentLevel?: number | null;
+  currentTerm?: number | null;
+}
+
+export function isBookEligibleForStudent(
+  book: BookEligibilityRule,
+  student: StudentEligibilityProfile | null | undefined
+): boolean {
+  if (book.status && book.status !== 'published') {
+    return false;
+  }
+
+  const scope = (book.scopeType || 'all_students') as string;
+  if (scope === 'all_students') {
+    // Matches any student unless narrowed by optional level/semester below
+  } else if (scope === 'university') {
+    if (!book.universityId || !student?.universityId || student.universityId !== book.universityId) {
+      return false;
+    }
+  } else if (scope === 'college' || scope === 'college_all_majors') {
+    if (!book.collegeId || !student?.collegeId || student.collegeId !== book.collegeId) {
+      return false;
+    }
+    if (book.universityId && student.universityId !== book.universityId) {
+      return false;
+    }
+  } else if (scope === 'selected_majors') {
+    const allowedPrograms = Array.isArray(book.targetProgramIds) ? book.targetProgramIds : [];
+    if (allowedPrograms.length === 0 || !student?.programId || !allowedPrograms.includes(student.programId)) {
+      return false;
+    }
+    if (book.collegeId && student.collegeId !== book.collegeId) {
+      return false;
+    }
+    if (book.universityId && student.universityId !== book.universityId) {
+      return false;
+    }
+  } else {
+    return false;
+  }
+
+  if (book.academicLevel !== null && book.academicLevel !== undefined) {
+    if (!student?.currentLevel || student.currentLevel !== book.academicLevel) {
+      return false;
+    }
+  }
+
+  if (book.semesterNumber !== null && book.semesterNumber !== undefined) {
+    if (!student?.currentTerm || student.currentTerm !== book.semesterNumber) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+export const MIN_PASSWORD_LENGTH = 8;
+
+export const COMMON_PASSWORDS = new Set([
+  '12345678',
+  '123456789',
+  '1234567890',
+  'password',
+  'password123',
+  'qwerty123',
+  'qwertyuiop',
+  'admin123',
+  'admin1234',
+  'letmein1',
+  'welcome1',
+  '00000000',
+  '11111111',
+  'aaaaaaaa',
+  '123456789012345',
+  'password1234567',
+  'qwertyuiop12345',
+  'masar1234567890',
+  'admin1234567890',
+  'letmein12345678',
+  'welcome12345678',
+  '000000000000000',
+  '111111111111111',
+  'aaaaaaaaaaaaaaa',
+]);
+
+export interface PasswordStrengthResult {
+  score: 0 | 1 | 2 | 3 | 4;
+  label: 'weak' | 'fair' | 'good' | 'strong';
+  meetsPolicy: boolean;
+  checks: {
+    minLength: boolean;
+    hasLowercase: boolean;
+    hasUppercase: boolean;
+    hasDigit: boolean;
+    hasSymbol: boolean;
+    notCommon: boolean;
+  };
+}
+
+export function evaluatePasswordStrength(password: string): PasswordStrengthResult {
+  const pwd = typeof password === 'string' ? password : '';
+  const minLength = pwd.length >= MIN_PASSWORD_LENGTH;
+  const maxLength = pwd.length <= 256;
+  const hasLowercase = /[a-z]/.test(pwd);
+  const hasUppercase = /[A-Z]/.test(pwd);
+  const hasDigit = /\d/.test(pwd);
+  const hasSymbol = /[^A-Za-z0-9\s]/.test(pwd);
+  const notCommon = pwd.length > 0 && !COMMON_PASSWORDS.has(pwd.toLowerCase().trim());
+
+  const variety = [hasLowercase, hasUppercase, hasDigit, hasSymbol].filter(Boolean).length;
+  const meetsPolicy = minLength && maxLength && notCommon;
+
+  let score: 0 | 1 | 2 | 3 | 4 = 0;
+  if (!pwd || !notCommon || pwd.length < 6) {
+    score = 0;
+  } else if (!minLength) {
+    score = 1;
+  } else if (variety >= 3 && (pwd.length >= 12 || variety === 4)) {
+    score = 4;
+  } else if (variety >= 2 || pwd.length >= 12) {
+    score = 3;
+  } else {
+    score = 2;
+  }
+
+  const label: PasswordStrengthResult['label'] =
+    score === 4 ? 'strong' : score === 3 ? 'good' : score === 2 ? 'fair' : 'weak';
+
+  return {
+    score,
+    label,
+    meetsPolicy,
+    checks: {
+      minLength,
+      hasLowercase,
+      hasUppercase,
+      hasDigit,
+      hasSymbol,
+      notCommon,
+    },
+  };
+}
+

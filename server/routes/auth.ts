@@ -5,7 +5,6 @@ import {
   auditLog,
   checkRateLimit,
   clearSessionCookie,
-  decryptSecret,
   hashPassword,
   requireAuth,
   resetRateLimit,
@@ -13,12 +12,9 @@ import {
   sha256Hex,
   validateNewPassword,
   verifyPassword,
-  verifyTotpCode,
   type AuthenticatedRequest,
 } from '../security.ts';
 import { getCurrentAcademicProfile, getUserSubscriptionSummary, processDueScheduledJobs } from '../services/activityService.ts';
-import { DEMO_ADMIN_TOTP_SECRET } from '../seed.ts';
-import { computeTotpAtStep } from '../security.ts';
 
 export function createAuthRouter(): Router {
   const router = Router();
@@ -149,7 +145,7 @@ export function createAuthRouter(): Router {
 
     const user = db
       .prepare(
-        `SELECT id, full_name, email, password_hash, role, status, email_verified_at, locale, timezone, session_version
+        `SELECT id, full_name, email, password_hash, role, status, email_verified_at, locale, timezone, session_version, must_change_password
          FROM users WHERE email = ?`
       )
       .get(cleanEmail) as
@@ -164,6 +160,7 @@ export function createAuthRouter(): Router {
           locale: 'ar' | 'en';
           timezone: string;
           session_version: number;
+          must_change_password: number;
         }
       | undefined;
 
@@ -183,7 +180,7 @@ export function createAuthRouter(): Router {
     const nowIso = now.toISOString();
     const rawSessionToken = crypto.randomBytes(32).toString('hex');
     const sessExpires = new Date(now.getTime() + 7 * 24 * 3600 * 1000).toISOString();
-    const mfaVerified = user.role === 'super_admin' ? 0 : 1;
+    const mfaVerified = 1;
 
     db.prepare(
       `INSERT INTO sessions (user_id, token_hash, session_version, mfa_verified, expires_at, created_at, last_seen_at)
@@ -191,10 +188,10 @@ export function createAuthRouter(): Router {
     ).run(user.id, sha256Hex(rawSessionToken), user.session_version, mfaVerified, sessExpires, nowIso, nowIso);
 
     setSessionCookie(req, res, rawSessionToken);
-    auditLog(db, user.id, 'user_login', 'user', user.id, { role: user.role, mfaPending: mfaVerified === 0 });
+    auditLog(db, user.id, 'user_login', 'user', user.id, { role: user.role, mfaPending: false });
 
     res.json({
-      requiresMfa: user.role === 'super_admin',
+      requiresMfa: false,
       user: {
         id: user.id,
         fullName: user.full_name,
@@ -203,74 +200,9 @@ export function createAuthRouter(): Router {
         locale: user.locale,
         timezone: user.timezone,
         emailVerified: Boolean(user.email_verified_at),
+        mustChangePassword: Boolean(user.must_change_password),
       },
     });
-  });
-
-  router.post('/admin-mfa', requireAuth, (req, res) => {
-    const authReq = req as AuthenticatedRequest;
-    const db = authReq.db;
-    const user = authReq.authUser!;
-    if (user.role !== 'super_admin') {
-      res.status(403).json({ error: 'admin_forbidden' });
-      return;
-    }
-
-    const { code } = req.body ?? {};
-    const rawCode = String(code ?? '').trim();
-    const rl = checkRateLimit(db, `mfa:${user.id}`, 'admin_mfa', 8, 300);
-    if (!rl.allowed) {
-      res.status(429).json({ error: 'rate_limited', retryAfterSec: rl.retryAfterSec });
-      return;
-    }
-
-    const mfaRow = db
-      .prepare('SELECT secret_encrypted, last_used_step, recovery_codes_json FROM admin_mfa WHERE user_id = ?')
-      .get(user.id) as
-      | { secret_encrypted: string; last_used_step: number | null; recovery_codes_json: string }
-      | undefined;
-
-    if (!mfaRow) {
-      res.status(400).json({ error: 'mfa_not_configured' });
-      return;
-    }
-
-    let valid = false;
-    let newStep: number | null = mfaRow.last_used_step;
-
-    const secret = decryptSecret(mfaRow.secret_encrypted);
-    const totpCheck = verifyTotpCode(secret, rawCode, mfaRow.last_used_step);
-    if (totpCheck.valid && totpCheck.step !== undefined) {
-      valid = true;
-      newStep = totpCheck.step;
-    } else {
-      // Check single-use recovery code
-      const codes = JSON.parse(mfaRow.recovery_codes_json) as string[];
-      const codeHash = sha256Hex(rawCode);
-      const idx = codes.indexOf(codeHash);
-      if (idx !== -1) {
-        valid = true;
-        codes.splice(idx, 1);
-        db.prepare('UPDATE admin_mfa SET recovery_codes_json = ? WHERE user_id = ?').run(
-          JSON.stringify(codes),
-          user.id
-        );
-      }
-    }
-
-    if (!valid) {
-      res.status(401).json({ error: 'invalid_mfa_code' });
-      return;
-    }
-
-    resetRateLimit(db, `mfa:${user.id}`, 'admin_mfa');
-    if (newStep !== null) {
-      db.prepare('UPDATE admin_mfa SET last_used_step = ? WHERE user_id = ?').run(newStep, user.id);
-    }
-    db.prepare('UPDATE sessions SET mfa_verified = 1 WHERE id = ?').run(user.sessionId);
-    auditLog(db, user.id, 'admin_mfa_verified', 'session', user.sessionId, {});
-
-    res.json({ verified: true });
   });
 
   router.post('/logout', (req, res) => {
@@ -357,8 +289,8 @@ export function createAuthRouter(): Router {
     runInTransaction(db, () => {
       db.prepare('UPDATE account_tokens SET used_at = ? WHERE id = ?').run(nowIso, tokenRow.id);
       db.prepare(
-        'UPDATE users SET password_hash = ?, session_version = session_version + 1, updated_at = ? WHERE id = ?'
-      ).run(hashPassword(String(newPassword)), nowIso, tokenRow.user_id);
+        'UPDATE users SET password_hash = ?, must_change_password = 0, password_changed_at = ?, session_version = session_version + 1, updated_at = ? WHERE id = ?'
+      ).run(hashPassword(String(newPassword)), nowIso, nowIso, tokenRow.user_id);
       db.prepare('DELETE FROM sessions WHERE user_id = ?').run(tokenRow.user_id);
       auditLog(db, tokenRow.user_id, 'password_reset_completed', 'user', tokenRow.user_id, {});
     });
@@ -435,7 +367,7 @@ export function createAuthRouter(): Router {
     res.json({ ok: true });
   });
 
-  // Dev/Test only local mailbox and test TOTP helper (blocked in production)
+  // Dev/Test only local mailbox helper (blocked in production)
   router.get('/dev-helpers', (req, res) => {
     if (process.env.NODE_ENV === 'production') {
       res.status(404).json({ error: 'not_found' });
@@ -445,11 +377,8 @@ export function createAuthRouter(): Router {
     const messages = db
       .prepare('SELECT id, recipient_email, purpose, subject, body_text, action_token, created_at FROM test_mailbox ORDER BY id DESC LIMIT 15')
       .all();
-    const currentStep = Math.floor(Date.now() / 30_000);
-    const adminTotpPreview = computeTotpAtStep(DEMO_ADMIN_TOTP_SECRET, currentStep);
     res.json({
       demoMode: true,
-      adminTotpPreview,
       messages,
     });
   });
@@ -499,6 +428,7 @@ export function createAuthRouter(): Router {
         timezone: u.timezone,
         emailVerified: Boolean(u.emailVerifiedAt),
         mfaVerified: u.mfaVerified,
+        mustChangePassword: u.mustChangePassword,
       },
       preferences: prefs
         ? {

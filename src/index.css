@@ -46,6 +46,11 @@
     font-family: 'Readex Pro', 'IBM Plex Sans Arabic', 'Manrope', sans-serif;
   }
 
+  .prose-measure {
+    max-width: 70ch;
+    line-height: 1.7;
+  }
+
   /* Tabular numerals only — never override font-family to monospace on Arabic words */
   .font-tabular,
   .tabular-nums {
@@ -57,13 +62,28 @@
     font-variant-numeric: tabular-nums;
   }
 
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  a[href],
+  select:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled,
+  input:disabled,
+  textarea:disabled {
+    cursor: not-allowed;
+  }
+
   button,
   a,
   input,
   select,
   textarea {
     transition-property: color, background-color, border-color, opacity, transform;
-    transition-duration: var(--masar-duration);
+    transition-duration: 180ms;
     transition-timing-function: var(--masar-ease);
   }
 
@@ -75,6 +95,14 @@
   [data-admin="true"] :focus-visible {
     outline: 2px solid var(--masar-ring-dark);
     outline-offset: 2px;
+  }
+}
+
+@media (max-width: 639px) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px;
   }
 }
 

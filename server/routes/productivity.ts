@@ -15,6 +15,7 @@ import {
   analyzeQuizPerformance,
   computeLocalRecommendations,
   generateLocalStudyPlan,
+  isBookEligibleForStudent,
   summarizeDailyMasar,
   type XpActivityType,
 } from '../../src/shared/academicMath.ts';
@@ -429,16 +430,51 @@ export function createProductivityRouter(): Router {
     );
 
     // Local content-based recommendations across resources & paths
-    const sampleResources = db
+    const rawSampleResources = db
       .prepare(
-        `SELECT r.id, r.title_ar, r.title_en, t.id AS topic_id, t.course_id
+        `SELECT r.id, r.title_ar, r.title_en, r.status, r.scope_type, r.university_id, r.college_id,
+                r.academic_level, r.semester_number, t.id AS topic_id, t.course_id
          FROM resources r
          JOIN topic_resources tr ON tr.resource_id = r.id
          JOIN topics t ON t.id = tr.topic_id
          WHERE r.status = 'published' AND t.status = 'published'
-         LIMIT 40`
+         LIMIT 60`
       )
-      .all() as Array<{ id: number; title_ar: string; title_en: string; topic_id: number; course_id: number }>;
+      .all() as Array<{
+      id: number;
+      title_ar: string;
+      title_en: string;
+      status: string;
+      scope_type: string;
+      university_id: number | null;
+      college_id: number | null;
+      academic_level: number | null;
+      semester_number: number | null;
+      topic_id: number;
+      course_id: number;
+    }>;
+
+    const sampleResources = rawSampleResources
+      .filter((r) => {
+        const targetIds = (
+          db.prepare('SELECT program_id FROM resource_target_programs WHERE resource_id = ?').all(r.id) as Array<{
+            program_id: number;
+          }>
+        ).map((p) => p.program_id);
+        return isBookEligibleForStudent(
+          {
+            status: r.status,
+            scopeType: r.scope_type,
+            universityId: r.university_id,
+            collegeId: r.college_id,
+            targetProgramIds: targetIds,
+            academicLevel: r.academic_level,
+            semesterNumber: r.semester_number,
+          },
+          profile
+        );
+      })
+      .slice(0, 40);
 
     const samplePaths = db
       .prepare(

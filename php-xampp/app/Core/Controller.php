@@ -55,9 +55,6 @@ abstract class Controller
             unset($_SESSION['user_id'], $_SESSION['session_version'], $_SESSION['mfa_verified']);
             return null;
         }
-        if ($user['role'] === 'super_admin' && empty($_SESSION['mfa_verified'])) {
-            return null;
-        }
         return $user;
     }
 
@@ -122,9 +119,9 @@ abstract class Controller
     protected function requireAdmin(): array
     {
         $user = $this->requireAuth();
-        if ($user['role'] !== 'super_admin' || empty($_SESSION['mfa_verified'])) {
+        if ($user['role'] !== 'super_admin') {
             http_response_code(403);
-            exit('403 Forbidden: Super Admin MFA Required');
+            exit('403 Forbidden: Super Admin Required');
         }
         return $user;
     }

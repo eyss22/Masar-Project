@@ -6,6 +6,7 @@ import {
   Download,
   GraduationCap,
   KeyRound,
+  LogOut,
   Send,
   ShieldAlert,
 } from 'lucide-react';
@@ -18,15 +19,18 @@ import type {
 } from '../types/masar';
 import { apiFetch, ApiError } from '../utils/api';
 import { t, translateEnum, translateError } from '../i18n/translations';
+import { evaluatePasswordStrength } from '../shared/academicMath';
 import {
   EmptyState,
   ErrorState,
   LoadingSkeleton,
+  MasarBrandMark,
   PageHeader,
   SubtleBanner,
   Surface,
 } from './ui/DesignSystem';
-import { CompanionBanner } from './ui/MasarCompanion';
+import { CompanionBanner, MasarCompanion } from './ui/MasarCompanion';
+import { PasswordInputWithToggle, PasswordStrengthMeter } from './ui/PasswordFields';
 
 // ============================================================================
 // M13 Notifications View
@@ -272,6 +276,19 @@ export const ProfilePrivacyView: React.FC<{
     e.preventDefault();
     setError(null);
     setNotice(null);
+    const check = evaluatePasswordStrength(newPassword);
+    if (!check.meetsPolicy) {
+      setError(
+        isAr
+          ? 'يجب أن تتكون كلمة المرور الجديدة من 8 أحرف على الأقل وتجنب الكلمات الشائعة.'
+          : 'New password must be at least 8 characters and avoid common passphrases.'
+      );
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setError(translateError(locale, 'password_mismatch'));
+      return;
+    }
     try {
       await apiFetch('/api/profile/change-password', {
         method: 'POST',
@@ -280,6 +297,7 @@ export const ProfilePrivacyView: React.FC<{
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
+      await onRefreshMe();
       setNotice(
         isAr
           ? 'تم تحديث كلمة المرور وإلغاء جميع الجلسات الأخرى بنجاح.'
@@ -483,55 +501,41 @@ export const ProfilePrivacyView: React.FC<{
           )}
 
           <Surface>
-            <form onSubmit={handleChangePassword} className="space-y-3">
+            <form onSubmit={handleChangePassword} className="space-y-3.5">
               <h2 className="text-sm font-bold text-[#0F172A] flex items-center gap-2">
                 <KeyRound className="w-4 h-4 text-[#0F766E]" aria-hidden="true" />
-                <span>{isAr ? 'تغيير كلمة المرور' : 'Change Password'}</span>
+                <span>{isAr ? 'الأمان وتغيير كلمة المرور' : 'Security & Change Password'}</span>
               </h2>
-              <div>
-                <label htmlFor="pw-curr" className="block text-xs font-semibold text-[#0F172A] mb-1">
-                  {isAr ? 'كلمة المرور الحالية' : 'Current Password'}
-                </label>
-                <input
-                  id="pw-curr"
-                  type="password"
-                  required
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-sm min-h-[40px]"
-                />
-              </div>
-              <div>
-                <label htmlFor="pw-new" className="block text-xs font-semibold text-[#0F172A] mb-1">
-                  {isAr ? 'كلمة المرور الجديدة (15 حرفًا فأكثر)' : 'New Password (min 15 chars)'}
-                </label>
-                <input
-                  id="pw-new"
-                  type="password"
-                  required
-                  minLength={15}
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-sm min-h-[40px]"
-                />
-              </div>
-              <div>
-                <label htmlFor="pw-confirm" className="block text-xs font-semibold text-[#0F172A] mb-1">
-                  {isAr ? 'تأكيد كلمة المرور الجديدة' : 'Confirm New Password'}
-                </label>
-                <input
-                  id="pw-confirm"
-                  type="password"
-                  required
-                  minLength={15}
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-sm min-h-[40px]"
-                />
-              </div>
+              <PasswordInputWithToggle
+                id="pw-curr"
+                label={isAr ? 'كلمة المرور الحالية' : 'Current Password'}
+                value={currentPassword}
+                onChange={setCurrentPassword}
+                locale={locale}
+                autoComplete="current-password"
+              />
+              <PasswordInputWithToggle
+                id="pw-new"
+                label={isAr ? 'كلمة المرور الجديدة (8 أحرف فأكثر)' : 'New Password (min 8 chars)'}
+                value={newPassword}
+                onChange={setNewPassword}
+                locale={locale}
+                minLength={8}
+                autoComplete="new-password"
+              />
+              <PasswordStrengthMeter password={newPassword} locale={locale} />
+              <PasswordInputWithToggle
+                id="pw-confirm"
+                label={isAr ? 'تأكيد كلمة المرور الجديدة' : 'Confirm New Password'}
+                value={confirmPassword}
+                onChange={setConfirmPassword}
+                locale={locale}
+                minLength={8}
+                autoComplete="new-password"
+              />
               <button
                 type="submit"
-                className="px-4 py-2 rounded-xl bg-[#0F172A] text-white text-xs font-semibold hover:bg-[#1E293B] min-h-[40px]"
+                className="px-4 py-2.5 rounded-xl bg-[#0F172A] text-white text-xs font-semibold hover:bg-[#1E293B] min-h-[44px]"
               >
                 {isAr ? 'تحديث كلمة المرور' : 'Update Password'}
               </button>
@@ -917,3 +921,134 @@ export const SubscriptionView: React.FC<{
     </div>
   );
 };
+
+// ============================================================================
+// Mandatory First-Login / Post-Reset Password Update Screen
+// ============================================================================
+export const ForcePasswordChangeView: React.FC<{
+  locale: Locale;
+  user: AuthUser;
+  onSuccess: () => Promise<void>;
+  onLogout: () => void;
+}> = ({ locale, user, onSuccess, onLogout }) => {
+  const isAr = locale === 'ar';
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    const check = evaluatePasswordStrength(newPassword);
+    if (!check.meetsPolicy) {
+      setError(
+        isAr
+          ? 'يجب أن تتكون كلمة المرور الجديدة من 8 أحرف على الأقل وتجنب الكلمات الشائعة.'
+          : 'New password must be at least 8 characters and avoid common passphrases.'
+      );
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setError(translateError(locale, 'password_mismatch'));
+      return;
+    }
+    setBusy(true);
+    try {
+      await apiFetch('/api/profile/change-password', {
+        method: 'POST',
+        body: { currentPassword, newPassword, confirmPassword },
+      });
+      await onSuccess();
+    } catch (err) {
+      setError(err instanceof ApiError ? translateError(locale, err.code) : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div
+      dir={isAr ? 'rtl' : 'ltr'}
+      className="min-h-screen bg-[#F6F9FC] flex items-center justify-center p-4 sm:p-6"
+    >
+      <div className="w-full max-w-md bg-white border border-[#DCE6F2] rounded-2xl p-6 sm:p-8 space-y-5">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <MasarBrandMark size={32} />
+            <span className="text-sm font-bold text-[#152033]">MASAR | مسار</span>
+          </div>
+          <button
+            type="button"
+            onClick={onLogout}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#CBD5E1] text-xs font-semibold text-[#475569] hover:text-[#0F172A] hover:bg-[#F8FAFC] min-h-[40px]"
+          >
+            <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{isAr ? 'تسجيل الخروج' : 'Sign Out'}</span>
+          </button>
+        </div>
+
+        <div className="flex items-start gap-3.5 p-4 rounded-xl bg-[#FFFBEB] border border-amber-200">
+          <MasarCompanion mood="alert" size={52} animate={false} />
+          <div className="min-w-0 space-y-1">
+            <h1 className="text-base font-bold text-[#0F172A]">
+              {isAr ? 'تعيين كلمة مرور جديدة مطلوب' : 'Set a New Password to Continue'}
+            </h1>
+            <p className="text-xs text-[#475569] leading-relaxed">
+              {isAr
+                ? `مرحبًا ${user.fullName}، تمت إعادة تعيين كلمة مرورك أو تفعيل تغييرها الإلزامي. يرجى إدخال كلمة المرور المؤقتة ثم اختيار كلمة مرور جديدة خاصة بك.`
+                : `Hello ${user.fullName}, your password was reset. Enter your current temporary password and choose a strong personal password to unlock your workspace.`}
+            </p>
+          </div>
+        </div>
+
+        {error && <SubtleBanner tone="error">{error}</SubtleBanner>}
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <PasswordInputWithToggle
+            id="force-curr-pw"
+            label={isAr ? 'كلمة المرور المؤقتة / الحالية' : 'Current / Temporary Password'}
+            value={currentPassword}
+            onChange={setCurrentPassword}
+            locale={locale}
+            autoComplete="current-password"
+          />
+          <PasswordInputWithToggle
+            id="force-new-pw"
+            label={isAr ? 'كلمة المرور الجديدة (8 أحرف فأكثر)' : 'New Password (min 8 chars)'}
+            value={newPassword}
+            onChange={setNewPassword}
+            locale={locale}
+            minLength={8}
+            autoComplete="new-password"
+          />
+          <PasswordStrengthMeter password={newPassword} locale={locale} />
+          <PasswordInputWithToggle
+            id="force-confirm-pw"
+            label={isAr ? 'تأكيد كلمة المرور الجديدة' : 'Confirm New Password'}
+            value={confirmPassword}
+            onChange={setConfirmPassword}
+            locale={locale}
+            minLength={8}
+            autoComplete="new-password"
+          />
+          <button
+            type="submit"
+            disabled={busy}
+            className="w-full py-3 rounded-xl bg-[#1D4ED8] text-white text-sm font-semibold hover:bg-[#1E40AF] disabled:opacity-60 min-h-[44px]"
+          >
+            {busy
+              ? isAr
+                ? 'جاري التحديث...'
+                : 'Updating Password...'
+              : isAr
+              ? 'تحديث كلمة المرور والمتابعة'
+              : 'Update Password & Continue'}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+};
+

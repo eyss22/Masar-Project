@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { Router } from 'express';
+import type { DatabaseSync } from 'node:sqlite';
 import { getStorageDir } from '../db.ts';
 import {
   requireActiveSubscription,
@@ -8,15 +9,96 @@ import {
   type AuthenticatedRequest,
 } from '../security.ts';
 import { awardXpActivity, getCurrentAcademicProfile } from '../services/activityService.ts';
+import { isBookEligibleForStudent } from '../../src/shared/academicMath.ts';
+
+function getResourceTargetProgramsMap(db: DatabaseSync, resourceIds: number[]): Map<number, number[]> {
+  const map = new Map<number, number[]>();
+  if (resourceIds.length === 0) return map;
+  const placeholders = resourceIds.map(() => '?').join(',');
+  const rows = db
+    .prepare(`SELECT resource_id, program_id FROM resource_target_programs WHERE resource_id IN (${placeholders})`)
+    .all(...resourceIds) as Array<{ resource_id: number; program_id: number }>;
+  for (const row of rows) {
+    const arr = map.get(row.resource_id) ?? [];
+    arr.push(row.program_id);
+    map.set(row.resource_id, arr);
+  }
+  return map;
+}
+
+function loadAndAuthorizeStudentResource(db: DatabaseSync, userId: number, resourceId: number) {
+  if (!Number.isInteger(resourceId) || resourceId <= 0) {
+    return { ok: false as const, status: 400, error: 'invalid_resource_id' };
+  }
+  const row = db
+    .prepare(
+      `SELECT id, title_ar, title_en, description_ar, description_en, resource_type,
+              file_path, cover_path, content_text, external_url, status,
+              scope_type, university_id, college_id, academic_level, semester_number
+       FROM resources WHERE id = ?`
+    )
+    .get(resourceId) as
+    | {
+        id: number;
+        title_ar: string;
+        title_en: string;
+        description_ar: string;
+        description_en: string;
+        resource_type: string;
+        file_path: string | null;
+        cover_path: string | null;
+        content_text: string | null;
+        external_url: string | null;
+        status: string;
+        scope_type: string;
+        university_id: number | null;
+        college_id: number | null;
+        academic_level: number | null;
+        semester_number: number | null;
+      }
+    | undefined;
+
+  if (!row || row.status !== 'published') {
+    return { ok: false as const, status: 404, error: 'resource_not_found' };
+  }
+
+  const targetProgramIds = (
+    db.prepare('SELECT program_id FROM resource_target_programs WHERE resource_id = ?').all(row.id) as Array<{
+      program_id: number;
+    }>
+  ).map((p) => p.program_id);
+
+  const profile = getCurrentAcademicProfile(db, userId);
+  const eligible = isBookEligibleForStudent(
+    {
+      status: row.status,
+      scopeType: row.scope_type,
+      universityId: row.university_id,
+      collegeId: row.college_id,
+      targetProgramIds,
+      academicLevel: row.academic_level,
+      semesterNumber: row.semester_number,
+    },
+    profile
+  );
+
+  if (!eligible) {
+    return { ok: false as const, status: 403, error: 'book_access_forbidden' };
+  }
+
+  return { ok: true as const, row };
+}
 
 export function createLearningRouter(): Router {
   const router = Router();
 
-  // M05 Library
+  // M05 Library (Strictly filtered by student's university, college, major, optional level & semester)
   router.get('/library', requireStudent, requireActiveSubscription, (req, res) => {
     const authReq = req as AuthenticatedRequest;
     const db = authReq.db;
     const userId = authReq.authUser!.id;
+    const profile = getCurrentAcademicProfile(db, userId);
+
     const q = String(req.query.q ?? '').trim().toLowerCase();
     const courseId = req.query.courseId ? Number(req.query.courseId) : null;
     const resourceType = req.query.type ? String(req.query.type) : null;
@@ -58,35 +140,80 @@ export function createLearningRouter(): Router {
       completed: number;
     }>;
 
-    const resources = db
+    const allPublishedResources = db
       .prepare(
-        `SELECT r.id, r.title_ar, r.title_en, r.resource_type, r.language, r.external_url,
-                r.file_path, r.content_text, r.author, r.license, r.source_metadata,
+        `SELECT r.id, r.title_ar, r.title_en, r.description_ar, r.description_en,
+                r.resource_type, r.language, r.external_url,
+                r.file_path, r.cover_path, r.content_text, r.author, r.license, r.source_metadata,
+                r.status, r.scope_type, r.university_id, r.college_id, r.academic_level, r.semester_number,
+                r.view_count, r.download_count, r.created_at,
+                u.name_ar AS university_name_ar, u.name_en AS university_name_en,
+                c.name_ar AS college_name_ar, c.name_en AS college_name_en,
                 tr.topic_id,
                 CASE WHEN uf.resource_id IS NOT NULL THEN 1 ELSE 0 END AS is_favorite
          FROM resources r
-         JOIN topic_resources tr ON tr.resource_id = r.id
+         LEFT JOIN topic_resources tr ON tr.resource_id = r.id
+         LEFT JOIN universities u ON u.id = r.university_id
+         LEFT JOIN colleges c ON c.id = r.college_id
          LEFT JOIN user_favorites uf ON uf.resource_id = r.id AND uf.user_id = ?
          WHERE r.status = 'published'
-         ORDER BY tr.sort_order, r.id`
+         ORDER BY CASE WHEN r.scope_type != 'all_students' THEN 0 ELSE 1 END,
+                  r.id DESC,
+                  COALESCE(tr.sort_order, 999999)`
       )
       .all(userId) as Array<{
       id: number;
       title_ar: string;
       title_en: string;
+      description_ar: string;
+      description_en: string;
       resource_type: string;
       language: string;
       external_url: string | null;
       file_path: string | null;
+      cover_path: string | null;
       content_text: string | null;
       author: string;
       license: string;
       source_metadata: string;
-      topic_id: number;
+      status: string;
+      scope_type: string;
+      university_id: number | null;
+      college_id: number | null;
+      academic_level: number | null;
+      semester_number: number | null;
+      view_count: number;
+      download_count: number;
+      created_at: string;
+      university_name_ar: string | null;
+      university_name_en: string | null;
+      college_name_ar: string | null;
+      college_name_en: string | null;
+      topic_id: number | null;
       is_favorite: number;
     }>;
 
-    const filteredResources = resources.filter((r) => {
+    const targetMap = getResourceTargetProgramsMap(
+      db,
+      Array.from(new Set(allPublishedResources.map((r) => r.id)))
+    );
+
+    const eligibleRows = allPublishedResources.filter((r) =>
+      isBookEligibleForStudent(
+        {
+          status: r.status,
+          scopeType: r.scope_type,
+          universityId: r.university_id,
+          collegeId: r.college_id,
+          targetProgramIds: targetMap.get(r.id) ?? [],
+          academicLevel: r.academic_level,
+          semesterNumber: r.semester_number,
+        },
+        profile
+      )
+    );
+
+    const applySearchAndFilters = (r: (typeof eligibleRows)[number]) => {
       if (resourceType && r.resource_type !== resourceType) return false;
       if (language && r.language !== language) return false;
       if (favoritesOnly && !r.is_favorite) return false;
@@ -94,8 +221,10 @@ export function createLearningRouter(): Router {
         const matchesRes =
           r.title_ar.toLowerCase().includes(q) ||
           r.title_en.toLowerCase().includes(q) ||
+          r.description_ar.toLowerCase().includes(q) ||
+          r.description_en.toLowerCase().includes(q) ||
           r.author.toLowerCase().includes(q);
-        const parentTopic = topics.find((t) => t.id === r.topic_id);
+        const parentTopic = r.topic_id ? topics.find((t) => t.id === r.topic_id) : undefined;
         const parentCourse = parentTopic ? courses.find((c) => c.id === parentTopic.course_id) : undefined;
         const matchesTopic =
           parentTopic &&
@@ -108,7 +237,49 @@ export function createLearningRouter(): Router {
         if (!matchesRes && !matchesTopic && !matchesCourse) return false;
       }
       return true;
-    });
+    };
+
+    const filteredAll = eligibleRows.filter(applySearchAndFilters);
+
+    const seenBookIds = new Set<number>();
+    const books = filteredAll
+      .filter((r) => r.resource_type === 'book')
+      .filter((r) => {
+        if (seenBookIds.has(r.id)) return false;
+        seenBookIds.add(r.id);
+        return true;
+      })
+      .map((r) => ({
+        id: r.id,
+        title_ar: r.title_ar,
+        title_en: r.title_en,
+        description_ar: r.description_ar,
+        description_en: r.description_en,
+        resource_type: r.resource_type,
+        language: r.language,
+        author: r.author,
+        license: r.license,
+        external_url: r.external_url,
+        content_text: r.content_text,
+        scope_type: r.scope_type,
+        university_id: r.university_id,
+        college_id: r.college_id,
+        university_name_ar: r.university_name_ar,
+        university_name_en: r.university_name_en,
+        college_name_ar: r.college_name_ar,
+        college_name_en: r.college_name_en,
+        academic_level: r.academic_level,
+        semester_number: r.semester_number,
+        view_count: r.view_count,
+        download_count: r.download_count,
+        created_at: r.created_at,
+        topic_id: r.topic_id,
+        is_favorite: r.is_favorite,
+        hasFile: Boolean(r.file_path),
+        hasCover: Boolean(r.cover_path),
+      }));
+
+    const topicLinkedResources = filteredAll.filter((r) => r.topic_id !== null);
 
     const filteredCourses = courseId
       ? courses.filter((c) => c.id === courseId)
@@ -116,7 +287,7 @@ export function createLearningRouter(): Router {
       ? courses.filter((c) => {
           const cTopicIds = new Set(topics.filter((t) => t.course_id === c.id).map((t) => t.id));
           return (
-            filteredResources.some((r) => cTopicIds.has(r.topic_id)) ||
+            topicLinkedResources.some((r) => r.topic_id !== null && cTopicIds.has(r.topic_id)) ||
             (q &&
               !resourceType &&
               !language &&
@@ -129,13 +300,17 @@ export function createLearningRouter(): Router {
       : courses;
 
     res.json({
+      studentProfile: profile,
       courses: filteredCourses,
       topics: topics.filter((t) => filteredCourses.some((c) => c.id === t.course_id)),
-      resources: filteredResources.map((r) => ({
+      resources: topicLinkedResources.map((r) => ({
         ...r,
         hasFile: Boolean(r.file_path),
+        hasCover: Boolean(r.cover_path),
         file_path: undefined,
+        cover_path: undefined,
       })),
+      books,
     });
   });
 
@@ -143,9 +318,9 @@ export function createLearningRouter(): Router {
     const authReq = req as AuthenticatedRequest;
     const db = authReq.db;
     const resId = Number(req.params.resourceId);
-    const exists = db.prepare("SELECT id FROM resources WHERE id = ? AND status = 'published'").get(resId);
-    if (!exists) {
-      res.status(404).json({ error: 'resource_not_found' });
+    const authz = loadAndAuthorizeStudentResource(db, authReq.authUser!.id, resId);
+    if (!authz.ok) {
+      res.status(authz.status).json({ error: authz.error });
       return;
     }
     db.prepare('INSERT OR IGNORE INTO user_favorites (user_id, resource_id, created_at) VALUES (?, ?, ?)').run(
@@ -186,19 +361,80 @@ export function createLearningRouter(): Router {
     res.json({ ok: true, ...xpRes });
   });
 
+  router.get('/library/resources/:id/view', requireStudent, requireActiveSubscription, (req, res) => {
+    const authReq = req as AuthenticatedRequest;
+    const db = authReq.db;
+    const authz = loadAndAuthorizeStudentResource(db, authReq.authUser!.id, Number(req.params.id));
+    if (!authz.ok) {
+      res.status(authz.status).json({ error: authz.error });
+      return;
+    }
+
+    const row = authz.row;
+    db.prepare('UPDATE resources SET view_count = view_count + 1 WHERE id = ?').run(row.id);
+
+    if (row.file_path) {
+      const uploadsBase = path.resolve(getStorageDir(), 'uploads');
+      const resolved = path.resolve(uploadsBase, row.file_path);
+      if (!resolved.startsWith(uploadsBase + path.sep) || !fs.existsSync(resolved)) {
+        res.status(404).json({ error: 'file_not_found' });
+        return;
+      }
+      const ext = path.extname(resolved).toLowerCase() || '.pdf';
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.setHeader('Content-Disposition', `inline; filename="masar-resource-${row.id}${ext}"`);
+      res.sendFile(resolved);
+      return;
+    }
+
+    res.json({
+      id: row.id,
+      titleAr: row.title_ar,
+      titleEn: row.title_en,
+      descriptionAr: row.description_ar,
+      descriptionEn: row.description_en,
+      contentText: row.content_text ?? '',
+      externalUrl: row.external_url,
+    });
+  });
+
+  router.get('/library/resources/:id/cover', requireStudent, requireActiveSubscription, (req, res) => {
+    const authReq = req as AuthenticatedRequest;
+    const db = authReq.db;
+    const authz = loadAndAuthorizeStudentResource(db, authReq.authUser!.id, Number(req.params.id));
+    if (!authz.ok) {
+      res.status(authz.status).json({ error: authz.error });
+      return;
+    }
+
+    const row = authz.row;
+    if (!row.cover_path) {
+      res.status(404).json({ error: 'cover_not_found' });
+      return;
+    }
+    const uploadsBase = path.resolve(getStorageDir(), 'uploads');
+    const resolved = path.resolve(uploadsBase, row.cover_path);
+    if (!resolved.startsWith(uploadsBase + path.sep) || !fs.existsSync(resolved)) {
+      res.status(404).json({ error: 'cover_not_found' });
+      return;
+    }
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    res.sendFile(resolved);
+  });
+
   router.get('/library/resources/:id/download', requireStudent, requireActiveSubscription, (req, res) => {
     const authReq = req as AuthenticatedRequest;
     const db = authReq.db;
-    const row = db
-      .prepare("SELECT id, title_en, file_path, content_text FROM resources WHERE id = ? AND status = 'published'")
-      .get(Number(req.params.id)) as
-      | { id: number; title_en: string; file_path: string | null; content_text: string | null }
-      | undefined;
-
-    if (!row) {
-      res.status(404).json({ error: 'resource_not_found' });
+    const authz = loadAndAuthorizeStudentResource(db, authReq.authUser!.id, Number(req.params.id));
+    if (!authz.ok) {
+      res.status(authz.status).json({ error: authz.error });
       return;
     }
+
+    const row = authz.row;
+    db.prepare('UPDATE resources SET download_count = download_count + 1 WHERE id = ?').run(row.id);
 
     if (row.file_path) {
       const uploadsBase = path.resolve(getStorageDir(), 'uploads');
@@ -217,7 +453,7 @@ export function createLearningRouter(): Router {
     const safeName = `masar-resource-${row.id}.txt`;
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
-    res.send(`${row.title_en}\n\n${row.content_text ?? ''}`);
+    res.send(`${row.title_en}\n\n${row.description_en || ''}\n\n${row.content_text ?? ''}`);
   });
 
   // M10 Explore Your Path

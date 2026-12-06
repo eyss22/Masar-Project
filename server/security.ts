@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Request, Response, NextFunction } from 'express';
-import { evaluateSubscriptionStatus } from '../src/shared/academicMath.ts';
+import { COMMON_PASSWORDS, MIN_PASSWORD_LENGTH, evaluateSubscriptionStatus } from '../src/shared/academicMath.ts';
+export { COMMON_PASSWORDS };
 
 function resolveRuntimeSecret(): string {
   if (process.env.MASAR_SESSION_SECRET) {
@@ -26,19 +27,6 @@ function resolveRuntimeSecret(): string {
 const RUNTIME_SECRET = resolveRuntimeSecret();
 const ENC_KEY = crypto.createHash('sha256').update(RUNTIME_SECRET).digest();
 
-export const COMMON_PASSWORDS = new Set([
-  '123456789012345',
-  'password1234567',
-  'qwertyuiop12345',
-  'masar1234567890',
-  'admin1234567890',
-  'letmein12345678',
-  'welcome12345678',
-  '000000000000000',
-  '111111111111111',
-  'aaaaaaaaaaaaaaa',
-]);
-
 export function sha256Hex(value: string): string {
   return crypto.createHash('sha256').update(value).digest('hex');
 }
@@ -60,7 +48,7 @@ export function verifyPassword(password: string, stored: string): boolean {
 }
 
 export function validateNewPassword(password: string): { valid: boolean; reason?: string } {
-  if (typeof password !== 'string' || password.length < 15) {
+  if (typeof password !== 'string' || password.length < MIN_PASSWORD_LENGTH) {
     return { valid: false, reason: 'password_too_short' };
   }
   if (password.length > 256) {
@@ -70,6 +58,119 @@ export function validateNewPassword(password: string): { valid: boolean; reason?
     return { valid: false, reason: 'password_too_common' };
   }
   return { valid: true };
+}
+
+export function generateStrongTemporaryPassword(length = 16): string {
+  const targetLen = Math.max(16, Math.min(32, length));
+  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const lower = 'abcdefghijkmnopqrstuvwxyz';
+  const digits = '23456789';
+  const symbols = '!@#$%&*?-';
+  const all = upper + lower + digits + symbols;
+
+  const chars: string[] = [
+    upper[crypto.randomInt(upper.length)],
+    upper[crypto.randomInt(upper.length)],
+    lower[crypto.randomInt(lower.length)],
+    lower[crypto.randomInt(lower.length)],
+    digits[crypto.randomInt(digits.length)],
+    digits[crypto.randomInt(digits.length)],
+    symbols[crypto.randomInt(symbols.length)],
+    symbols[crypto.randomInt(symbols.length)],
+  ];
+  while (chars.length < targetLen) {
+    chars.push(all[crypto.randomInt(all.length)]);
+  }
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = crypto.randomInt(i + 1);
+    const tmp = chars[i];
+    chars[i] = chars[j];
+    chars[j] = tmp;
+  }
+  return chars.join('');
+}
+
+export type ValidatedUpload =
+  | {
+      ok: true;
+      kind: 'pdf' | 'image';
+      ext: '.pdf' | '.png' | '.jpg' | '.webp';
+      mime: string;
+      buffer: Buffer;
+    }
+  | { ok: false; error: string };
+
+export function detectAndValidateUpload(
+  base64Data: string,
+  expectedKind: 'pdf' | 'image' | 'any' = 'any'
+): ValidatedUpload {
+  if (typeof base64Data !== 'string' || !base64Data.trim()) {
+    return { ok: false, error: 'file_required' };
+  }
+  const rawBase64 = base64Data.replace(/^data:[^;]+;base64,/, '').trim();
+  if (!rawBase64) {
+    return { ok: false, error: 'file_required' };
+  }
+  const buffer = Buffer.from(rawBase64, 'base64');
+  if (buffer.length === 0) {
+    return { ok: false, error: 'unsupported_or_unsafe_file_type' };
+  }
+
+  const isPdf = buffer.subarray(0, 5).toString('ascii') === '%PDF-';
+  const isPng =
+    buffer.length >= 8 &&
+    buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  const isJpg = buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  const isWebp =
+    buffer.length >= 12 &&
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WEBP';
+
+  if (expectedKind === 'pdf' && !isPdf) {
+    return { ok: false, error: 'unsupported_or_unsafe_file_type' };
+  }
+  if (expectedKind === 'image' && !isPng && !isJpg && !isWebp) {
+    return { ok: false, error: 'unsupported_or_unsafe_file_type' };
+  }
+  if (!isPdf && !isPng && !isJpg && !isWebp) {
+    return { ok: false, error: 'unsupported_or_unsafe_file_type' };
+  }
+
+  if (isPdf) {
+    if (buffer.length > 25 * 1024 * 1024) {
+      return { ok: false, error: 'pdf_too_large' };
+    }
+    return { ok: true, kind: 'pdf', ext: '.pdf', mime: 'application/pdf', buffer };
+  }
+
+  if (buffer.length > 2 * 1024 * 1024) {
+    return { ok: false, error: 'image_too_large' };
+  }
+  if (isPng) return { ok: true, kind: 'image', ext: '.png', mime: 'image/png', buffer };
+  if (isJpg) return { ok: true, kind: 'image', ext: '.jpg', mime: 'image/jpeg', buffer };
+  return { ok: true, kind: 'image', ext: '.webp', mime: 'image/webp', buffer };
+}
+
+export function saveValidatedUpload(uploadsBase: string, buffer: Buffer, ext: string): string {
+  const randomName = `${crypto.randomUUID()}${ext}`;
+  const targetPath = path.resolve(uploadsBase, randomName);
+  if (!targetPath.startsWith(uploadsBase + path.sep)) {
+    throw new Error('invalid_storage_path');
+  }
+  fs.writeFileSync(targetPath, buffer);
+  return randomName;
+}
+
+export function removeUploadedFile(uploadsBase: string, fileName: string | null | undefined): void {
+  if (!fileName) return;
+  const resolved = path.resolve(uploadsBase, fileName);
+  if (resolved.startsWith(uploadsBase + path.sep) && fs.existsSync(resolved)) {
+    try {
+      fs.unlinkSync(resolved);
+    } catch {
+      // ignore non-fatal cleanup error
+    }
+  }
 }
 
 export function encryptSecret(plain: string): string {
@@ -325,6 +426,7 @@ export interface AuthUserContext {
   timezone: string;
   sessionVersion: number;
   mfaVerified: boolean;
+  mustChangePassword: boolean;
   sessionId: number;
 }
 
@@ -374,7 +476,7 @@ export function attachAuth(db: DatabaseSync) {
     const row = db
       .prepare(
         `SELECT s.id AS session_id, s.session_version AS sess_ver, s.mfa_verified, s.expires_at,
-                u.id, u.full_name, u.email, u.role, u.status, u.email_verified_at, u.locale, u.timezone, u.session_version AS user_ver
+                u.id, u.full_name, u.email, u.role, u.status, u.email_verified_at, u.locale, u.timezone, u.session_version AS user_ver, u.must_change_password
          FROM sessions s
          JOIN users u ON u.id = s.user_id
          WHERE s.token_hash = ?`
@@ -394,6 +496,7 @@ export function attachAuth(db: DatabaseSync) {
           locale: 'ar' | 'en';
           timezone: string;
           user_ver: number;
+          must_change_password: number;
         }
       | undefined;
 
@@ -417,6 +520,7 @@ export function attachAuth(db: DatabaseSync) {
       timezone: row.timezone,
       sessionVersion: row.user_ver,
       mfaVerified: Boolean(row.mfa_verified),
+      mustChangePassword: Boolean(row.must_change_password),
       sessionId: row.session_id,
     };
     next();
@@ -440,6 +544,10 @@ export function requireStudent(req: Request, res: Response, next: NextFunction):
   }
   if (authReq.authUser.role !== 'student') {
     res.status(403).json({ error: 'student_role_required' });
+    return;
+  }
+  if (authReq.authUser.mustChangePassword) {
+    res.status(403).json({ error: 'password_change_required' });
     return;
   }
   next();
@@ -484,10 +592,6 @@ export function requireAdmin(req: Request, res: Response, next: NextFunction): v
   }
   if (authReq.authUser.role !== 'super_admin') {
     res.status(403).json({ error: 'admin_forbidden' });
-    return;
-  }
-  if (!authReq.authUser.mfaVerified) {
-    res.status(403).json({ error: 'mfa_required' });
     return;
   }
   next();
