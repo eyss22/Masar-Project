@@ -10,7 +10,9 @@ function resolveRuntimeSecret(): string {
   if (process.env.MASAR_SESSION_SECRET) {
     return process.env.MASAR_SESSION_SECRET;
   }
-  const storageDir = path.resolve(process.cwd(), 'storage');
+  const storageDir = process.env.MASAR_STORAGE_DIR
+    ? path.resolve(process.env.MASAR_STORAGE_DIR)
+    : path.resolve(process.cwd(), 'storage');
   if (!fs.existsSync(storageDir)) {
     fs.mkdirSync(storageDir, { recursive: true });
   }
@@ -388,8 +390,16 @@ export function parseCookies(cookieHeader: string | undefined): Record<string, s
   return out;
 }
 
+function isRequestHttps(req: Request): boolean {
+  const forwardedProto = String(req.headers['x-forwarded-proto'] ?? '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  return req.secure || forwardedProto === 'https';
+}
+
 export function setSessionCookie(req: Request, res: Response, rawToken: string): void {
-  const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
+  const isHttps = isRequestHttps(req);
   const attrs = [
     `${SESSION_COOKIE_NAME}=${encodeURIComponent(rawToken)}`,
     'Path=/',
@@ -405,7 +415,7 @@ export function setSessionCookie(req: Request, res: Response, rawToken: string):
 }
 
 export function clearSessionCookie(req: Request, res: Response): void {
-  const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
+  const isHttps = isRequestHttps(req);
   const attrs = [`${SESSION_COOKIE_NAME}=`, 'Path=/', 'HttpOnly', 'Max-Age=0'];
   if (isHttps) {
     attrs.push('Secure', 'SameSite=None', 'Partitioned');
@@ -441,7 +451,10 @@ export function csrfProtection(req: Request, res: Response, next: NextFunction):
   }
   const hasHeader = req.headers['x-requested-with'] === 'XMLHttpRequest';
   const origin = req.headers.origin;
-  const host = (req.headers['x-forwarded-host'] as string) || req.headers.host;
+  const forwardedHost = String(req.headers['x-forwarded-host'] ?? '')
+    .split(',')[0]
+    .trim();
+  const host = forwardedHost || req.headers.host;
   if (!hasHeader) {
     res.status(403).json({ error: 'csrf_header_missing' });
     return;

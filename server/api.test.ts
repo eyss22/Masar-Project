@@ -557,3 +557,286 @@ test('Admin user password edit & temp reset enforce role hierarchy, revoke sessi
     await srv.close();
   }
 });
+
+test('Production mode seeds reference degrees and locks first-run Super Admin bootstrap once initialized', async () => {
+  const prevEnv = process.env.NODE_ENV;
+  const prevAllow = process.env.ALLOW_DEMO_SEED;
+  process.env.NODE_ENV = 'production';
+  process.env.ALLOW_DEMO_SEED = 'false';
+
+  const srv = await createTestServer();
+  try {
+    const degCount = (srv.db.prepare('SELECT COUNT(*) AS c FROM academic_degrees').get() as { c: number }).c;
+    assert.equal(degCount, 3);
+
+    const userCount = (srv.db.prepare('SELECT COUNT(*) AS c FROM users').get() as { c: number }).c;
+    assert.equal(userCount, 0);
+
+    const statusBefore = await apiReq(srv.baseUrl, '/api/auth/bootstrap-status');
+    assert.equal(statusBefore.status, 200);
+    assert.equal(statusBefore.json.needsAdminSetup, true);
+
+    const boot = await apiReq(srv.baseUrl, '/api/auth/bootstrap-admin', {
+      method: 'POST',
+      body: {
+        fullName: 'Production Owner',
+        email: 'owner@masar.example',
+        password: 'ProdOwner#2026',
+        confirmPassword: 'ProdOwner#2026',
+      },
+    });
+    assert.equal(boot.status, 201);
+    assert.equal((boot.json.user as { role: string }).role, 'super_admin');
+
+    const statusAfter = await apiReq(srv.baseUrl, '/api/auth/bootstrap-status');
+    assert.equal(statusAfter.status, 200);
+    assert.equal(statusAfter.json.needsAdminSetup, false);
+
+    const secondBoot = await apiReq(srv.baseUrl, '/api/auth/bootstrap-admin', {
+      method: 'POST',
+      body: {
+        fullName: 'Attacker Admin',
+        email: 'attacker@masar.example',
+        password: 'Attacker#2026',
+        confirmPassword: 'Attacker#2026',
+      },
+    });
+    assert.equal(secondBoot.status, 403);
+    assert.equal(secondBoot.json.error, 'admin_already_initialized');
+  } finally {
+    await srv.close();
+    if (prevEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = prevEnv;
+    if (prevAllow === undefined) delete process.env.ALLOW_DEMO_SEED;
+    else process.env.ALLOW_DEMO_SEED = prevAllow;
+  }
+});
+
+test('Flexible Library works with ZERO universities/colleges/majors, supports independent category CRUD, and exposes general books to students without university profile', async () => {
+  const prevEnv = process.env.NODE_ENV;
+  const prevAllow = process.env.ALLOW_DEMO_SEED;
+  process.env.NODE_ENV = 'production';
+  process.env.ALLOW_DEMO_SEED = 'false';
+
+  const srv = await createTestServer();
+  try {
+    // Confirm ZERO universities, colleges, and programs exist in DB
+    assert.equal((srv.db.prepare('SELECT COUNT(*) AS c FROM universities').get() as { c: number }).c, 0);
+    assert.equal((srv.db.prepare('SELECT COUNT(*) AS c FROM colleges').get() as { c: number }).c, 0);
+    assert.equal((srv.db.prepare('SELECT COUNT(*) AS c FROM programs').get() as { c: number }).c, 0);
+
+    // Bootstrap first-run Super Admin & log in
+    const boot = await apiReq(srv.baseUrl, '/api/auth/bootstrap-admin', {
+      method: 'POST',
+      body: {
+        fullName: 'Library Admin',
+        email: 'libadmin@masar.example',
+        password: 'LibAdmin#2026',
+        confirmPassword: 'LibAdmin#2026',
+      },
+    });
+    assert.equal(boot.status, 201);
+    const admCookie = boot.cookie;
+
+    // 6 default independent categories are automatically seeded
+    const catsRes = await apiReq(srv.baseUrl, '/api/admin/library-categories', { cookie: admCookie });
+    assert.equal(catsRes.status, 200);
+    const defaultCats = catsRes.json.categories as Array<{ id: number; slug: string; name_ar: string }>;
+    assert.equal(defaultCats.length, 6);
+
+    // Admin creates a custom category, edits it, then adds a book with ZERO university/college/program
+    const createCat = await apiReq(srv.baseUrl, '/api/admin/library-categories', {
+      method: 'POST',
+      cookie: admCookie,
+      body: { nameAr: 'أدلة البحث العلمي', nameEn: 'Research Guides' },
+    });
+    assert.equal(createCat.status, 201);
+    const customCatId = (createCat.json.category as { id: number }).id;
+
+    const editCat = await apiReq(srv.baseUrl, `/api/admin/library-categories/${customCatId}`, {
+      method: 'PUT',
+      cookie: admCookie,
+      body: { nameAr: 'أدلة ومناهج البحث', nameEn: 'Research Methodologies' },
+    });
+    assert.equal(editCat.status, 200);
+    assert.equal((editCat.json.category as { name_ar: string }).name_ar, 'أدلة ومناهج البحث');
+
+    const samplePdfBase64 = Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n').toString('base64');
+    const createBook = await apiReq(srv.baseUrl, '/api/admin/books', {
+      method: 'POST',
+      cookie: admCookie,
+      body: {
+        title: 'دليل كتابة البحث الأكاديمي',
+        description: 'كتاب مستقل لا يتطلب أي هيكل جامعي',
+        author: 'د. سلمى نصر',
+        categoryId: customCatId,
+        status: 'published',
+        pdfUpload: { fileName: 'research.pdf', base64Data: samplePdfBase64 },
+      },
+    });
+    assert.equal(createBook.status, 201);
+    const createdBook = createBook.json.book as {
+      id: number;
+      scope_type: string;
+      category_id: number;
+      university_id: number | null;
+      college_id: number | null;
+      hasFile: boolean;
+    };
+    assert.equal(createdBook.scope_type, 'all_students');
+    assert.equal(createdBook.category_id, customCatId);
+    assert.equal(createdBook.university_id, null);
+    assert.equal(createdBook.college_id, null);
+    assert.equal(createdBook.hasFile, true);
+
+    // Student registers with NO university/college profile and immediately accesses general library
+    const regStudent = await apiReq(srv.baseUrl, '/api/auth/register', {
+      method: 'POST',
+      body: {
+        fullName: 'Independent Student',
+        email: 'indep@masar.test',
+        password: 'Student#2026!',
+        confirmPassword: 'Student#2026!',
+      },
+    });
+    assert.equal(regStudent.status, 201);
+
+    const stLib = await apiReq(srv.baseUrl, `/api/library?categoryId=${customCatId}`, { cookie: regStudent.cookie });
+    assert.equal(stLib.status, 200);
+    assert.equal(stLib.json.studentProfile, null);
+    const stBooks = stLib.json.books as Array<{ id: number; category_name_ar: string }>;
+    assert.equal(stBooks.length, 1);
+    assert.equal(stBooks[0].id, createdBook.id);
+    assert.equal(stBooks[0].category_name_ar, 'أدلة ومناهج البحث');
+
+    const stPdf = await apiReq(srv.baseUrl, `/api/library/resources/${createdBook.id}/view`, {
+      cookie: regStudent.cookie,
+    });
+    assert.equal(stPdf.status, 200);
+    assert.ok(stPdf.text.startsWith('%PDF-1.4'));
+
+    // Deleting the category preserves the book & its PDF safely (category_id becomes null)
+    const delCat = await apiReq(srv.baseUrl, `/api/admin/library-categories/${customCatId}`, {
+      method: 'DELETE',
+      cookie: admCookie,
+    });
+    assert.equal(delCat.status, 200);
+
+    const stLibAfterDel = await apiReq(srv.baseUrl, '/api/library', { cookie: regStudent.cookie });
+    assert.equal(stLibAfterDel.status, 200);
+    const booksAfter = stLibAfterDel.json.books as Array<{ id: number; category_id: number | null }>;
+    assert.ok(booksAfter.some((b) => b.id === createdBook.id && b.category_id === null));
+  } finally {
+    await srv.close();
+    if (prevEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = prevEnv;
+    if (prevAllow === undefined) delete process.env.ALLOW_DEMO_SEED;
+    else process.env.ALLOW_DEMO_SEED = prevAllow;
+  }
+});
+
+test('Flexible Library enforces selected_colleges, cross-college selected_majors, custom_group, and relevance matching', async () => {
+  const srv = await createTestServer();
+  try {
+    const adm = await apiReq(srv.baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: { email: 'admin@masar.test', password: 'Masar@Admin#2026!Dev' },
+    });
+    assert.equal(adm.status, 200);
+
+    const st1 = await apiReq(srv.baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: { email: 'student1@masar.test', password: 'Masar@Student2026!' },
+    }); // MIS (uni 1, college 2, prog 2)
+    const st2 = await apiReq(srv.baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: { email: 'student2@masar.test', password: 'Masar@Student2026!' },
+    }); // SE (uni 1, college 1, prog 1)
+    const st3 = await apiReq(srv.baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: { email: 'student3@masar.test', password: 'Masar@Student2026!' },
+    }); // Nursing (uni 2, college 4, prog 4)
+    const st4 = await apiReq(srv.baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: { email: 'student4@masar.test', password: 'Masar@Student2026!' },
+    }); // Medicine (uni 2, college 3, prog 3)
+
+    const p1 = (await apiReq(srv.baseUrl, '/api/auth/me', { cookie: st1.cookie })).json.academicProfile as {
+      collegeId: number;
+      programId: number;
+    };
+    const p2 = (await apiReq(srv.baseUrl, '/api/auth/me', { cookie: st2.cookie })).json.academicProfile as {
+      collegeId: number;
+      programId: number;
+    };
+    const p3 = (await apiReq(srv.baseUrl, '/api/auth/me', { cookie: st3.cookie })).json.academicProfile as {
+      collegeId: number;
+      programId: number;
+    };
+
+    // 1) Multi-college book (st1's college + st3's college, excludes st2 & st4)
+    const multiColBook = await apiReq(srv.baseUrl, '/api/admin/books', {
+      method: 'POST',
+      cookie: adm.cookie,
+      body: {
+        title: 'كتاب مشترك بين كليتي نظم الأعمال والتمريض',
+        scopeType: 'selected_colleges',
+        collegeIds: [p1.collegeId, p3.collegeId],
+        status: 'published',
+      },
+    });
+    assert.equal(multiColBook.status, 201);
+    const multiColId = (multiColBook.json.book as { id: number }).id;
+
+    // 2) Cross-college multi-major book without requiring single university or college (st2 + st3 only)
+    const multiProgBook = await apiReq(srv.baseUrl, '/api/admin/books', {
+      method: 'POST',
+      cookie: adm.cookie,
+      body: {
+        title: 'مرجع مشترك لهندسة البرمجيات والتمريض',
+        scopeType: 'selected_majors',
+        programIds: [p2.programId, p3.programId],
+        status: 'published',
+      },
+    });
+    assert.equal(multiProgBook.status, 201);
+    const multiProgId = (multiProgBook.json.book as { id: number }).id;
+
+    // 3) Custom group targeting students matching Nursing / التمريض
+    const customGroupBook = await apiReq(srv.baseUrl, '/api/admin/books', {
+      method: 'POST',
+      cookie: adm.cookie,
+      body: {
+        title: 'دليل التدريب الميداني للفئة المخصصة',
+        scopeType: 'custom_group',
+        customAudienceLabel: 'التمريض, Nursing',
+        status: 'published',
+      },
+    });
+    assert.equal(customGroupBook.status, 201);
+    const customId = (customGroupBook.json.book as { id: number }).id;
+
+    const lib1 = ((await apiReq(srv.baseUrl, '/api/library', { cookie: st1.cookie })).json.books as Array<{ id: number; is_relevant: number }>);
+    const lib2 = ((await apiReq(srv.baseUrl, '/api/library', { cookie: st2.cookie })).json.books as Array<{ id: number; is_relevant: number }>);
+    const lib3 = ((await apiReq(srv.baseUrl, '/api/library', { cookie: st3.cookie })).json.books as Array<{ id: number; is_relevant: number }>);
+    const lib4 = ((await apiReq(srv.baseUrl, '/api/library', { cookie: st4.cookie })).json.books as Array<{ id: number; is_relevant: number }>);
+
+    assert.ok(lib1.some((b) => b.id === multiColId && b.is_relevant === 1));
+    assert.ok(!lib1.some((b) => b.id === multiProgId));
+    assert.ok(!lib1.some((b) => b.id === customId));
+
+    assert.ok(!lib2.some((b) => b.id === multiColId));
+    assert.ok(lib2.some((b) => b.id === multiProgId && b.is_relevant === 1));
+    assert.ok(!lib2.some((b) => b.id === customId));
+
+    assert.ok(lib3.some((b) => b.id === multiColId && b.is_relevant === 1));
+    assert.ok(lib3.some((b) => b.id === multiProgId && b.is_relevant === 1));
+    assert.ok(lib3.some((b) => b.id === customId && b.is_relevant === 1));
+
+    assert.ok(!lib4.some((b) => b.id === multiColId));
+    assert.ok(!lib4.some((b) => b.id === multiProgId));
+    assert.ok(!lib4.some((b) => b.id === customId));
+  } finally {
+    await srv.close();
+  }
+});

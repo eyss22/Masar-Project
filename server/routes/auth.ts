@@ -446,5 +446,112 @@ export function createAuthRouter(): Router {
     });
   });
 
+  router.get('/bootstrap-status', (req, res) => {
+    const db = (req as AuthenticatedRequest).db;
+    const hasAdmin = Boolean(db.prepare("SELECT id FROM users WHERE role = 'super_admin' LIMIT 1").get());
+    const envConfigured = Boolean(process.env.MASAR_ADMIN_EMAIL && process.env.MASAR_ADMIN_PASSWORD);
+    res.json({ needsAdminSetup: !hasAdmin && !envConfigured });
+  });
+
+  router.post('/bootstrap-admin', (req, res) => {
+    const db = (req as AuthenticatedRequest).db;
+    const rl = checkRateLimit(db, `${req.ip}`, 'bootstrap_admin', 10, 300);
+    if (!rl.allowed) {
+      res.status(429).json({ error: 'rate_limited', retryAfterSec: rl.retryAfterSec });
+      return;
+    }
+
+    const envConfigured = Boolean(process.env.MASAR_ADMIN_EMAIL && process.env.MASAR_ADMIN_PASSWORD);
+    if (envConfigured) {
+      res.status(403).json({ error: 'admin_already_initialized' });
+      return;
+    }
+
+    const { fullName, email, password, confirmPassword, locale } = req.body ?? {};
+    const cleanName = String(fullName ?? '').trim();
+    const cleanEmail = String(email ?? '').trim().toLowerCase();
+    const cleanLocale = locale === 'en' ? 'en' : 'ar';
+
+    if (!cleanName || cleanName.length < 2 || cleanName.length > 150) {
+      res.status(400).json({ error: 'invalid_full_name' });
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) || cleanEmail.length > 254) {
+      res.status(400).json({ error: 'invalid_email' });
+      return;
+    }
+    if (password !== confirmPassword) {
+      res.status(400).json({ error: 'password_mismatch' });
+      return;
+    }
+    const pwPolicy = validateNewPassword(String(password ?? ''));
+    if (!pwPolicy.valid) {
+      res.status(400).json({ error: pwPolicy.reason });
+      return;
+    }
+
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const passwordHash = hashPassword(String(password));
+    const rawSessionToken = crypto.randomBytes(32).toString('hex');
+
+    let createdId: number | null = null;
+    try {
+      createdId = runInTransaction(db, () => {
+        const hasAdmin = db.prepare("SELECT id FROM users WHERE role = 'super_admin' LIMIT 1").get();
+        if (hasAdmin) {
+          return null;
+        }
+        const existingEmail = db.prepare('SELECT id FROM users WHERE email = ?').get(cleanEmail);
+        if (existingEmail) {
+          throw new Error('email_already_exists');
+        }
+        const uRes = db
+          .prepare(
+            `INSERT INTO users (full_name, email, password_hash, role, status, email_verified_at, locale, timezone, session_version, terms_version, terms_accepted_at, created_at, updated_at)
+             VALUES (?, ?, ?, 'super_admin', 'active', ?, ?, 'Asia/Gaza', 1, '1.0', ?, ?, ?)`
+          )
+          .run(cleanName, cleanEmail, passwordHash, nowIso, cleanLocale, nowIso, nowIso, nowIso);
+        const newId = Number(uRes.lastInsertRowid);
+        db.prepare(
+          'INSERT INTO user_preferences (user_id, notify_reminders, notify_daily_goal, notify_subscription, onboarding_skipped, updated_at) VALUES (?, 0, 0, 0, 1, ?)'
+        ).run(newId, nowIso);
+
+        const sessExpires = new Date(now.getTime() + 7 * 24 * 3600 * 1000).toISOString();
+        db.prepare(
+          `INSERT INTO sessions (user_id, token_hash, session_version, mfa_verified, expires_at, created_at, last_seen_at)
+           VALUES (?, ?, 1, 1, ?, ?, ?)`
+        ).run(newId, sha256Hex(rawSessionToken), sessExpires, nowIso, nowIso);
+
+        auditLog(db, newId, 'admin_bootstrapped_first_run', 'user', newId, { email: cleanEmail });
+        return newId;
+      });
+    } catch (err) {
+      if (err instanceof Error && err.message === 'email_already_exists') {
+        res.status(409).json({ error: 'email_already_exists' });
+        return;
+      }
+      throw err;
+    }
+
+    if (createdId === null) {
+      res.status(403).json({ error: 'admin_already_initialized' });
+      return;
+    }
+
+    setSessionCookie(req, res, rawSessionToken);
+    res.status(201).json({
+      user: {
+        id: createdId,
+        fullName: cleanName,
+        email: cleanEmail,
+        role: 'super_admin',
+        locale: cleanLocale,
+        timezone: 'Asia/Gaza',
+        emailVerified: true,
+      },
+    });
+  });
+
   return router;
 }

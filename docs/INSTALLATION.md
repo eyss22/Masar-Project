@@ -17,6 +17,6 @@ npm run dev
    - `NODE_ENV=production`
    - `MASAR_SESSION_SECRET=<32+ byte random hex secret>`
    - `PORT=3000` (behind HTTPS reverse proxy)
-3. Start server: `npm start` (`tsx server.ts`).
+3. Start server: `npm start` (`node server.ts`).
    - In production, `/api/auth/dev-helpers`, `/api/subscription/simulated-checkout`, and automatic demo seeding are disabled.
 4. Apply `database/MASAR.sql` when provisioning a standalone SQL schema (contains schema DDL and 3 reference degrees only, zero demo accounts).

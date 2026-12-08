@@ -17,10 +17,20 @@ import {
   type AuthenticatedRequest,
 } from '../security.ts';
 
-function normalizeBookScope(raw: unknown): 'all_students' | 'university' | 'college_all_majors' | 'selected_majors' | null {
-  const s = String(raw ?? 'all_students').trim();
+function normalizeBookScope(
+  raw: unknown
+): 'all_students' | 'university' | 'college_all_majors' | 'selected_colleges' | 'selected_majors' | 'custom_group' | null {
+  const s = String(raw ?? 'all_students').trim() || 'all_students';
   if (s === 'college' || s === 'college_all_majors') return 'college_all_majors';
-  if (s === 'all_students' || s === 'university' || s === 'selected_majors') return s;
+  if (
+    s === 'all_students' ||
+    s === 'university' ||
+    s === 'selected_colleges' ||
+    s === 'selected_majors' ||
+    s === 'custom_group'
+  ) {
+    return s;
+  }
   return null;
 }
 
@@ -31,7 +41,8 @@ function hydrateBooksWithTargets(
   if (rows.length === 0) return [];
   const ids = rows.map((r) => Number(r.id));
   const placeholders = ids.map(() => '?').join(',');
-  const targetRows = db
+
+  const targetProgramRows = db
     .prepare(
       `SELECT rtp.resource_id, p.id AS program_id, p.name_ar, p.name_en, p.college_id
        FROM resource_target_programs rtp
@@ -47,22 +58,48 @@ function hydrateBooksWithTargets(
     college_id: number;
   }>;
 
-  const targetMap = new Map<number, Array<{ id: number; name_ar: string; name_en: string; college_id: number }>>();
-  for (const t of targetRows) {
-    const arr = targetMap.get(t.resource_id) ?? [];
+  const targetCollegeRows = db
+    .prepare(
+      `SELECT rtc.resource_id, c.id AS college_id, c.name_ar, c.name_en, c.university_id
+       FROM resource_target_colleges rtc
+       JOIN colleges c ON c.id = rtc.college_id
+       WHERE rtc.resource_id IN (${placeholders})
+       ORDER BY c.id ASC`
+    )
+    .all(...ids) as Array<{
+    resource_id: number;
+    college_id: number;
+    name_ar: string;
+    name_en: string;
+    university_id: number;
+  }>;
+
+  const programMap = new Map<number, Array<{ id: number; name_ar: string; name_en: string; college_id: number }>>();
+  for (const t of targetProgramRows) {
+    const arr = programMap.get(t.resource_id) ?? [];
     arr.push({ id: t.program_id, name_ar: t.name_ar, name_en: t.name_en, college_id: t.college_id });
-    targetMap.set(t.resource_id, arr);
+    programMap.set(t.resource_id, arr);
+  }
+
+  const collegeMap = new Map<number, Array<{ id: number; name_ar: string; name_en: string; university_id: number }>>();
+  for (const c of targetCollegeRows) {
+    const arr = collegeMap.get(c.resource_id) ?? [];
+    arr.push({ id: c.college_id, name_ar: c.name_ar, name_en: c.name_en, university_id: c.university_id });
+    collegeMap.set(c.resource_id, arr);
   }
 
   return rows.map((r) => {
     const id = Number(r.id);
-    const targets = targetMap.get(id) ?? [];
+    const targetPrograms = programMap.get(id) ?? [];
+    const targetColleges = collegeMap.get(id) ?? [];
     return {
       ...r,
       hasFile: Boolean(r.file_path),
       hasCover: Boolean(r.cover_path),
-      targetProgramIds: targets.map((t) => t.id),
-      targetPrograms: targets,
+      targetCollegeIds: targetColleges.map((c) => c.id),
+      targetColleges,
+      targetProgramIds: targetPrograms.map((t) => t.id),
+      targetPrograms,
     };
   });
 }
@@ -293,12 +330,15 @@ export function createAdminRouter(): Router {
         `SELECT r.id, r.title_ar, r.title_en, r.description_ar, r.description_en,
                 r.resource_type, r.language, r.author, r.license, r.status,
                 r.file_path, r.cover_path, r.external_url,
+                r.category_id, r.custom_audience_label,
                 r.scope_type, r.university_id, r.college_id, r.academic_level, r.semester_number,
                 r.view_count, r.download_count, r.created_at, r.updated_at,
+                lc.slug AS category_slug, lc.name_ar AS category_name_ar, lc.name_en AS category_name_en,
                 u.name_ar AS university_name_ar, u.name_en AS university_name_en,
                 c.name_ar AS college_name_ar, c.name_en AS college_name_en,
                 (SELECT tr.topic_id FROM topic_resources tr WHERE tr.resource_id = r.id LIMIT 1) AS topic_id
          FROM resources r
+         LEFT JOIN library_categories lc ON lc.id = r.category_id
          LEFT JOIN universities u ON u.id = r.university_id
          LEFT JOIN colleges c ON c.id = r.college_id
          WHERE r.resource_type = 'book'
@@ -326,13 +366,21 @@ export function createAdminRouter(): Router {
       resources: db
         .prepare(
           `SELECT r.id, r.title_ar, r.title_en, r.resource_type, r.language, r.author, r.license,
-                  r.status, r.file_path, r.cover_path, r.external_url, r.scope_type,
-                  r.university_id, r.college_id, r.academic_level, r.semester_number,
+                  r.status, r.file_path, r.cover_path, r.external_url, r.category_id, r.custom_audience_label,
+                  r.scope_type, r.university_id, r.college_id, r.academic_level, r.semester_number,
                   r.view_count, r.download_count, r.created_at,
                   (SELECT tr.topic_id FROM topic_resources tr WHERE tr.resource_id = r.id LIMIT 1) AS topic_id
            FROM resources r
            ORDER BY r.id DESC
            LIMIT 250`
+        )
+        .all(),
+      libraryCategories: db
+        .prepare(
+          `SELECT lc.*,
+                  (SELECT COUNT(*) FROM resources r WHERE r.category_id = lc.id AND r.resource_type = 'book') AS book_count
+           FROM library_categories lc
+           ORDER BY lc.sort_order ASC, lc.id ASC`
         )
         .all(),
       books: hydrateBooksWithTargets(db, rawBooks),
@@ -697,10 +745,165 @@ export function createAdminRouter(): Router {
     res.json({ ok: true });
   });
 
-  // Targeted Academic Books Management CRUD
+  // Independent Library Categories CRUD (decoupled from academic hierarchy)
+  router.get('/library-categories', (req, res) => {
+    const db = (req as unknown as AuthenticatedRequest).db;
+    const categories = db
+      .prepare(
+        `SELECT lc.*,
+                (SELECT COUNT(*) FROM resources r WHERE r.category_id = lc.id AND r.resource_type = 'book') AS book_count
+         FROM library_categories lc
+         ORDER BY lc.sort_order ASC, lc.id ASC`
+      )
+      .all();
+    res.json({ categories });
+  });
+
+  router.post('/library-categories', (req, res) => {
+    const authReq = req as unknown as AuthenticatedRequest;
+    const db = authReq.db;
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const cleanAr = String(body.nameAr ?? body.name ?? body.nameEn ?? '').trim().slice(0, 120);
+    const cleanEn = String(body.nameEn ?? body.name ?? body.nameAr ?? '').trim().slice(0, 120);
+    if (!cleanAr || !cleanEn) {
+      res.status(400).json({ error: 'category_name_required' });
+      return;
+    }
+
+    const dup = db
+      .prepare(
+        `SELECT id FROM library_categories
+         WHERE LOWER(TRIM(name_ar)) = LOWER(?) OR LOWER(TRIM(name_en)) = LOWER(?)`
+      )
+      .get(cleanAr, cleanEn);
+    if (dup) {
+      res.status(409).json({ error: 'duplicate_catalog_entry' });
+      return;
+    }
+
+    const maxOrderRow = db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM library_categories').get() as {
+      m: number;
+    };
+    const sortOrder =
+      body.sortOrder !== undefined && Number.isInteger(Number(body.sortOrder))
+        ? Number(body.sortOrder)
+        : maxOrderRow.m + 1;
+
+    const asciiSlug = cleanEn
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+    const uniqueSlug = `${asciiSlug || 'cat'}-${crypto.randomBytes(3).toString('hex')}`;
+    const nowIso = new Date().toISOString();
+
+    const ins = db
+      .prepare(
+        `INSERT INTO library_categories (slug, name_ar, name_en, sort_order, is_default, created_at, updated_at)
+         VALUES (?, ?, ?, ?, 0, ?, ?)`
+      )
+      .run(uniqueSlug, cleanAr, cleanEn, sortOrder, nowIso, nowIso);
+    const catId = Number(ins.lastInsertRowid);
+    auditLog(db, authReq.authUser!.id, 'library_category_created', 'library_category', catId, {
+      nameAr: cleanAr,
+      nameEn: cleanEn,
+    });
+    const category = db
+      .prepare('SELECT lc.*, 0 AS book_count FROM library_categories lc WHERE lc.id = ?')
+      .get(catId);
+    res.status(201).json({ category });
+  });
+
+  router.put('/library-categories/:id', (req, res) => {
+    const authReq = req as unknown as AuthenticatedRequest;
+    const db = authReq.db;
+    const catId = Number(req.params.id);
+    if (!Number.isInteger(catId) || catId <= 0) {
+      res.status(400).json({ error: 'invalid_category_id' });
+      return;
+    }
+    const existing = db.prepare('SELECT * FROM library_categories WHERE id = ?').get(catId) as
+      | { id: number; sort_order: number }
+      | undefined;
+    if (!existing) {
+      res.status(404).json({ error: 'category_not_found' });
+      return;
+    }
+
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const cleanAr = String(body.nameAr ?? body.name ?? body.nameEn ?? '').trim().slice(0, 120);
+    const cleanEn = String(body.nameEn ?? body.name ?? body.nameAr ?? '').trim().slice(0, 120);
+    if (!cleanAr || !cleanEn) {
+      res.status(400).json({ error: 'category_name_required' });
+      return;
+    }
+
+    const dup = db
+      .prepare(
+        `SELECT id FROM library_categories
+         WHERE id != ? AND (LOWER(TRIM(name_ar)) = LOWER(?) OR LOWER(TRIM(name_en)) = LOWER(?))`
+      )
+      .get(catId, cleanAr, cleanEn);
+    if (dup) {
+      res.status(409).json({ error: 'duplicate_catalog_entry' });
+      return;
+    }
+
+    const sortOrder =
+      body.sortOrder !== undefined && Number.isInteger(Number(body.sortOrder))
+        ? Number(body.sortOrder)
+        : existing.sort_order;
+    const nowIso = new Date().toISOString();
+
+    db.prepare(
+      `UPDATE library_categories
+       SET name_ar = ?, name_en = ?, sort_order = ?, updated_at = ?
+       WHERE id = ?`
+    ).run(cleanAr, cleanEn, sortOrder, nowIso, catId);
+    auditLog(db, authReq.authUser!.id, 'library_category_updated', 'library_category', catId, {
+      nameAr: cleanAr,
+      nameEn: cleanEn,
+    });
+    const category = db
+      .prepare(
+        `SELECT lc.*, (SELECT COUNT(*) FROM resources r WHERE r.category_id = lc.id AND r.resource_type = 'book') AS book_count
+         FROM library_categories lc WHERE lc.id = ?`
+      )
+      .get(catId);
+    res.json({ category });
+  });
+
+  router.delete('/library-categories/:id', (req, res) => {
+    const authReq = req as unknown as AuthenticatedRequest;
+    const db = authReq.db;
+    const catId = Number(req.params.id);
+    if (!Number.isInteger(catId) || catId <= 0) {
+      res.status(400).json({ error: 'invalid_category_id' });
+      return;
+    }
+    const existing = db.prepare('SELECT id, name_en FROM library_categories WHERE id = ?').get(catId) as
+      | { id: number; name_en: string }
+      | undefined;
+    if (!existing) {
+      res.status(404).json({ error: 'category_not_found' });
+      return;
+    }
+
+    runInTransaction(db, () => {
+      db.prepare('UPDATE resources SET category_id = NULL WHERE category_id = ?').run(catId);
+      db.prepare('DELETE FROM library_categories WHERE id = ?').run(catId);
+      auditLog(db, authReq.authUser!.id, 'library_category_deleted', 'library_category', catId, {
+        nameEn: existing.name_en,
+      });
+    });
+
+    res.json({ ok: true });
+  });
+
+  // Flexible Library Books Management CRUD (independent from mandatory universities/colleges/majors)
   router.get('/books', (req, res) => {
     const db = (req as unknown as AuthenticatedRequest).db;
     const q = String(req.query.q ?? '').trim().toLowerCase();
+    const categoryId = req.query.categoryId ? Number(req.query.categoryId) : null;
     const universityId = req.query.universityId ? Number(req.query.universityId) : null;
     const collegeId = req.query.collegeId ? Number(req.query.collegeId) : null;
     const programId = req.query.programId ? Number(req.query.programId) : null;
@@ -711,12 +914,15 @@ export function createAdminRouter(): Router {
         `SELECT r.id, r.title_ar, r.title_en, r.description_ar, r.description_en,
                 r.resource_type, r.language, r.author, r.license, r.status,
                 r.file_path, r.cover_path, r.external_url,
+                r.category_id, r.custom_audience_label,
                 r.scope_type, r.university_id, r.college_id, r.academic_level, r.semester_number,
                 r.view_count, r.download_count, r.created_at, r.updated_at,
+                lc.slug AS category_slug, lc.name_ar AS category_name_ar, lc.name_en AS category_name_en,
                 u.name_ar AS university_name_ar, u.name_en AS university_name_en,
                 c.name_ar AS college_name_ar, c.name_en AS college_name_en,
                 (SELECT tr.topic_id FROM topic_resources tr WHERE tr.resource_id = r.id LIMIT 1) AS topic_id
          FROM resources r
+         LEFT JOIN library_categories lc ON lc.id = r.category_id
          LEFT JOIN universities u ON u.id = r.university_id
          LEFT JOIN colleges c ON c.id = r.college_id
          WHERE r.resource_type = 'book'
@@ -726,27 +932,40 @@ export function createAdminRouter(): Router {
 
     const hydrated = hydrateBooksWithTargets(db, rawBooks).filter((book) => {
       if (statusFilter && book.status !== statusFilter) return false;
+      if (categoryId && Number(book.category_id) !== categoryId) return false;
       if (universityId && Number(book.university_id) !== universityId) return false;
-      if (collegeId && Number(book.college_id) !== collegeId) return false;
+      if (collegeId) {
+        const targetColIds = (book.targetCollegeIds as number[]) ?? [];
+        if (Number(book.college_id) !== collegeId && !targetColIds.includes(collegeId)) return false;
+      }
       if (programId) {
         const targetIds = (book.targetProgramIds as number[]) ?? [];
+        const targetColIds = (book.targetCollegeIds as number[]) ?? [];
         const scope = String(book.scope_type ?? 'all_students');
-        // Include if explicitly selected OR scope covers the whole college of that program
         const progRow = db.prepare('SELECT college_id FROM programs WHERE id = ?').get(programId) as
           | { college_id: number }
           | undefined;
         const matchesCollegeScope =
-          scope === 'college_all_majors' && progRow && Number(book.college_id) === progRow.college_id;
+          progRow &&
+          ((scope === 'college_all_majors' && Number(book.college_id) === progRow.college_id) ||
+            (scope === 'selected_colleges' && targetColIds.includes(progRow.college_id)));
         if (!targetIds.includes(programId) && !matchesCollegeScope) return false;
       }
       if (q) {
-        const titleAr = String(book.title_ar ?? '').toLowerCase();
-        const titleEn = String(book.title_en ?? '').toLowerCase();
-        const descAr = String(book.description_ar ?? '').toLowerCase();
-        const descEn = String(book.description_en ?? '').toLowerCase();
-        if (!titleAr.includes(q) && !titleEn.includes(q) && !descAr.includes(q) && !descEn.includes(q)) {
-          return false;
-        }
+        const haystack = [
+          book.title_ar,
+          book.title_en,
+          book.description_ar,
+          book.description_en,
+          book.author,
+          book.category_name_ar,
+          book.category_name_en,
+          book.custom_audience_label,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(q)) return false;
       }
       return true;
     });
@@ -768,50 +987,32 @@ export function createAdminRouter(): Router {
       return { ok: false as const, error: 'invalid_book_scope' };
     }
 
+    let categoryId: number | null = null;
+    if (body.categoryId !== null && body.categoryId !== undefined && body.categoryId !== '') {
+      const candidateCatId = Number(body.categoryId);
+      const cat = db.prepare('SELECT id FROM library_categories WHERE id = ?').get(candidateCatId) as
+        | { id: number }
+        | undefined;
+      if (!cat) {
+        return { ok: false as const, error: 'invalid_category' };
+      }
+      categoryId = cat.id;
+    } else {
+      const defaultCat = db
+        .prepare("SELECT id FROM library_categories ORDER BY is_default DESC, sort_order ASC, id ASC LIMIT 1")
+        .get() as { id: number } | undefined;
+      categoryId = defaultCat?.id ?? null;
+    }
+
     let universityId: number | null = body.universityId ? Number(body.universityId) : null;
     let collegeId: number | null = body.collegeId ? Number(body.collegeId) : null;
+    let collegeIds: number[] = Array.isArray(body.collegeIds)
+      ? Array.from(new Set(body.collegeIds.map(Number).filter((n) => Number.isInteger(n) && n > 0)))
+      : [];
     let programIds: number[] = Array.isArray(body.programIds)
       ? Array.from(new Set(body.programIds.map(Number).filter((n) => Number.isInteger(n) && n > 0)))
       : [];
-
-    if (scopeType === 'all_students') {
-      universityId = null;
-      collegeId = null;
-      programIds = [];
-    } else if (scopeType === 'university') {
-      if (!universityId) return { ok: false as const, error: 'university_required' };
-      const uni = db.prepare('SELECT id FROM universities WHERE id = ?').get(universityId);
-      if (!uni) return { ok: false as const, error: 'invalid_university' };
-      collegeId = null;
-      programIds = [];
-    } else if (scopeType === 'college_all_majors') {
-      if (!universityId || !collegeId) return { ok: false as const, error: 'college_required' };
-      const col = db.prepare('SELECT id, university_id FROM colleges WHERE id = ?').get(collegeId) as
-        | { id: number; university_id: number }
-        | undefined;
-      if (!col || col.university_id !== universityId) {
-        return { ok: false as const, error: 'college_university_mismatch' };
-      }
-      programIds = [];
-    } else if (scopeType === 'selected_majors') {
-      if (!universityId || !collegeId) return { ok: false as const, error: 'college_required' };
-      const col = db.prepare('SELECT id, university_id FROM colleges WHERE id = ?').get(collegeId) as
-        | { id: number; university_id: number }
-        | undefined;
-      if (!col || col.university_id !== universityId) {
-        return { ok: false as const, error: 'college_university_mismatch' };
-      }
-      if (programIds.length === 0) {
-        return { ok: false as const, error: 'target_programs_required' };
-      }
-      const placeholders = programIds.map(() => '?').join(',');
-      const validProgs = db
-        .prepare(`SELECT id, college_id FROM programs WHERE id IN (${placeholders})`)
-        .all(...programIds) as Array<{ id: number; college_id: number }>;
-      if (validProgs.length !== programIds.length || validProgs.some((p) => p.college_id !== collegeId)) {
-        return { ok: false as const, error: 'program_college_mismatch' };
-      }
-    }
+    let customAudienceLabel = String(body.customAudienceLabel ?? '').trim().slice(0, 200);
 
     const rawLevel = body.academicLevel;
     const academicLevel =
@@ -827,6 +1028,99 @@ export function createAdminRouter(): Router {
       return { ok: false as const, error: 'invalid_semester_number' };
     }
 
+    if (scopeType === 'all_students') {
+      universityId = null;
+      collegeId = null;
+      collegeIds = [];
+      programIds = [];
+      customAudienceLabel = '';
+    } else if (scopeType === 'university') {
+      if (!universityId) return { ok: false as const, error: 'university_required' };
+      const uni = db.prepare('SELECT id FROM universities WHERE id = ?').get(universityId);
+      if (!uni) return { ok: false as const, error: 'invalid_university' };
+      collegeId = null;
+      collegeIds = [];
+      programIds = [];
+      customAudienceLabel = '';
+    } else if (scopeType === 'college_all_majors') {
+      if (!collegeId) return { ok: false as const, error: 'college_required' };
+      const col = db.prepare('SELECT id, university_id FROM colleges WHERE id = ?').get(collegeId) as
+        | { id: number; university_id: number }
+        | undefined;
+      if (!col) return { ok: false as const, error: 'invalid_college' };
+      if (universityId && col.university_id !== universityId) {
+        return { ok: false as const, error: 'college_university_mismatch' };
+      }
+      if (!universityId) {
+        universityId = col.university_id;
+      }
+      collegeIds = [];
+      programIds = [];
+      customAudienceLabel = '';
+    } else if (scopeType === 'selected_colleges') {
+      if (collegeIds.length === 0 && collegeId) {
+        collegeIds = [collegeId];
+      }
+      if (collegeIds.length === 0) {
+        return { ok: false as const, error: 'colleges_required' };
+      }
+      const placeholders = collegeIds.map(() => '?').join(',');
+      const validCols = db
+        .prepare(`SELECT id, university_id FROM colleges WHERE id IN (${placeholders})`)
+        .all(...collegeIds) as Array<{ id: number; university_id: number }>;
+      if (validCols.length !== collegeIds.length) {
+        return { ok: false as const, error: 'invalid_college' };
+      }
+      if (universityId && validCols.some((c) => c.university_id !== universityId)) {
+        return { ok: false as const, error: 'college_university_mismatch' };
+      }
+      collegeId = null;
+      programIds = [];
+      customAudienceLabel = '';
+    } else if (scopeType === 'selected_majors') {
+      if (programIds.length === 0) {
+        return { ok: false as const, error: 'target_programs_required' };
+      }
+      const placeholders = programIds.map(() => '?').join(',');
+      const validProgs = db
+        .prepare(
+          `SELECT p.id, p.college_id, c.university_id
+           FROM programs p
+           JOIN colleges c ON c.id = p.college_id
+           WHERE p.id IN (${placeholders})`
+        )
+        .all(...programIds) as Array<{ id: number; college_id: number; university_id: number }>;
+      if (validProgs.length !== programIds.length) {
+        return { ok: false as const, error: 'invalid_program' };
+      }
+      if (collegeId) {
+        const col = db.prepare('SELECT id, university_id FROM colleges WHERE id = ?').get(collegeId) as
+          | { id: number; university_id: number }
+          | undefined;
+        if (!col) return { ok: false as const, error: 'invalid_college' };
+        if (universityId && col.university_id !== universityId) {
+          return { ok: false as const, error: 'college_university_mismatch' };
+        }
+        if (validProgs.some((p) => p.college_id !== collegeId)) {
+          return { ok: false as const, error: 'program_college_mismatch' };
+        }
+      } else if (universityId) {
+        if (validProgs.some((p) => p.university_id !== universityId)) {
+          return { ok: false as const, error: 'college_university_mismatch' };
+        }
+      }
+      collegeIds = [];
+      customAudienceLabel = '';
+    } else if (scopeType === 'custom_group') {
+      universityId = null;
+      collegeId = null;
+      collegeIds = [];
+      programIds = [];
+      if (!customAudienceLabel && academicLevel === null && semesterNumber === null) {
+        return { ok: false as const, error: 'custom_audience_required' };
+      }
+    }
+
     const cleanStatus = ['draft', 'published', 'archived'].includes(String(body.status))
       ? String(body.status)
       : 'published';
@@ -840,10 +1134,13 @@ export function createAdminRouter(): Router {
         cleanTitleEn,
         cleanDescAr,
         cleanDescEn,
+        categoryId,
         scopeType,
         universityId,
         collegeId,
+        collegeIds,
         programIds,
+        customAudienceLabel,
         academicLevel,
         semesterNumber,
         cleanStatus,
@@ -899,9 +1196,10 @@ export function createAdminRouter(): Router {
           .prepare(
             `INSERT INTO resources
              (title_ar, title_en, description_ar, description_en, resource_type, language, file_path, cover_path,
-              content_text, author, license, status, scope_type, university_id, college_id, academic_level, semester_number,
+              content_text, author, license, status, category_id, custom_audience_label,
+              scope_type, university_id, college_id, academic_level, semester_number,
               created_at, updated_at)
-             VALUES (?, ?, ?, ?, 'book', ?, ?, ?, ?, ?, 'MASAR Academic Reference', ?, ?, ?, ?, ?, ?, ?, ?)`
+             VALUES (?, ?, ?, ?, 'book', ?, ?, ?, ?, ?, 'MASAR Academic Reference', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
           )
           .run(
             d.cleanTitleAr,
@@ -914,6 +1212,8 @@ export function createAdminRouter(): Router {
             d.cleanDescAr || d.cleanDescEn,
             d.cleanAuthor,
             d.cleanStatus,
+            d.categoryId,
+            d.customAudienceLabel,
             d.scopeType,
             d.universityId,
             d.collegeId,
@@ -923,6 +1223,13 @@ export function createAdminRouter(): Router {
             nowIso
           );
         const bookId = Number(ins.lastInsertRowid);
+
+        if (d.scopeType === 'selected_colleges' && d.collegeIds.length > 0) {
+          const stmt = db.prepare('INSERT OR IGNORE INTO resource_target_colleges (resource_id, college_id) VALUES (?, ?)');
+          for (const cid of d.collegeIds) {
+            stmt.run(bookId, cid);
+          }
+        }
 
         if (d.scopeType === 'selected_majors' && d.programIds.length > 0) {
           const stmt = db.prepare('INSERT OR IGNORE INTO resource_target_programs (resource_id, program_id) VALUES (?, ?)');
@@ -945,9 +1252,11 @@ export function createAdminRouter(): Router {
 
         auditLog(db, authReq.authUser!.id, 'book_created', 'resource', bookId, {
           titleEn: d.cleanTitleEn,
+          categoryId: d.categoryId,
           scopeType: d.scopeType,
           universityId: d.universityId,
           collegeId: d.collegeId,
+          collegeCount: d.collegeIds.length,
           programCount: d.programIds.length,
           status: d.cleanStatus,
         });
@@ -961,9 +1270,12 @@ export function createAdminRouter(): Router {
 
     const createdRow = db
       .prepare(
-        `SELECT r.*, u.name_ar AS university_name_ar, u.name_en AS university_name_en,
+        `SELECT r.*,
+                lc.slug AS category_slug, lc.name_ar AS category_name_ar, lc.name_en AS category_name_en,
+                u.name_ar AS university_name_ar, u.name_en AS university_name_en,
                 c.name_ar AS college_name_ar, c.name_en AS college_name_en
          FROM resources r
+         LEFT JOIN library_categories lc ON lc.id = r.category_id
          LEFT JOIN universities u ON u.id = r.university_id
          LEFT JOIN colleges c ON c.id = r.college_id
          WHERE r.id = ?`
@@ -1036,6 +1348,7 @@ export function createAdminRouter(): Router {
           `UPDATE resources
            SET title_ar = ?, title_en = ?, description_ar = ?, description_en = ?,
                language = ?, file_path = ?, cover_path = ?, content_text = ?, author = ?, status = ?,
+               category_id = ?, custom_audience_label = ?,
                scope_type = ?, university_id = ?, college_id = ?, academic_level = ?, semester_number = ?, updated_at = ?
            WHERE id = ?`
         ).run(
@@ -1049,6 +1362,8 @@ export function createAdminRouter(): Router {
           d.cleanDescAr || d.cleanDescEn,
           d.cleanAuthor,
           d.cleanStatus,
+          d.categoryId,
+          d.customAudienceLabel,
           d.scopeType,
           d.universityId,
           d.collegeId,
@@ -1057,6 +1372,14 @@ export function createAdminRouter(): Router {
           nowIso,
           bookId
         );
+
+        db.prepare('DELETE FROM resource_target_colleges WHERE resource_id = ?').run(bookId);
+        if (d.scopeType === 'selected_colleges' && d.collegeIds.length > 0) {
+          const stmt = db.prepare('INSERT OR IGNORE INTO resource_target_colleges (resource_id, college_id) VALUES (?, ?)');
+          for (const cid of d.collegeIds) {
+            stmt.run(bookId, cid);
+          }
+        }
 
         db.prepare('DELETE FROM resource_target_programs WHERE resource_id = ?').run(bookId);
         if (d.scopeType === 'selected_majors' && d.programIds.length > 0) {
@@ -1068,6 +1391,7 @@ export function createAdminRouter(): Router {
 
         auditLog(db, authReq.authUser!.id, 'book_updated', 'resource', bookId, {
           titleEn: d.cleanTitleEn,
+          categoryId: d.categoryId,
           scopeType: d.scopeType,
           status: d.cleanStatus,
         });
@@ -1087,9 +1411,12 @@ export function createAdminRouter(): Router {
 
     const updatedRow = db
       .prepare(
-        `SELECT r.*, u.name_ar AS university_name_ar, u.name_en AS university_name_en,
+        `SELECT r.*,
+                lc.slug AS category_slug, lc.name_ar AS category_name_ar, lc.name_en AS category_name_en,
+                u.name_ar AS university_name_ar, u.name_en AS university_name_en,
                 c.name_ar AS college_name_ar, c.name_en AS college_name_en
          FROM resources r
+         LEFT JOIN library_categories lc ON lc.id = r.category_id
          LEFT JOIN universities u ON u.id = r.university_id
          LEFT JOIN colleges c ON c.id = r.college_id
          WHERE r.id = ?`

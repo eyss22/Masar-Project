@@ -1,0 +1,38 @@
+# دليل رفع وتشغيل منصة مسار (MASAR) على الاستضافات المجانية
+
+تم تجهيز المشروع للعمل مباشرة في بيئة الإنتاج على **Node.js 22+** مع واجهة مبنية عبر Vite وقاعدة بيانات SQLite مدمجة دون الحاجة إلى تثبيت أي قواعد بيانات خارجية.
+
+---
+
+## الخيار الأول: Render.com (مجاني وسهل — عبر GitHub)
+يحتوي المشروع على ملف `render.yaml` الجاهز للإعداد التلقائي:
+1. احفظ المشروع في مستودع على **GitHub** (من زر الحفظ إلى GitHub في أعلى AI Studio).
+2. سجّل الدخول إلى [Render](https://render.com) واختر **New → Blueprint** (أو **New → Web Service**).
+3. اربط مستودع GitHub الخاص بك:
+   - **Build Command:** `npm install --include=dev && npm run build`
+   - **Start Command:** `npm start`
+   - **Health Check Path:** `/api/health`
+4. أضف متغيرات البيئة التالية في Render:
+   - `NODE_ENV=production`
+   - `MASAR_SESSION_SECRET` *(قيمة عشوائية طويلة، أو تُولد تلقائيًا عبر `render.yaml`)*
+   - `ALLOW_DEMO_SEED=false` *(أو `true` إذا أردت تحميل الجامعات والكتب التجريبية تلقائيًا)*
+5. عند أول فتح للموقع بعد النشر، اضغط **تسجيل الدخول** واختر **أول تشغيل: إعداد حساب المشرف العام** لإنشاء حساب الأدمن الخاص بك.
+
+> **ملاحظة مهمة للخطط المجانية:** الخطة المجانية في Render تعيد ضبط القرص المؤقت عند إيقاف السيرفر بعد الخمول؛ لحفظ الملفات وقاعدة البيانات بشكل دائم على أي استضافة توفر قرصًا دائمًا (Persistent Disk)، اربط القرص على مسار مثل `/data` واضبط متغير `MASAR_STORAGE_DIR=/data`.
+
+---
+
+## الخيار الثاني: Koyeb أو Fly.io أو Railway (باستخدام Docker أو Node)
+المشروع يحتوي على `Dockerfile` جاهز يعمل على `node:22-alpine`:
+- **المنفذ (Port):** `3000` (أو متغير `PORT` الذي تمرّره الاستضافة تلقائيًا).
+- **أمر البناء:** `npm install && npm run build`
+- **أمر التشغيل:** `npm start` (`node server.ts`).
+- **التخزين الدائم (اختياري):** عيّن `MASAR_STORAGE_DIR=/data` عند ربط Volume لحفظ قاعدة البيانات وملفات الكتب المرفوعة.
+
+---
+
+## الخيار الثالث: استضافة PHP + MySQL مجانية (مثل InfinityFree)
+يتضمن المشروع أيضًا نسخة PHP كاملة في مجلد `php-xampp/` مع ملف قاعدة البيانات `database/MASAR_mysql.sql`:
+1. ارفع محتويات مجلد `php-xampp/` إلى مجلد الاستضافة (`htdocs`) واجعل مجلد العرض الرئيسي يشير إلى `php-xampp/public/`.
+2. أنشئ قاعدة بيانات MySQL واستورد إليها الملف `database/MASAR_mysql.sql` عبر `phpMyAdmin`.
+3. عدّل بيانات الاتصال في `php-xampp/config/config.php` واضبط `'app_env' => 'production'` وغيّر `'app_key'` لمفتاح آمن.

@@ -629,14 +629,18 @@ export type BookScopeType =
   | 'university'
   | 'college'
   | 'college_all_majors'
-  | 'selected_majors';
+  | 'selected_colleges'
+  | 'selected_majors'
+  | 'custom_group';
 
 export interface BookEligibilityRule {
   status?: 'draft' | 'published' | 'archived' | string;
   scopeType?: BookScopeType | string | null;
   universityId?: number | null;
   collegeId?: number | null;
+  targetCollegeIds?: number[];
   targetProgramIds?: number[];
+  customAudienceLabel?: string | null;
   academicLevel?: number | null;
   semesterNumber?: number | null;
 }
@@ -645,8 +649,18 @@ export interface StudentEligibilityProfile {
   universityId?: number | null;
   collegeId?: number | null;
   programId?: number | null;
+  universityNameAr?: string | null;
+  universityNameEn?: string | null;
+  collegeNameAr?: string | null;
+  collegeNameEn?: string | null;
+  programNameAr?: string | null;
+  programNameEn?: string | null;
+  universityCustom?: string | null;
+  collegeCustom?: string | null;
+  majorCustom?: string | null;
   currentLevel?: number | null;
   currentTerm?: number | null;
+  interests?: string[] | null;
 }
 
 export function isBookEligibleForStudent(
@@ -659,13 +673,21 @@ export function isBookEligibleForStudent(
 
   const scope = (book.scopeType || 'all_students') as string;
   if (scope === 'all_students') {
-    // Matches any student unless narrowed by optional level/semester below
+    // Matches any student (including those without an academic profile) unless narrowed by optional level/semester below
   } else if (scope === 'university') {
     if (!book.universityId || !student?.universityId || student.universityId !== book.universityId) {
       return false;
     }
   } else if (scope === 'college' || scope === 'college_all_majors') {
     if (!book.collegeId || !student?.collegeId || student.collegeId !== book.collegeId) {
+      return false;
+    }
+    if (book.universityId && student.universityId !== book.universityId) {
+      return false;
+    }
+  } else if (scope === 'selected_colleges') {
+    const allowedColleges = Array.isArray(book.targetCollegeIds) ? book.targetCollegeIds : [];
+    if (allowedColleges.length === 0 || !student?.collegeId || !allowedColleges.includes(student.collegeId)) {
       return false;
     }
     if (book.universityId && student.universityId !== book.universityId) {
@@ -680,6 +702,43 @@ export function isBookEligibleForStudent(
       return false;
     }
     if (book.universityId && student.universityId !== book.universityId) {
+      return false;
+    }
+  } else if (scope === 'custom_group') {
+    const label = (book.customAudienceLabel ?? '').trim().toLowerCase();
+    const hasLevelOrTermFilter =
+      (book.academicLevel !== null && book.academicLevel !== undefined) ||
+      (book.semesterNumber !== null && book.semesterNumber !== undefined);
+
+    if (!student) {
+      return false;
+    }
+
+    if (label) {
+      const tokens = label
+        .split(/[,،;|/]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const haystack = [
+        student.programNameAr,
+        student.programNameEn,
+        student.collegeNameAr,
+        student.collegeNameEn,
+        student.universityNameAr,
+        student.universityNameEn,
+        student.majorCustom,
+        student.collegeCustom,
+        student.universityCustom,
+        ...(Array.isArray(student.interests) ? student.interests : []),
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+
+      if (tokens.length === 0 || !tokens.some((t) => haystack.includes(t))) {
+        return false;
+      }
+    } else if (!hasLevelOrTermFilter) {
       return false;
     }
   } else {
@@ -699,6 +758,42 @@ export function isBookEligibleForStudent(
   }
 
   return true;
+}
+
+export function isBookRelevantToStudent(
+  book: BookEligibilityRule & {
+    titleAr?: string | null;
+    titleEn?: string | null;
+    descriptionAr?: string | null;
+    descriptionEn?: string | null;
+  },
+  student: StudentEligibilityProfile | null | undefined
+): boolean {
+  if (!student || !isBookEligibleForStudent(book, student)) {
+    return false;
+  }
+  const scope = (book.scopeType || 'all_students') as string;
+  if (scope !== 'all_students') {
+    return true;
+  }
+
+  const academicTokens = [
+    student.programNameAr,
+    student.programNameEn,
+    student.majorCustom,
+    student.collegeNameAr,
+    student.collegeNameEn,
+    student.collegeCustom,
+  ]
+    .filter((v): v is string => Boolean(v && v.trim().length >= 3))
+    .map((v) => v.trim().toLowerCase());
+
+  if (academicTokens.length === 0) {
+    return false;
+  }
+
+  const combinedText = `${book.titleAr ?? ''} ${book.titleEn ?? ''} ${book.descriptionAr ?? ''} ${book.descriptionEn ?? ''}`.toLowerCase();
+  return academicTokens.some((token) => combinedText.includes(token));
 }
 
 export const MIN_PASSWORD_LENGTH = 8;

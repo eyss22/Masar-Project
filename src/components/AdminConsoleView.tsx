@@ -12,7 +12,7 @@ import {
   ShieldCheck,
   Users,
 } from 'lucide-react';
-import type { Locale } from '../types/masar';
+import type { LibraryCategory, Locale } from '../types/masar';
 import { apiFetch, ApiError } from '../utils/api';
 import { translateEnum, translateError } from '../i18n/translations';
 import {
@@ -77,6 +77,7 @@ interface AdminCatalogData {
     external_url?: string | null;
     topic_id?: number | null;
   }>;
+  libraryCategories?: LibraryCategory[];
   books: AdminBookRow[];
 }
 
@@ -458,6 +459,7 @@ export const AdminConsoleView: React.FC<{
         <AdminBooksManager
           locale={locale}
           books={catalog.books ?? []}
+          categories={catalog.libraryCategories ?? []}
           directory={{
             universities: catalog.universities,
             colleges: catalog.colleges ?? [],

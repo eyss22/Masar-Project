@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -24,7 +24,7 @@ interface WelcomeAuthProps {
   onAuthSuccess: () => Promise<void>;
 }
 
-type AuthScreen = 'welcome' | 'login' | 'register' | 'forgot' | 'reset' | 'verify';
+type AuthScreen = 'welcome' | 'login' | 'register' | 'forgot' | 'reset' | 'verify' | 'setupAdmin';
 
 export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale, onAuthSuccess }) => {
   const strings = t(locale);
@@ -38,12 +38,27 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
+  const [needsAdminSetup, setNeedsAdminSetup] = useState(false);
 
   const [tokenInput, setTokenInput] = useState('');
 
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    apiFetch<{ needsAdminSetup: boolean }>('/api/auth/bootstrap-status')
+      .then((res) => {
+        if (active) setNeedsAdminSetup(Boolean(res.needsAdminSetup));
+      })
+      .catch(() => {
+        // ignore non-fatal status check failure
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -128,6 +143,25 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
       await apiFetch('/api/auth/verify-email', { method: 'POST', body: { token: tokenInput } });
       setInfoMsg(isAr ? 'تم تأكيد البريد الإلكتروني بنجاح.' : 'Email verified successfully.');
       setScreen('login');
+    } catch (err) {
+      setErrorMsg(err instanceof ApiError ? translateError(locale, err.code) : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleBootstrapAdmin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    setInfoMsg(null);
+    setBusy(true);
+    try {
+      await apiFetch('/api/auth/bootstrap-admin', {
+        method: 'POST',
+        body: { fullName, email, password, confirmPassword, locale },
+      });
+      setNeedsAdminSetup(false);
+      await onAuthSuccess();
     } catch (err) {
       setErrorMsg(err instanceof ApiError ? translateError(locale, err.code) : String(err));
     } finally {
@@ -514,6 +548,7 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
                     {screen === 'forgot' && strings.forgotPassword}
                     {screen === 'reset' && strings.resetPassword}
                     {screen === 'verify' && strings.verifyEmail}
+                    {screen === 'setupAdmin' && (isAr ? 'إعداد المشرف العام الأول' : 'Initial Super Admin Setup')}
                   </h1>
                   <p className="text-xs text-[#475569]">{strings.brandFull}</p>
                 </div>
@@ -583,6 +618,22 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
                     {strings.register}
                   </button>
                 </div>
+
+                {needsAdminSetup && (
+                  <div className="pt-3 border-t border-[#E2E8F0] text-center">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setErrorMsg(null);
+                        setInfoMsg(null);
+                        setScreen('setupAdmin');
+                      }}
+                      className="text-xs font-semibold text-[#1D4ED8] hover:underline min-h-[40px]"
+                    >
+                      {isAr ? 'أول تشغيل: إعداد حساب المشرف العام' : 'First run: Set up initial Super Admin'}
+                    </button>
+                  </div>
+                )}
               </form>
             )}
 
@@ -738,6 +789,72 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
                 </div>
                 <button type="submit" disabled={busy} className="w-full py-2.5 min-h-[44px] rounded-xl bg-[#0F766E] text-white text-sm font-semibold hover:bg-[#0D5D57]">
                   {strings.verifyEmail}
+                </button>
+                <button type="button" onClick={() => setScreen('login')} className="w-full text-xs text-[#1D4ED8] hover:underline min-h-[40px]">
+                  {strings.backToLogin}
+                </button>
+              </form>
+            )}
+
+            {screen === 'setupAdmin' && (
+              <form onSubmit={handleBootstrapAdmin} className="space-y-4">
+                <SubtleBanner tone="info">
+                  {isAr
+                    ? 'يظهر هذا الإعداد لمرة واحدة فقط عند التشغيل الأول لإنشاء حساب المشرف العام الأول.'
+                    : 'This one-time setup appears only on first run to create the initial Super Admin account.'}
+                </SubtleBanner>
+                <div>
+                  <label htmlFor="admin-init-name" className="block text-sm font-semibold mb-1.5 text-[#152033]">
+                    {strings.fullName}
+                  </label>
+                  <input
+                    id="admin-init-name"
+                    type="text"
+                    required
+                    minLength={2}
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="admin-init-email" className="block text-sm font-semibold mb-1.5 text-[#152033]">
+                    {strings.email}
+                  </label>
+                  <input
+                    id="admin-init-email"
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm"
+                  />
+                </div>
+                <PasswordInputWithToggle
+                  id="admin-init-pw"
+                  label={strings.password}
+                  value={password}
+                  onChange={setPassword}
+                  locale={locale}
+                  minLength={8}
+                  autoComplete="new-password"
+                />
+                <PasswordStrengthMeter password={password} locale={locale} />
+                <PasswordInputWithToggle
+                  id="admin-init-pw2"
+                  label={strings.confirmPassword}
+                  value={confirmPassword}
+                  onChange={setConfirmPassword}
+                  locale={locale}
+                  minLength={8}
+                  autoComplete="new-password"
+                />
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="w-full py-2.5 min-h-[44px] rounded-xl bg-[#1D4ED8] text-white text-sm font-semibold hover:bg-[#1E40AF] disabled:opacity-50"
+                >
+                  {busy ? strings.loading : isAr ? 'إنشاء حساب المشرف العام' : 'Create Super Admin'}
                 </button>
                 <button type="button" onClick={() => setScreen('login')} className="w-full text-xs text-[#1D4ED8] hover:underline min-h-[40px]">
                   {strings.backToLogin}

@@ -1,0 +1,12 @@
+node_modules
+dist
+storage
+.git
+.env
+.env.*
+!.env.example
+.playwright-cli
+.aistudio
+php-xampp
+public/assets/aistudio
+*.log

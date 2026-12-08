@@ -5,7 +5,9 @@ import path from 'node:path';
 let dbInstance: DatabaseSync | null = null;
 
 export function getStorageDir(): string {
-  const dir = path.resolve(process.cwd(), 'storage');
+  const dir = process.env.MASAR_STORAGE_DIR
+    ? path.resolve(process.env.MASAR_STORAGE_DIR)
+    : path.resolve(process.cwd(), 'storage');
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
   }
@@ -672,6 +674,24 @@ export function initSchema(db: DatabaseSync): void {
       PRIMARY KEY (resource_id, program_id)
     );
     CREATE INDEX IF NOT EXISTS idx_rtp_program ON resource_target_programs(program_id);
+
+    CREATE TABLE IF NOT EXISTS library_categories (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      slug TEXT NOT NULL UNIQUE,
+      name_ar TEXT NOT NULL,
+      name_en TEXT NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 1,
+      is_default INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS resource_target_colleges (
+      resource_id INTEGER NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
+      college_id INTEGER NOT NULL REFERENCES colleges(id) ON DELETE CASCADE,
+      PRIMARY KEY (resource_id, college_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_rtc_college ON resource_target_colleges(college_id);
   `);
 
   ensureColumn(db, 'users', 'must_change_password', 'INTEGER NOT NULL DEFAULT 0');
@@ -688,10 +708,14 @@ export function initSchema(db: DatabaseSync): void {
   ensureColumn(db, 'resources', 'semester_number', 'INTEGER NULL');
   ensureColumn(db, 'resources', 'view_count', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn(db, 'resources', 'download_count', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn(db, 'resources', 'category_id', 'INTEGER NULL REFERENCES library_categories(id) ON DELETE SET NULL');
+  ensureColumn(db, 'resources', 'custom_audience_label', "TEXT NOT NULL DEFAULT ''");
 
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_resources_targeting
     ON resources(status, resource_type, scope_type, university_id, college_id, academic_level, semester_number);
+    CREATE INDEX IF NOT EXISTS idx_resources_category
+    ON resources(category_id);
   `);
 }
 

@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { runInTransaction } from './db.ts';
-import { decryptSecret, encryptSecret, hashPassword, sha256Hex } from './security.ts';
+import { auditLog, decryptSecret, encryptSecret, hashPassword, sha256Hex, validateNewPassword } from './security.ts';
 
 export const DEMO_ADMIN_TOTP_SECRET = 'JBSWY3DPEHPK3PXP';
 
@@ -42,15 +42,80 @@ export function ensureReferenceSeed(db: DatabaseSync): void {
         'INSERT OR IGNORE INTO platform_settings (setting_key, setting_value, updated_at) VALUES (?, ?, ?)'
       ).run(k, v, nowIso);
     }
+
+    const categoriesSeeded = db
+      .prepare("SELECT setting_value FROM platform_settings WHERE setting_key = 'library_categories_seeded'")
+      .get() as { setting_value: string } | undefined;
+
+    if (!categoriesSeeded) {
+      const defaultCategories = [
+        { slug: 'academic-books', ar: 'كتب أكاديمية', en: 'Academic Books', order: 1 },
+        { slug: 'study-summaries', ar: 'ملخصات دراسية', en: 'Study Summaries', order: 2 },
+        { slug: 'lectures', ar: 'محاضرات', en: 'Lectures', order: 3 },
+        { slug: 'scientific-references', ar: 'مراجع علمية', en: 'Scientific References', order: 4 },
+        { slug: 'skill-development', ar: 'كتب تطوير المهارات', en: 'Skill Development Books', order: 5 },
+        { slug: 'additional-resources', ar: 'مصادر تعليمية إضافية', en: 'Additional Learning Resources', order: 6 },
+      ];
+      for (const cat of defaultCategories) {
+        db.prepare(
+          `INSERT OR IGNORE INTO library_categories (slug, name_ar, name_en, sort_order, is_default, created_at, updated_at)
+           VALUES (?, ?, ?, ?, 1, ?, ?)`
+        ).run(cat.slug, cat.ar, cat.en, cat.order, nowIso, nowIso);
+      }
+      db.prepare(
+        "INSERT OR REPLACE INTO platform_settings (setting_key, setting_value, updated_at) VALUES ('library_categories_seeded', '1', ?)"
+      ).run(nowIso);
+
+      const defaultBookCat = db
+        .prepare("SELECT id FROM library_categories WHERE slug = 'academic-books' LIMIT 1")
+        .get() as { id: number } | undefined;
+      if (defaultBookCat) {
+        db.prepare("UPDATE resources SET category_id = ? WHERE resource_type = 'book' AND category_id IS NULL").run(
+          defaultBookCat.id
+        );
+      }
+    }
+  });
+}
+
+export function ensureBootstrapAdminFromEnv(db: DatabaseSync): void {
+  const adminEmail = String(process.env.MASAR_ADMIN_EMAIL ?? '').trim().toLowerCase();
+  const adminPassword = String(process.env.MASAR_ADMIN_PASSWORD ?? '');
+  if (!adminEmail || !adminPassword) return;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail)) return;
+  if (!validateNewPassword(adminPassword).valid) return;
+
+  const hasAdmin = db.prepare("SELECT id FROM users WHERE role = 'super_admin' LIMIT 1").get();
+  if (hasAdmin) return;
+
+  const existingByEmail = db.prepare('SELECT id FROM users WHERE email = ?').get(adminEmail);
+  if (existingByEmail) return;
+
+  const nowIso = new Date().toISOString();
+  const adminName = String(process.env.MASAR_ADMIN_NAME ?? '').trim() || 'MASAR Super Admin';
+  runInTransaction(db, () => {
+    const res = db
+      .prepare(
+        `INSERT INTO users (full_name, email, password_hash, role, status, email_verified_at, locale, timezone, session_version, terms_version, terms_accepted_at, created_at, updated_at)
+         VALUES (?, ?, ?, 'super_admin', 'active', ?, 'ar', 'Asia/Gaza', 1, '1.0', ?, ?, ?)`
+      )
+      .run(adminName, adminEmail, hashPassword(adminPassword), nowIso, nowIso, nowIso, nowIso);
+    const adminId = Number(res.lastInsertRowid);
+    db.prepare('INSERT INTO user_preferences (user_id, notify_reminders, notify_daily_goal, notify_subscription, onboarding_skipped, updated_at) VALUES (?, 0, 0, 0, 1, ?)').run(
+      adminId,
+      nowIso
+    );
+    auditLog(db, adminId, 'admin_bootstrapped_from_env', 'user', adminId, { email: adminEmail });
   });
 }
 
 export function ensureDemoSeed(db: DatabaseSync): void {
+  ensureReferenceSeed(db);
+
   if (process.env.NODE_ENV === 'production' && process.env.ALLOW_DEMO_SEED !== 'true') {
+    ensureBootstrapAdminFromEnv(db);
     return;
   }
-
-  ensureReferenceSeed(db);
 
   const existing = db.prepare('SELECT id FROM users WHERE email = ?').get('admin@masar.test') as { id: number } | undefined;
   if (existing) {

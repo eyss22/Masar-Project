@@ -68,7 +68,30 @@ export interface AcademicProfile {
   isMedical: boolean;
 }
 
-export type BookAudienceScope = 'all_students' | 'university' | 'college_all_majors' | 'selected_majors';
+export type BookAudienceScope =
+  | 'all_students'
+  | 'university'
+  | 'college_all_majors'
+  | 'selected_colleges'
+  | 'selected_majors'
+  | 'custom_group';
+
+export interface LibraryCategory {
+  id: number;
+  slug: string;
+  name_ar: string;
+  name_en: string;
+  sort_order: number;
+  is_default: number;
+  book_count?: number;
+}
+
+export interface BookTargetCollege {
+  id: number;
+  name_ar: string;
+  name_en: string;
+  university_id: number;
+}
 
 export interface BookTargetProgram {
   id: number;

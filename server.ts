@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import express from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -57,6 +58,9 @@ async function startServer() {
   const port = Number(process.env.PORT ?? 3000);
 
   if (process.env.NODE_ENV === 'production') {
+    app.use('/api', (_req, res) => {
+      res.status(404).json({ error: 'not_found' });
+    });
     const distDir = path.resolve(process.cwd(), 'dist');
     app.use(express.static(distDir));
     app.get('*', (_req, res) => {

@@ -9,6 +9,7 @@ import {
   evaluateSubscriptionStatus,
   generateLocalStudyPlan,
   isBookEligibleForStudent,
+  isBookRelevantToStudent,
   isMedicalProgram,
   summarizeDailyMasar,
   XP_POLICY,
@@ -237,6 +238,61 @@ test('Book eligibility enforces publish status, university/college/major scopes,
   assert.equal(isBookEligibleForStudent(targetedBook, { ...misStudent, currentLevel: 4 }), false);
   assert.equal(isBookEligibleForStudent(targetedBook, { ...misStudent, currentTerm: 2 }), false);
   assert.equal(isBookEligibleForStudent(targetedBook, null), false);
+
+  // Flexible independent scopes: selected_colleges, cross-college selected_majors, and custom_group
+  const multiCollegeBook = {
+    status: 'published',
+    scopeType: 'selected_colleges',
+    targetCollegeIds: [2, 3],
+  };
+  assert.equal(isBookEligibleForStudent(multiCollegeBook, misStudent), true);
+  assert.equal(isBookEligibleForStudent(multiCollegeBook, engStudent), true);
+  assert.equal(isBookEligibleForStudent(multiCollegeBook, otherUniStudent), false);
+
+  const crossCollegeMajorsBook = {
+    status: 'published',
+    scopeType: 'selected_majors',
+    targetProgramIds: [10, 20],
+  };
+  assert.equal(isBookEligibleForStudent(crossCollegeMajorsBook, misStudent), true);
+  assert.equal(isBookEligibleForStudent(crossCollegeMajorsBook, engStudent), true);
+  assert.equal(isBookEligibleForStudent(crossCollegeMajorsBook, seStudent), false);
+
+  const customStudent = { majorCustom: 'الذكاء الاصطناعي', currentLevel: 2, currentTerm: 1 };
+  const customGroupBook = {
+    status: 'published',
+    scopeType: 'custom_group',
+    customAudienceLabel: 'الذكاء الاصطناعي, هندسة البيانات',
+    academicLevel: 2,
+  };
+  assert.equal(isBookEligibleForStudent(customGroupBook, customStudent), true);
+  assert.equal(isBookEligibleForStudent(customGroupBook, { ...customStudent, currentLevel: 4 }), false);
+  assert.equal(isBookEligibleForStudent(customGroupBook, null), false);
+
+  assert.equal(
+    isBookRelevantToStudent(
+      {
+        status: 'published',
+        scopeType: 'all_students',
+        titleAr: 'دليل الذكاء الاصطناعي التطبيقي',
+        titleEn: 'Applied AI',
+      },
+      customStudent
+    ),
+    true
+  );
+  assert.equal(
+    isBookRelevantToStudent(
+      {
+        status: 'published',
+        scopeType: 'all_students',
+        titleAr: 'دليل المهارات العامة',
+        titleEn: 'General Skills',
+      },
+      customStudent
+    ),
+    false
+  );
 });
 
 test('Password strength evaluator enforces 8+ char policy, blocks common passwords, and rates complexity', () => {

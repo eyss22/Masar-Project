@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: masar-platform
+    runtime: node
+    plan: free
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MASAR_SESSION_SECRET
+        generateValue: true
+      - key: ALLOW_DEMO_SEED
+        value: "false"
