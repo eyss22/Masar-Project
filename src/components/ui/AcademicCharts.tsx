@@ -49,7 +49,7 @@ export const CreditProgressDonut: React.FC<{
               cy="56"
               r={radius}
               fill="none"
-              stroke="#5EEAD4"
+              stroke="#14B8A6"
               strokeWidth="10"
               strokeDasharray={circumference}
               strokeDashoffset={projectedOffset}
@@ -72,7 +72,7 @@ export const CreditProgressDonut: React.FC<{
           <span dir="ltr" className="text-xl font-bold font-tabular text-[#152033]">
             {targetCredits ? `${actualPct}%` : actualCredits}
           </span>
-          <span className="text-[10px] font-medium text-[#475569]">
+          <span className="text-xs font-medium text-[#475569]">
             {targetCredits ? (isAr ? 'فعلي' : 'Actual') : isAr ? 'ساعة' : 'Credits'}
           </span>
         </div>
@@ -87,7 +87,7 @@ export const CreditProgressDonut: React.FC<{
           </span>
         </div>
         <div className="flex items-start gap-2">
-          <span className="w-2.5 h-2.5 mt-1 rounded-sm bg-[#2DD4BF] shrink-0" aria-hidden="true" />
+          <span className="w-2.5 h-2.5 mt-1 rounded-sm bg-[#14B8A6] shrink-0" aria-hidden="true" />
           <span className="text-[#475569]">
             {isAr ? 'المتوقع (فصول مفتوحة):' : 'Projected:'}{' '}
             <strong className="font-tabular text-[#0F766E]">{projectedCredits}</strong>
@@ -139,7 +139,7 @@ export const TermCreditsChart: React.FC<{
         <span className="font-bold text-[#0F172A]">
           {isAr ? 'مقارنة الساعات المسجلة والمنجزة عبر الفصول' : 'Credits Comparison Across Terms'}
         </span>
-        <div className="flex items-center gap-4 text-[11px] text-[#475569]">
+        <div className="flex items-center gap-4 text-xs text-[#475569]">
           <span className="inline-flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-sm bg-[#CBD5E1]" aria-hidden="true" />
             {isAr ? 'مسجلة' : 'Registered'}
@@ -161,7 +161,7 @@ export const TermCreditsChart: React.FC<{
             <div key={tm.id} className="flex flex-col items-center gap-2">
               <div className="flex items-end gap-1.5 h-28 w-full justify-center">
                 <div className="flex flex-col items-center justify-end h-full">
-                  <span className="text-[10px] font-tabular text-[#475569] mb-1">{reg}</span>
+                  <span className="text-xs font-tabular text-[#475569] mb-1">{reg}</span>
                   <div
                     className="w-5 bg-[#CBD5E1] rounded-t"
                     style={{ height: `${regH}%` }}
@@ -169,7 +169,7 @@ export const TermCreditsChart: React.FC<{
                   />
                 </div>
                 <div className="flex flex-col items-center justify-end h-full">
-                  <span className="text-[10px] font-tabular font-semibold text-[#1D4ED8] mb-1">{comp}</span>
+                  <span className="text-xs font-tabular font-semibold text-[#1D4ED8] mb-1">{comp}</span>
                   <div
                     className="w-5 bg-[#1D4ED8] rounded-t"
                     style={{ height: `${compH}%` }}
@@ -178,8 +178,8 @@ export const TermCreditsChart: React.FC<{
                 </div>
               </div>
               <div className="text-center leading-tight">
-                <div className="text-[11px] font-semibold font-tabular text-[#0F172A]">{tm.academic_year}</div>
-                <div className="text-[10px] text-[#475569] truncate max-w-[82px]">
+                <div className="text-xs font-semibold font-tabular text-[#0F172A]">{tm.academic_year}</div>
+                <div className="text-xs text-[#475569] truncate max-w-[92px]">
                   {translateEnum('termCode', tm.term_code, locale)}
                 </div>
               </div>
@@ -244,7 +244,7 @@ export const WeeklyMomentumChart: React.FC<{
             return (
               <div key={d.date} className="flex flex-col items-center justify-end h-full gap-1.5">
                 <span
-                  className={`text-[11px] font-tabular font-semibold ${
+                  className={`text-xs font-tabular font-semibold ${
                     d.xp > 0 ? (isToday ? 'text-[#0F766E]' : 'text-[#0F172A]') : 'text-[#475569]'
                   }`}
                 >
@@ -264,7 +264,7 @@ export const WeeklyMomentumChart: React.FC<{
                   />
                 </div>
                 <span
-                  className={`text-[11px] font-tabular ${
+                  className={`text-xs font-tabular ${
                     isToday ? 'font-bold text-[#0F766E]' : 'text-[#475569]'
                   }`}
                 >
@@ -323,7 +323,7 @@ export const TopicAccuracyBars: React.FC<{
           p.status === 'good'
             ? 'bg-[#0F766E]'
             : p.status === 'needs_review'
-            ? 'bg-[#D97706]'
+            ? 'bg-[#B45309]'
             : p.status === 'priority_review'
             ? 'bg-[#B91C1C]'
             : 'bg-[#64748B]';

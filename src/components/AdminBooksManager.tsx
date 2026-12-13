@@ -8,6 +8,7 @@ import {
   FileText,
   FolderKanban,
   Image as ImageIcon,
+  Loader2,
   Pencil,
   Plus,
   Search,
@@ -141,6 +142,7 @@ export const AdminBooksManager: React.FC<{
   const [previewTextData, setPreviewTextData] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AdminBookRow | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [brokenCovers, setBrokenCovers] = useState<Record<number, boolean>>({});
 
   const hasAcademicDirectory = directory.universities.length > 0;
 
@@ -614,10 +616,11 @@ export const AdminBooksManager: React.FC<{
 
             <form onSubmit={handleCreateCategory} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
               <div className="sm:col-span-5">
-                <label className="block text-[11px] font-semibold text-[#475569] mb-1">
+                <label htmlFor="cat-add-ar" className="block text-xs font-semibold text-[#475569] mb-1">
                   {isAr ? 'اسم التصنيف (عربي)' : 'Category Name (AR)'}
                 </label>
                 <input
+                  id="cat-add-ar"
                   type="text"
                   required
                   value={newCatNameAr}
@@ -627,10 +630,11 @@ export const AdminBooksManager: React.FC<{
                 />
               </div>
               <div className="sm:col-span-5">
-                <label className="block text-[11px] font-semibold text-[#475569] mb-1">
+                <label htmlFor="cat-add-en" className="block text-xs font-semibold text-[#475569] mb-1">
                   {isAr ? 'الاسم بالإنجليزية (اختياري)' : 'English Name (Optional)'}
                 </label>
                 <input
+                  id="cat-add-en"
                   type="text"
                   value={newCatNameEn}
                   onChange={(e) => setNewCatNameEn(e.target.value)}
@@ -642,9 +646,10 @@ export const AdminBooksManager: React.FC<{
                 <button
                   type="submit"
                   disabled={catSaving}
-                  className="w-full px-4 py-2 rounded-xl bg-[#0F766E] text-white text-xs font-semibold hover:bg-[#115E59] disabled:opacity-60 min-h-[44px]"
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#0F766E] text-white text-xs font-semibold hover:bg-[#115E59] disabled:bg-slate-200 disabled:text-slate-600 disabled:cursor-not-allowed min-h-[44px]"
                 >
-                  {isAr ? 'إضافة' : 'Add'}
+                  {catSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
+                  <span>{isAr ? 'إضافة' : 'Add'}</span>
                 </button>
               </div>
             </form>
@@ -700,7 +705,7 @@ export const AdminBooksManager: React.FC<{
                           <div className="text-xs font-bold text-[#0F172A]">
                             {isAr ? cat.name_ar : cat.name_en}
                           </div>
-                          <div className="text-[11px] text-[#475569] mt-0.5">
+                          <div className="text-xs text-[#475569] mt-0.5">
                             {(isAr ? cat.name_en : cat.name_ar) !== (isAr ? cat.name_ar : cat.name_en)
                               ? `${isAr ? cat.name_en : cat.name_ar} · `
                               : ''}
@@ -716,7 +721,7 @@ export const AdminBooksManager: React.FC<{
                               setEditCatNameEn(cat.name_en);
                             }}
                             aria-label={isAr ? `تعديل تصنيف ${cat.name_ar}` : `Edit ${cat.name_en}`}
-                            className="p-2 rounded-lg border border-[#E2E8F0] text-[#334155] hover:border-[#0F766E] hover:text-[#0F766E] min-h-[40px] min-w-[40px] flex items-center justify-center"
+                            className="p-2 rounded-lg border border-[#E2E8F0] text-[#334155] hover:border-[#0F766E] hover:text-[#0F766E] min-h-[44px] min-w-[44px] sm:min-h-[40px] sm:min-w-[40px] flex items-center justify-center"
                           >
                             <Pencil className="w-3.5 h-3.5" />
                           </button>
@@ -724,7 +729,7 @@ export const AdminBooksManager: React.FC<{
                             type="button"
                             onClick={() => setCatDeleteTarget(cat)}
                             aria-label={isAr ? `حذف تصنيف ${cat.name_ar}` : `Delete ${cat.name_en}`}
-                            className="p-2 rounded-lg border border-[#E2E8F0] text-[#B91C1C] hover:bg-red-50 hover:border-red-300 min-h-[40px] min-w-[40px] flex items-center justify-center"
+                            className="p-2 rounded-lg border border-[#E2E8F0] text-[#B91C1C] hover:bg-red-50 hover:border-red-300 min-h-[44px] min-w-[44px] sm:min-h-[40px] sm:min-w-[40px] flex items-center justify-center"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -741,23 +746,29 @@ export const AdminBooksManager: React.FC<{
         {/* Search & Filters */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 pt-2 border-t border-[#F1F5F9]">
           <div className={hasAcademicDirectory ? 'lg:col-span-3 relative' : 'lg:col-span-6 relative'}>
+            <label htmlFor="books-search" className="sr-only">
+              {isAr ? 'ابحث باسم الكتاب' : 'Search books'}
+            </label>
             <Search className="w-4 h-4 text-[#475569] absolute top-1/2 -translate-y-1/2 start-3" aria-hidden="true" />
             <input
+              id="books-search"
               type="search"
               value={searchQ}
               onChange={(e) => setSearchQ(e.target.value)}
               placeholder={isAr ? 'ابحث باسم الكتاب أو المؤلف أو التصنيف...' : 'Search by title, author, category...'}
-              aria-label={isAr ? 'ابحث باسم الكتاب' : 'Search books'}
-              className="w-full ps-9 pe-3 py-2 rounded-xl border border-[#CBD5E1] text-xs bg-white min-h-[42px]"
+              className="w-full ps-9 pe-3 py-2 rounded-xl border border-[#CBD5E1] text-xs bg-white min-h-[44px] sm:min-h-[42px]"
             />
           </div>
 
           <div className={hasAcademicDirectory ? 'lg:col-span-3' : 'lg:col-span-3'}>
+            <label htmlFor="books-filter-cat" className="sr-only">
+              {isAr ? 'تصفية حسب التصنيف' : 'Filter by category'}
+            </label>
             <select
+              id="books-filter-cat"
               value={filterCatId}
               onChange={(e) => setFilterCatId(e.target.value)}
-              aria-label={isAr ? 'تصفية حسب التصنيف' : 'Filter by category'}
-              className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-xs bg-white min-h-[42px]"
+              className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-xs bg-white min-h-[44px] sm:min-h-[42px]"
             >
               <option value="">{isAr ? 'كل التصنيفات' : 'All Categories'}</option>
               {categories.map((c) => (
@@ -771,15 +782,18 @@ export const AdminBooksManager: React.FC<{
           {hasAcademicDirectory && (
             <>
               <div className="lg:col-span-2">
+                <label htmlFor="books-filter-uni" className="sr-only">
+                  {isAr ? 'تصفية حسب الجامعة' : 'Filter by university'}
+                </label>
                 <select
+                  id="books-filter-uni"
                   value={filterUniId}
                   onChange={(e) => {
                     setFilterUniId(e.target.value);
                     setFilterColId('');
                     setFilterProgId('');
                   }}
-                  aria-label={isAr ? 'تصفية حسب الجامعة' : 'Filter by university'}
-                  className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-xs bg-white min-h-[42px]"
+                  className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-xs bg-white min-h-[44px] sm:min-h-[42px]"
                 >
                   <option value="">{isAr ? 'كل الجامعات (اختياري)' : 'All Universities'}</option>
                   {directory.universities.map((u) => (
@@ -791,14 +805,17 @@ export const AdminBooksManager: React.FC<{
               </div>
 
               <div className="lg:col-span-2">
+                <label htmlFor="books-filter-col" className="sr-only">
+                  {isAr ? 'تصفية حسب الكلية' : 'Filter by college'}
+                </label>
                 <select
+                  id="books-filter-col"
                   value={filterColId}
                   onChange={(e) => {
                     setFilterColId(e.target.value);
                     setFilterProgId('');
                   }}
-                  aria-label={isAr ? 'تصفية حسب الكلية' : 'Filter by college'}
-                  className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-xs bg-white min-h-[42px]"
+                  className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-xs bg-white min-h-[44px] sm:min-h-[42px]"
                 >
                   <option value="">{isAr ? 'كل الكليات' : 'All Colleges'}</option>
                   {filterColleges.map((c) => (
@@ -812,11 +829,14 @@ export const AdminBooksManager: React.FC<{
           )}
 
           <div className={hasAcademicDirectory ? 'lg:col-span-2' : 'lg:col-span-3'}>
+            <label htmlFor="books-filter-status" className="sr-only">
+              {isAr ? 'تصفية حسب حالة النشر' : 'Filter by status'}
+            </label>
             <select
+              id="books-filter-status"
               value={filterStatus}
               onChange={(e) => setFilterStatus(e.target.value)}
-              aria-label={isAr ? 'تصفية حسب حالة النشر' : 'Filter by status'}
-              className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-xs bg-white min-h-[42px]"
+              className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-xs bg-white min-h-[44px] sm:min-h-[42px]"
             >
               <option value="">{isAr ? 'كل الحالات' : 'All Statuses'}</option>
               <option value="published">{isAr ? 'منشور' : 'Published'}</option>
@@ -827,11 +847,14 @@ export const AdminBooksManager: React.FC<{
 
           {hasAcademicDirectory && filterColId && filterPrograms.length > 0 && (
             <div className="lg:col-span-4">
+              <label htmlFor="books-filter-prog" className="sr-only">
+                {isAr ? 'تصفية حسب التخصص' : 'Filter by major'}
+              </label>
               <select
+                id="books-filter-prog"
                 value={filterProgId}
                 onChange={(e) => setFilterProgId(e.target.value)}
-                aria-label={isAr ? 'تصفية حسب التخصص' : 'Filter by major'}
-                className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-xs bg-white min-h-[42px]"
+                className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-xs bg-white min-h-[44px] sm:min-h-[42px]"
               >
                 <option value="">{isAr ? 'كل التخصصات' : 'All Majors'}</option>
                 {filterPrograms.map((p) => (
@@ -885,23 +908,24 @@ export const AdminBooksManager: React.FC<{
                   <td className="py-3 pe-3 min-w-[230px]">
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-13 rounded-lg border border-[#DCE6F2] bg-[#F1F5F9] overflow-hidden shrink-0 flex items-center justify-center">
-                        {b.hasCover ? (
+                        {b.hasCover && !brokenCovers[b.id] ? (
                           <img
                             src={`/api/admin/books/${b.id}/cover`}
                             alt={isAr ? b.title_ar : b.title_en}
                             loading="lazy"
                             decoding="async"
+                            onError={() => setBrokenCovers((prev) => ({ ...prev, [b.id]: true }))}
                             className="w-full h-full object-cover"
                           />
                         ) : (
-                          <BookOpen className="w-4 h-4 text-[#1E3A5F]" aria-hidden="true" />
+                          <BookOpen className="w-4 h-4 text-[#1D4ED8]" aria-hidden="true" />
                         )}
                       </div>
                       <div className="min-w-0">
                         <div className="font-bold text-[#0F172A] truncate max-w-[260px]">
                           {isAr ? b.title_ar : b.title_en}
                         </div>
-                        <div className="text-[11px] text-[#475569] mt-0.5 truncate max-w-[260px]">
+                        <div className="text-xs text-[#475569] mt-0.5 truncate max-w-[260px]">
                           {[
                             b.author || null,
                             (isAr ? b.description_ar : b.description_en) ||
@@ -944,7 +968,7 @@ export const AdminBooksManager: React.FC<{
                         onClick={() => setPreviewBook(b)}
                         aria-label={isAr ? `معاينة ${b.title_ar}` : `Preview ${b.title_en}`}
                         title={isAr ? 'معاينة' : 'Preview'}
-                        className="p-2 rounded-lg border border-[#E2E8F0] text-[#334155] hover:bg-white hover:border-[#1D4ED8] hover:text-[#1D4ED8] min-h-[38px] min-w-[38px] flex items-center justify-center"
+                        className="p-2 rounded-lg border border-[#E2E8F0] text-[#334155] hover:bg-white hover:border-[#1D4ED8] hover:text-[#1D4ED8] min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-[38px] flex items-center justify-center"
                       >
                         <Eye className="w-4 h-4" />
                       </button>
@@ -953,7 +977,7 @@ export const AdminBooksManager: React.FC<{
                         onClick={() => openEditModal(b)}
                         aria-label={isAr ? `تعديل ${b.title_ar}` : `Edit ${b.title_en}`}
                         title={isAr ? 'تعديل' : 'Edit'}
-                        className="p-2 rounded-lg border border-[#E2E8F0] text-[#334155] hover:bg-white hover:border-[#0F766E] hover:text-[#0F766E] min-h-[38px] min-w-[38px] flex items-center justify-center"
+                        className="p-2 rounded-lg border border-[#E2E8F0] text-[#334155] hover:bg-white hover:border-[#0F766E] hover:text-[#0F766E] min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-[38px] flex items-center justify-center"
                       >
                         <Pencil className="w-4 h-4" />
                       </button>
@@ -962,7 +986,7 @@ export const AdminBooksManager: React.FC<{
                         onClick={() => setDeleteTarget(b)}
                         aria-label={isAr ? `حذف ${b.title_ar}` : `Delete ${b.title_en}`}
                         title={isAr ? 'حذف' : 'Delete'}
-                        className="p-2 rounded-lg border border-[#E2E8F0] text-[#B91C1C] hover:bg-red-50 hover:border-red-300 min-h-[38px] min-w-[38px] flex items-center justify-center"
+                        className="p-2 rounded-lg border border-[#E2E8F0] text-[#B91C1C] hover:bg-red-50 hover:border-red-300 min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-[38px] flex items-center justify-center"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -1100,10 +1124,10 @@ export const AdminBooksManager: React.FC<{
                 <div className="flex items-center gap-3">
                   {coverPreviewUrl && (
                     <div className="w-12 h-16 rounded-lg border border-[#DCE6F2] overflow-hidden shrink-0 bg-[#F8FAFC]">
-                      <img src={coverPreviewUrl} alt="Cover preview" className="w-full h-full object-cover" />
+                      <img src={coverPreviewUrl} alt="Cover preview" loading="lazy" decoding="async" className="w-full h-full object-cover" />
                     </div>
                   )}
-                  <label className="flex-1 flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border border-dashed border-[#94A3B8] bg-[#F8FAFC] hover:bg-[#F1F5F9] cursor-pointer text-xs text-[#334155] min-h-[44px] min-w-0">
+                  <label htmlFor="book-cover-input" className="flex-1 flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border border-dashed border-[#94A3B8] bg-[#F8FAFC] hover:bg-[#F1F5F9] cursor-pointer text-xs text-[#334155] min-h-[44px] min-w-0">
                     <span className="truncate">
                       {coverFile
                         ? coverFile.name
@@ -1115,8 +1139,9 @@ export const AdminBooksManager: React.FC<{
                         ? 'رفع صورة الغلاف (PNG / JPG)'
                         : 'Upload PNG / JPG'}
                     </span>
-                    <ImageIcon className="w-4 h-4 text-[#1E3A5F] shrink-0" aria-hidden="true" />
+                    <ImageIcon className="w-4 h-4 text-[#1D4ED8] shrink-0" aria-hidden="true" />
                     <input
+                      id="book-cover-input"
                       type="file"
                       accept="image/png,image/jpeg,image/webp"
                       className="hidden"
@@ -1149,7 +1174,7 @@ export const AdminBooksManager: React.FC<{
                   {isAr ? 'رفع ملف PDF' : 'Upload PDF File'}
                 </span>
                 <div className="flex items-center gap-2">
-                  <label className="flex-1 flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border border-dashed border-[#94A3B8] bg-[#F8FAFC] hover:bg-[#F1F5F9] cursor-pointer text-xs text-[#334155] min-h-[44px] min-w-0">
+                  <label htmlFor="book-pdf-input" className="flex-1 flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border border-dashed border-[#94A3B8] bg-[#F8FAFC] hover:bg-[#F1F5F9] cursor-pointer text-xs text-[#334155] min-h-[44px] min-w-0">
                     <span className="truncate">
                       {pdfFile
                         ? pdfFile.name
@@ -1161,8 +1186,9 @@ export const AdminBooksManager: React.FC<{
                         ? 'اختيار ملف PDF (حتى 25MB)'
                         : 'Choose PDF (max 25MB)'}
                     </span>
-                    <Upload className="w-4 h-4 text-[#1E3A5F] shrink-0" aria-hidden="true" />
+                    <Upload className="w-4 h-4 text-[#1D4ED8] shrink-0" aria-hidden="true" />
                     <input
+                      id="book-pdf-input"
                       type="file"
                       accept=".pdf,application/pdf"
                       className="hidden"
@@ -1198,7 +1224,7 @@ export const AdminBooksManager: React.FC<{
                   <div className="text-xs font-bold text-[#0F172A]">
                     {isAr ? 'خيارات الوصول (اختياري)' : 'Access Options (Optional)'}
                   </div>
-                  <div className="text-[11px] text-[#475569] mt-0.5 truncate">{getAccessSummaryLabel()}</div>
+                  <div className="text-xs text-[#475569] mt-0.5 truncate">{getAccessSummaryLabel()}</div>
                 </div>
                 {accessOpen ? (
                   <ChevronUp className="w-4 h-4 text-[#475569] shrink-0" aria-hidden="true" />
@@ -1210,7 +1236,7 @@ export const AdminBooksManager: React.FC<{
               {accessOpen && (
                 <div className="px-4 pb-4 pt-2 border-t border-[#E2E8F0] space-y-3.5">
                   <div>
-                    <label htmlFor="book-scope-select" className="block text-[11px] font-semibold text-[#475569] mb-1">
+                    <label htmlFor="book-scope-select" className="block text-xs font-semibold text-[#475569] mb-1">
                       {isAr ? 'تحديد الجمهور المستهدف' : 'Target Audience'}
                     </label>
                     <select
@@ -1275,7 +1301,7 @@ export const AdminBooksManager: React.FC<{
 
                   {scopeType === 'university' && hasAcademicDirectory && (
                     <div>
-                      <label htmlFor="book-uni-select" className="block text-[11px] font-semibold text-[#475569] mb-1">
+                      <label htmlFor="book-uni-select" className="block text-xs font-semibold text-[#475569] mb-1">
                         {isAr ? 'اختر الجامعة' : 'Select University'}
                       </label>
                       <select
@@ -1297,7 +1323,7 @@ export const AdminBooksManager: React.FC<{
                   {scopeType === 'college_all_majors' && hasAcademicDirectory && (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label htmlFor="book-uni-filter-opt" className="block text-[11px] font-semibold text-[#475569] mb-1">
+                        <label htmlFor="book-uni-filter-opt" className="block text-xs font-semibold text-[#475569] mb-1">
                           {isAr ? 'تصفية بالجامعة (اختياري)' : 'Filter by University (Optional)'}
                         </label>
                         <select
@@ -1318,7 +1344,7 @@ export const AdminBooksManager: React.FC<{
                         </select>
                       </div>
                       <div>
-                        <label htmlFor="book-col-select" className="block text-[11px] font-semibold text-[#475569] mb-1">
+                        <label htmlFor="book-col-select" className="block text-xs font-semibold text-[#475569] mb-1">
                           {isAr ? 'الكلية المستهدفة' : 'Target College'}
                         </label>
                         <select
@@ -1341,14 +1367,14 @@ export const AdminBooksManager: React.FC<{
                   {scopeType === 'selected_colleges' && hasAcademicDirectory && (
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-[11px] font-semibold text-[#475569]">
+                        <span className="text-xs font-semibold text-[#475569]">
                           {isAr ? 'اختر كلية واحدة أو أكثر' : 'Select one or more colleges'}
                         </span>
                         <select
                           value={universityId}
                           onChange={(e) => setUniversityId(e.target.value)}
                           aria-label={isAr ? 'تصفية الكليات بالجامعة (اختياري)' : 'Optional university filter'}
-                          className="px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] bg-white text-[11px]"
+                          className="px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] bg-white text-xs"
                         >
                           <option value="">{isAr ? 'كل الجامعات (اختياري)' : 'All universities (optional)'}</option>
                           {directory.universities.map((u) => (
@@ -1412,7 +1438,7 @@ export const AdminBooksManager: React.FC<{
                       </div>
 
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-semibold text-[#475569]">
+                        <span className="text-xs font-semibold text-[#475569]">
                           {isAr ? 'التخصصات المستهدفة' : 'Target Majors'}
                         </span>
                         {modalPrograms.length > 0 && (
@@ -1425,7 +1451,7 @@ export const AdminBooksManager: React.FC<{
                                   : modalPrograms.map((p) => p.id)
                               )
                             }
-                            className="text-[11px] font-semibold text-[#1D4ED8] hover:underline"
+                            className="text-xs font-semibold text-[#1D4ED8] hover:underline"
                           >
                             {selectedProgramIds.length === modalPrograms.length
                               ? isAr
@@ -1459,7 +1485,7 @@ export const AdminBooksManager: React.FC<{
 
                   {scopeType === 'custom_group' && (
                     <div>
-                      <label htmlFor="book-custom-group" className="block text-[11px] font-semibold text-[#475569] mb-1">
+                      <label htmlFor="book-custom-group" className="block text-xs font-semibold text-[#475569] mb-1">
                         {isAr
                           ? 'وصف الفئة المستهدفة أو الكلمات المفتاحية (مثل: التمريض، هندسة، الذكاء الاصطناعي)'
                           : 'Custom Group Keywords (comma-separated, e.g. Nursing, AI)'}
@@ -1477,7 +1503,7 @@ export const AdminBooksManager: React.FC<{
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                     <div>
-                      <label htmlFor="book-level-select" className="block text-[11px] font-semibold text-[#475569] mb-1">
+                      <label htmlFor="book-level-select" className="block text-xs font-semibold text-[#475569] mb-1">
                         {isAr ? 'المستوى الدراسي (اختياري)' : 'Academic Level (Optional)'}
                       </label>
                       <select
@@ -1496,7 +1522,7 @@ export const AdminBooksManager: React.FC<{
                     </div>
 
                     <div>
-                      <label htmlFor="book-sem-select" className="block text-[11px] font-semibold text-[#475569] mb-1">
+                      <label htmlFor="book-sem-select" className="block text-xs font-semibold text-[#475569] mb-1">
                         {isAr ? 'الفصل الدراسي (اختياري)' : 'Semester (Optional)'}
                       </label>
                       <select
@@ -1527,19 +1553,22 @@ export const AdminBooksManager: React.FC<{
               <button
                 type="submit"
                 disabled={saving}
-                className="px-5 py-2.5 rounded-xl bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF] disabled:opacity-60 min-h-[44px]"
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF] disabled:bg-slate-200 disabled:text-slate-600 disabled:cursor-not-allowed min-h-[44px]"
               >
-                {saving
-                  ? isAr
-                    ? 'جاري الحفظ...'
-                    : 'Saving...'
-                  : editingBook
-                  ? isAr
-                    ? 'حفظ التعديلات'
-                    : 'Save Changes'
-                  : isAr
-                  ? 'حفظ وإضافة الكتاب'
-                  : 'Save & Add Book'}
+                {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
+                <span>
+                  {saving
+                    ? isAr
+                      ? 'جاري الحفظ...'
+                      : 'Saving...'
+                    : editingBook
+                    ? isAr
+                      ? 'حفظ التعديلات'
+                      : 'Save Changes'
+                    : isAr
+                    ? 'حفظ وإضافة الكتاب'
+                    : 'Save & Add Book'}
+                </span>
               </button>
             </div>
           </form>
@@ -1557,14 +1586,19 @@ export const AdminBooksManager: React.FC<{
           <div className="bg-white border border-[#DCE6F2] rounded-2xl max-w-3xl w-full p-6 max-h-[90vh] overflow-y-auto space-y-4">
             <div className="flex items-start justify-between gap-3 pb-3 border-b border-[#F1F5F9]">
               <div className="flex items-center gap-3 min-w-0">
-                {previewBook.hasCover && (
+                {previewBook.hasCover && !brokenCovers[previewBook.id] ? (
                   <img
                     src={`/api/admin/books/${previewBook.id}/cover`}
                     alt={isAr ? previewBook.title_ar : previewBook.title_en}
                     loading="lazy"
                     decoding="async"
+                    onError={() => setBrokenCovers((prev) => ({ ...prev, [previewBook.id]: true }))}
                     className="w-12 h-16 rounded-lg border border-[#DCE6F2] object-cover shrink-0"
                   />
+                ) : (
+                  <div className="w-12 h-16 rounded-lg border border-[#DCE6F2] bg-[#F1F5F9] flex items-center justify-center shrink-0">
+                    <BookOpen className="w-5 h-5 text-[#1D4ED8]" aria-hidden="true" />
+                  </div>
                 )}
                 <div className="min-w-0">
                   <h2 id="book-preview-heading" className="text-base font-bold text-[#0F172A]">
@@ -1598,7 +1632,7 @@ export const AdminBooksManager: React.FC<{
               />
             ) : (
               <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#DCE6F2] text-sm text-[#152033] whitespace-pre-wrap leading-relaxed flex items-start gap-2.5">
-                <FileText className="w-4 h-4 text-[#1E3A5F] shrink-0 mt-1" aria-hidden="true" />
+                <FileText className="w-4 h-4 text-[#1D4ED8] shrink-0 mt-1" aria-hidden="true" />
                 <span>{previewTextData ?? (isAr ? 'جاري التحميل...' : 'Loading...')}</span>
               </div>
             )}
@@ -1635,9 +1669,10 @@ export const AdminBooksManager: React.FC<{
                 type="button"
                 disabled={deleting}
                 onClick={() => void confirmDelete()}
-                className="px-4 py-2.5 rounded-xl bg-[#B91C1C] text-white text-xs font-semibold hover:bg-[#991B1B] disabled:opacity-60 min-h-[44px]"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#B91C1C] text-white text-xs font-semibold hover:bg-[#991B1B] disabled:bg-slate-200 disabled:text-slate-600 disabled:cursor-not-allowed min-h-[44px]"
               >
-                {deleting ? (isAr ? 'جاري الحذف...' : 'Deleting...') : isAr ? 'حذف نهائي' : 'Delete Book'}
+                {deleting && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
+                <span>{deleting ? (isAr ? 'جاري الحذف...' : 'Deleting...') : isAr ? 'حذف نهائي' : 'Delete Book'}</span>
               </button>
             </div>
           </div>
@@ -1673,9 +1708,10 @@ export const AdminBooksManager: React.FC<{
                 type="button"
                 disabled={catSaving}
                 onClick={() => void handleDeleteCategory()}
-                className="px-4 py-2.5 rounded-xl bg-[#B91C1C] text-white text-xs font-semibold hover:bg-[#991B1B] disabled:opacity-60 min-h-[44px]"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#B91C1C] text-white text-xs font-semibold hover:bg-[#991B1B] disabled:bg-slate-200 disabled:text-slate-600 disabled:cursor-not-allowed min-h-[44px]"
               >
-                {catSaving ? (isAr ? 'جاري الحذف...' : 'Deleting...') : isAr ? 'تأكيد الحذف' : 'Confirm Delete'}
+                {catSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
+                <span>{catSaving ? (isAr ? 'جاري الحذف...' : 'Deleting...') : isAr ? 'تأكيد الحذف' : 'Confirm Delete'}</span>
               </button>
             </div>
           </div>

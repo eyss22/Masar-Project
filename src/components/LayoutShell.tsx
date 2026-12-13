@@ -7,6 +7,7 @@ import {
   Calculator,
   Calendar,
   Compass,
+  CreditCard,
   Flag,
   Flame,
   GraduationCap,
@@ -135,6 +136,7 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
       groupLabel: strings.navAccount,
       items: [
         { id: 'notifications', label: strings.navNotifications, icon: <Bell className="w-4 h-4 shrink-0" /> },
+        { id: 'subscription', label: strings.navSubscription, icon: <CreditCard className="w-4 h-4 shrink-0" /> },
         { id: 'profile', label: strings.navProfile, icon: <User className="w-4 h-4 shrink-0" /> },
       ],
     },
@@ -208,29 +210,40 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
         }`}
       >
         {!isAdmin && (
-          <div className="px-2.5 py-2 rounded-lg bg-[#F6F9FC] border border-[#DCE6F2] flex items-center gap-2.5">
-            <MasarCompanion mood={drawerCompanionMood} size={34} animate={false} />
-            <div className="min-w-0">
-              <div className="text-[11px] font-bold text-[#152033] truncate">
-                {isAr ? 'رفيق مسار' : 'Rafiq MASAR'}
-              </div>
-              <div className="text-[11px] text-[#475569] truncate">
-                {unreadNotifications > 0
-                  ? isAr
-                    ? `لديك ${unreadNotifications} تنبيه جديد`
-                    : `${unreadNotifications} new alerts`
-                  : isAr
-                  ? 'مساحتك الأكاديمية منظمة'
-                  : 'Academic ledger ready'}
+          <div className="space-y-2">
+            <div className="px-2.5 py-2 rounded-lg bg-[#F6F9FC] border border-[#DCE6F2] flex items-center gap-2.5">
+              <MasarCompanion mood={drawerCompanionMood} size={34} animate={false} />
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-[#152033] truncate">
+                  {isAr ? 'رفيق مسار' : 'Rafiq MASAR'}
+                </div>
+                <div className="text-xs text-[#475569] truncate">
+                  {unreadNotifications > 0
+                    ? isAr
+                      ? `لديك ${unreadNotifications} تنبيه جديد`
+                      : `${unreadNotifications} new alerts`
+                    : isAr
+                    ? 'مساحتك الأكاديمية منظمة'
+                    : 'Academic ledger ready'}
+                </div>
               </div>
             </div>
+            {subscription?.accessState === 'expired' && (
+              <button
+                type="button"
+                onClick={() => handleSelectNav('subscription')}
+                className="w-full px-2.5 py-2 rounded-lg bg-[#FFFBEB] border border-amber-200 text-start text-xs font-semibold text-[#92400E] hover:bg-amber-50 min-h-[40px]"
+              >
+                {strings.expiredLabel} · {strings.renewNow}
+              </button>
+            )}
           </div>
         )}
 
         {groups.map((grp) => (
           <div key={grp.groupLabel}>
             <div
-              className={`px-2.5 mb-1 text-[11px] font-semibold ${
+              className={`px-2.5 mb-1.5 text-xs font-semibold ${
                 isAdmin ? 'text-slate-300' : 'text-[#475569]'
               }`}
             >
@@ -239,6 +252,7 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
             <ul className="space-y-0.5">
               {grp.items.map((item) => {
                 const active = activeSection === item.id;
+                const isExpiredLocked = !isAdmin && subscription?.accessState === 'expired' && item.lockedWhenExpired;
                 return (
                   <li key={item.id}>
                     <button
@@ -252,6 +266,8 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
                             : 'bg-[#EEF4FB] text-[#1D4ED8] font-semibold'
                           : isAdmin
                           ? 'text-slate-200 hover:bg-slate-800/80 hover:text-white font-medium'
+                          : isExpiredLocked
+                          ? 'text-slate-400 hover:bg-[#F6F9FC] hover:text-[#334155] font-medium'
                           : 'text-[#334155] hover:bg-[#F6F9FC] hover:text-[#152033] font-medium'
                       }`}
                     >
@@ -282,7 +298,7 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
       >
         <div className="px-2 py-1 mb-2">
           <div className="text-xs font-semibold truncate">{user.fullName}</div>
-          <div className={`text-[11px] truncate ${isAdmin ? 'text-slate-300' : 'text-[#475569]'}`}>{user.email}</div>
+          <div className={`text-xs truncate ${isAdmin ? 'text-slate-300' : 'text-[#475569]'}`}>{user.email}</div>
         </div>
         <button
           type="button"
@@ -420,7 +436,7 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
                   : 'bg-white border-[#E2E8F0] text-[#0F172A] hover:bg-[#F1F5F9]'
               }`}
             >
-              <User className={`w-3.5 h-3.5 shrink-0 ${isAdmin ? 'text-sky-300' : 'text-[#1E3A5F]'}`} />
+              <User className={`w-3.5 h-3.5 shrink-0 ${isAdmin ? 'text-sky-300' : 'text-[#1D4ED8]'}`} />
               <span className="max-w-[120px] truncate">{user.fullName}</span>
             </button>
           </div>

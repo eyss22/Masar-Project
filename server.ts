@@ -2,7 +2,6 @@ import 'dotenv/config';
 import express from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
-import { createServer as createViteServer } from 'vite';
 import { getDb } from './server/db.ts';
 import { ensureDemoSeed } from './server/seed.ts';
 import { attachAuth, csrfProtection } from './server/security.ts';
@@ -12,6 +11,7 @@ import { createLearningRouter } from './server/routes/learning.ts';
 import { createProductivityRouter } from './server/routes/productivity.ts';
 import { createAccountRouter } from './server/routes/account.ts';
 import { createAdminRouter } from './server/routes/admin.ts';
+import { createV1Router } from './server/routes/v1.ts';
 
 export function createMasarApp(customDbPath?: string) {
   const db = getDb(customDbPath);
@@ -27,7 +27,8 @@ export function createMasarApp(customDbPath?: string) {
     next();
   });
 
-  app.use(express.json({ limit: '30mb' }));
+  app.use(['/api/admin/books', '/api/admin/resources'], express.json({ limit: '30mb' }));
+  app.use(express.json({ limit: '1mb' }));
   app.use(attachAuth(db));
   app.use('/api', csrfProtection);
 
@@ -41,6 +42,7 @@ export function createMasarApp(customDbPath?: string) {
   app.use('/api', createProductivityRouter());
   app.use('/api', createAccountRouter());
   app.use('/api/admin', createAdminRouter());
+  app.use('/api/v1', createV1Router());
 
   // Error handler avoiding stack trace leaks
   app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
@@ -72,6 +74,7 @@ async function startServer() {
       }
     });
   } else {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',

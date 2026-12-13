@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BookMarked, Copy, GraduationCap, Plus, Trash2 } from 'lucide-react';
+import { BookMarked, Check, Copy, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react';
 import type { AcademicProfile, Locale } from '../types/masar';
 import { apiFetch, ApiError } from '../utils/api';
 import { translateError } from '../i18n/translations';
@@ -40,17 +40,32 @@ export const AcademicPlanView: React.FC<{ locale: Locale }> = ({ locale }) => {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [showReference, setShowReference] = useState(false);
+  const [busyAction, setBusyAction] = useState<'clone' | 'term' | 'course' | null>(null);
+  const [confirmOverwriteOpen, setConfirmOverwriteOpen] = useState(false);
 
   // Add Term form
   const [yearNumber, setYearNumber] = useState('1');
   const [termNumber, setTermNumber] = useState('1');
   const [termTitle, setTermTitle] = useState('');
 
+  // Edit / Delete Term state
+  const [editingTermId, setEditingTermId] = useState<number | null>(null);
+  const [editTermYear, setEditTermYear] = useState('1');
+  const [editTermNumber, setEditTermNumber] = useState('1');
+  const [editTermTitle, setEditTermTitle] = useState('');
+  const [confirmDeleteTermId, setConfirmDeleteTermId] = useState<number | null>(null);
+
   // Add Course form
   const [selectedTermId, setSelectedTermId] = useState<string>('');
   const [courseName, setCourseName] = useState('');
   const [courseCredits, setCourseCredits] = useState('3');
   const [linkedLibCourseId, setLinkedLibCourseId] = useState('');
+
+  // Edit Course state
+  const [editingCourseId, setEditingCourseId] = useState<number | null>(null);
+  const [editCourseName, setEditCourseName] = useState('');
+  const [editCourseCredits, setEditCourseCredits] = useState('3');
+  const [editCourseLibId, setEditCourseLibId] = useState('');
 
   const loadPlans = async () => {
     setLoading(true);
@@ -75,6 +90,8 @@ export const AcademicPlanView: React.FC<{ locale: Locale }> = ({ locale }) => {
   const handleCloneReference = async (refId: number | null) => {
     setError(null);
     setNotice(null);
+    setConfirmOverwriteOpen(false);
+    setBusyAction('clone');
     try {
       await apiFetch('/api/plans/clone-reference', {
         method: 'POST',
@@ -92,6 +109,8 @@ export const AcademicPlanView: React.FC<{ locale: Locale }> = ({ locale }) => {
       await loadPlans();
     } catch (err) {
       setError(err instanceof ApiError ? translateError(locale, err.code) : String(err));
+    } finally {
+      setBusyAction(null);
     }
   };
 
@@ -99,6 +118,7 @@ export const AcademicPlanView: React.FC<{ locale: Locale }> = ({ locale }) => {
     e.preventDefault();
     setError(null);
     setNotice(null);
+    setBusyAction('term');
     try {
       await apiFetch('/api/plans/terms', {
         method: 'POST',
@@ -109,6 +129,49 @@ export const AcademicPlanView: React.FC<{ locale: Locale }> = ({ locale }) => {
       await loadPlans();
     } catch (err) {
       setError(err instanceof ApiError ? translateError(locale, err.code) : String(err));
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleSaveTermEdit = async (e: React.FormEvent, termId: number) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    setBusyAction('term');
+    try {
+      await apiFetch(`/api/plans/terms/${termId}`, {
+        method: 'PATCH',
+        body: {
+          yearNumber: Number(editTermYear),
+          termNumber: Number(editTermNumber),
+          title: editTermTitle,
+        },
+      });
+      setEditingTermId(null);
+      setNotice(isAr ? 'تم تحديث بيانات الفصل الدراسي.' : 'Term updated.');
+      await loadPlans();
+    } catch (err) {
+      setError(err instanceof ApiError ? translateError(locale, err.code) : String(err));
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleDeleteTerm = async (termId: number) => {
+    setError(null);
+    setNotice(null);
+    setConfirmDeleteTermId(null);
+    setBusyAction('term');
+    try {
+      await apiFetch(`/api/plans/terms/${termId}`, { method: 'DELETE' });
+      if (selectedTermId === String(termId)) setSelectedTermId('');
+      setNotice(isAr ? 'تم حذف الفصل ومقرراته الشخصية.' : 'Term and its courses removed.');
+      await loadPlans();
+    } catch (err) {
+      setError(err instanceof ApiError ? translateError(locale, err.code) : String(err));
+    } finally {
+      setBusyAction(null);
     }
   };
 
@@ -117,6 +180,7 @@ export const AcademicPlanView: React.FC<{ locale: Locale }> = ({ locale }) => {
     if (!selectedTermId) return;
     setError(null);
     setNotice(null);
+    setBusyAction('course');
     try {
       await apiFetch('/api/plans/courses', {
         method: 'POST',
@@ -133,6 +197,32 @@ export const AcademicPlanView: React.FC<{ locale: Locale }> = ({ locale }) => {
       await loadPlans();
     } catch (err) {
       setError(err instanceof ApiError ? translateError(locale, err.code) : String(err));
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleSaveCourseEdit = async (e: React.FormEvent, courseId: number) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    setBusyAction('course');
+    try {
+      await apiFetch(`/api/plans/courses/${courseId}`, {
+        method: 'PATCH',
+        body: {
+          courseName: editCourseName,
+          credits: Number(editCourseCredits),
+          courseId: editCourseLibId ? Number(editCourseLibId) : null,
+        },
+      });
+      setEditingCourseId(null);
+      setNotice(isAr ? 'تم تحديث بيانات المقرر.' : 'Course updated.');
+      await loadPlans();
+    } catch (err) {
+      setError(err instanceof ApiError ? translateError(locale, err.code) : String(err));
+    } finally {
+      setBusyAction(null);
     }
   };
 
@@ -197,7 +287,7 @@ export const AcademicPlanView: React.FC<{ locale: Locale }> = ({ locale }) => {
                 <button
                   type="button"
                   onClick={() => setShowReference((v) => !v)}
-                  className="px-3.5 py-2 min-h-[40px] rounded-xl border border-[#CBD5E1] bg-white text-xs font-semibold hover:bg-[#F8FAFC] whitespace-nowrap"
+                  className="px-3.5 py-2 min-h-[44px] sm:min-h-[40px] rounded-xl border border-[#CBD5E1] bg-white text-xs font-semibold hover:bg-[#F8FAFC] whitespace-nowrap"
                 >
                   {showReference
                     ? isAr
@@ -209,10 +299,17 @@ export const AcademicPlanView: React.FC<{ locale: Locale }> = ({ locale }) => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => void handleCloneReference(data.referencePlan!.id)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-xl bg-[#0F766E] text-white text-xs font-semibold hover:bg-[#115E59] whitespace-nowrap"
+                  disabled={busyAction !== null}
+                  onClick={() => {
+                    if (data.personalPlan) {
+                      setConfirmOverwriteOpen(true);
+                    } else {
+                      void handleCloneReference(data.referencePlan!.id);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[44px] sm:min-h-[40px] rounded-xl bg-[#0F766E] text-white text-xs font-semibold hover:bg-[#115E59] disabled:bg-slate-200 disabled:text-slate-600 whitespace-nowrap"
                 >
-                  <Copy className="w-3.5 h-3.5" />
+                  {busyAction === 'clone' ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <Copy className="w-3.5 h-3.5" aria-hidden="true" />}
                   <span>{isAr ? 'نسخ المرجع لخطتي' : 'Clone Reference Plan'}</span>
                 </button>
               </>
@@ -220,15 +317,44 @@ export const AcademicPlanView: React.FC<{ locale: Locale }> = ({ locale }) => {
             {!data.personalPlan && (
               <button
                 type="button"
+                disabled={busyAction !== null}
                 onClick={() => void handleCloneReference(null)}
-                className="px-4 py-2 min-h-[40px] rounded-xl bg-[#1E3A5F] text-white text-xs font-semibold hover:bg-[#152A45] whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[44px] sm:min-h-[40px] rounded-xl bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF] disabled:bg-slate-200 disabled:text-slate-600 whitespace-nowrap"
               >
-                {isAr ? 'إنشاء خطة يدوية' : 'Start Manual Plan'}
+                {busyAction === 'clone' && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
+                <span>{isAr ? 'إنشاء خطة يدوية' : 'Start Manual Plan'}</span>
               </button>
             )}
           </div>
         }
       />
+
+      {confirmOverwriteOpen && data.referencePlan && (
+        <Surface padding="md" className="border-amber-300 bg-[#FFFBEB] space-y-3">
+          <div className="text-xs font-semibold text-[#92400E]">
+            {isAr
+              ? 'لديك خطة شخصية حالية. استبدالها بالخطة المرجعية سيحذف الفصول والمقررات الشخصية الحالية.'
+              : 'You already have a personal plan. Cloning the reference plan will replace your existing personal terms and courses.'}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={busyAction !== null}
+              onClick={() => void handleCloneReference(data.referencePlan!.id)}
+              className="px-4 py-2 rounded-xl bg-[#B45309] text-white text-xs font-semibold hover:bg-[#92400E] min-h-[40px]"
+            >
+              {isAr ? 'تأكيد الاستبدال بالخطة المرجعية' : 'Confirm Replace Personal Plan'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmOverwriteOpen(false)}
+              className="px-4 py-2 rounded-xl border border-[#CBD5E1] bg-white text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC] min-h-[40px]"
+            >
+              {isAr ? 'إلغاء' : 'Cancel'}
+            </button>
+          </div>
+        </Surface>
+      )}
 
       {notice && <SubtleBanner tone="success">{notice}</SubtleBanner>}
       {error && <SubtleBanner tone="error">{error}</SubtleBanner>}
@@ -259,7 +385,7 @@ export const AcademicPlanView: React.FC<{ locale: Locale }> = ({ locale }) => {
                       : `Year ${rc.year_number} · Term ${rc.term_number}`}
                   </div>
                 </div>
-                <span className="font-tabular text-[#1E3A5F] font-semibold shrink-0">
+                <span className="font-tabular text-[#1D4ED8] font-semibold shrink-0">
                   {rc.credits} {isAr ? 'س' : 'cr'}
                 </span>
               </div>
@@ -313,15 +439,17 @@ export const AcademicPlanView: React.FC<{ locale: Locale }> = ({ locale }) => {
                   type="text"
                   value={termTitle}
                   onChange={(e) => setTermTitle(e.target.value)}
+                  placeholder={isAr ? 'مثال: صيفي' : 'e.g. Summer'}
                   className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-sm"
                 />
               </div>
             </div>
             <button
               type="submit"
-              className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-xl bg-[#1E3A5F] text-white text-xs font-semibold hover:bg-[#152A45]"
+              disabled={busyAction !== null}
+              className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[44px] sm:min-h-[40px] rounded-xl bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF] disabled:bg-slate-200 disabled:text-slate-600"
             >
-              <Plus className="w-3.5 h-3.5" />
+              {busyAction === 'term' ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <Plus className="w-3.5 h-3.5" aria-hidden="true" />}
               <span>{isAr ? 'حفظ الفصل' : 'Add Term'}</span>
             </button>
           </form>
@@ -403,10 +531,10 @@ export const AcademicPlanView: React.FC<{ locale: Locale }> = ({ locale }) => {
             </div>
             <button
               type="submit"
-              disabled={data.terms.length === 0}
-              className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-xl bg-[#0F766E] text-white text-xs font-semibold hover:bg-[#115E59] disabled:opacity-50"
+              disabled={data.terms.length === 0 || busyAction !== null}
+              className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[44px] sm:min-h-[40px] rounded-xl bg-[#0F766E] text-white text-xs font-semibold hover:bg-[#115E59] disabled:bg-slate-200 disabled:text-slate-600"
             >
-              <Plus className="w-3.5 h-3.5" />
+              {busyAction === 'course' ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <Plus className="w-3.5 h-3.5" aria-hidden="true" />}
               <span>{isAr ? 'إضافة المقرر' : 'Add Course'}</span>
             </button>
           </form>
@@ -431,16 +559,117 @@ export const AcademicPlanView: React.FC<{ locale: Locale }> = ({ locale }) => {
           {data.terms.map((term) => {
             const termCourses = data.courses.filter((c) => c.personal_plan_term_id === term.id);
             const termCredits = termCourses.reduce((a, b) => a + b.credits, 0);
+            const isEditingTerm = editingTermId === term.id;
+            const isConfirmDeleteTerm = confirmDeleteTermId === term.id;
             return (
               <Surface key={term.id} padding="md">
-                <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3 mb-2">
-                  <h3 className="text-sm font-bold text-[#0F172A]">
-                    {term.title || `${isAr ? 'السنة' : 'Year'} ${term.year_number} · ${isAr ? 'الفصل' : 'Term'} ${term.term_number}`}
-                  </h3>
-                  <span className="text-xs font-tabular font-semibold text-[#475569]">
-                    {termCredits} {isAr ? 'ساعة' : 'cr'}
-                  </span>
-                </div>
+                {isEditingTerm ? (
+                  <form onSubmit={(e) => void handleSaveTermEdit(e, term.id)} className="border-b border-[#E2E8F0] pb-3 mb-2 space-y-2.5">
+                    <div className="grid grid-cols-3 gap-2">
+                      <input
+                        type="number"
+                        min={1}
+                        max={10}
+                        aria-label={isAr ? 'السنة' : 'Year'}
+                        value={editTermYear}
+                        onChange={(e) => setEditTermYear(e.target.value)}
+                        className="px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] text-xs font-tabular"
+                      />
+                      <input
+                        type="number"
+                        min={1}
+                        max={4}
+                        aria-label={isAr ? 'الفصل' : 'Term'}
+                        value={editTermNumber}
+                        onChange={(e) => setEditTermNumber(e.target.value)}
+                        className="px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] text-xs font-tabular"
+                      />
+                      <input
+                        type="text"
+                        aria-label={isAr ? 'اسم الفصل' : 'Term title'}
+                        value={editTermTitle}
+                        onChange={(e) => setEditTermTitle(e.target.value)}
+                        placeholder={isAr ? 'اسم الفصل' : 'Title'}
+                        className="px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] text-xs"
+                      />
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="submit"
+                        disabled={busyAction !== null}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#1D4ED8] text-white text-xs font-semibold min-h-[34px]"
+                      >
+                        <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>{isAr ? 'حفظ' : 'Save'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingTermId(null)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#CBD5E1] text-xs font-semibold text-[#475569] min-h-[34px]"
+                      >
+                        <X className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>{isAr ? 'إلغاء' : 'Cancel'}</span>
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="flex items-center justify-between gap-2 border-b border-[#E2E8F0] pb-3 mb-2">
+                    <h3 className="text-sm font-bold text-[#0F172A] min-w-0 truncate">
+                      {term.title || `${isAr ? 'السنة' : 'Year'} ${term.year_number} · ${isAr ? 'الفصل' : 'Term'} ${term.term_number}`}
+                    </h3>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <span className="text-xs font-tabular font-semibold text-[#475569] me-1">
+                        {termCredits} {isAr ? 'ساعة' : 'cr'}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={isAr ? `تعديل ${term.title || 'الفصل'}` : `Edit term ${term.year_number}.${term.term_number}`}
+                        onClick={() => {
+                          setEditingTermId(term.id);
+                          setEditTermYear(String(term.year_number));
+                          setEditTermNumber(String(term.term_number));
+                          setEditTermTitle(term.title ?? '');
+                          setConfirmDeleteTermId(null);
+                        }}
+                        className="p-1.5 rounded-lg text-[#475569] hover:bg-[#F1F5F9] min-h-[36px] min-w-[36px] flex items-center justify-center"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={isAr ? `حذف ${term.title || 'الفصل'}` : `Delete term ${term.year_number}.${term.term_number}`}
+                        onClick={() => setConfirmDeleteTermId(isConfirmDeleteTerm ? null : term.id)}
+                        className="p-1.5 rounded-lg text-[#B91C1C] hover:bg-red-50 min-h-[36px] min-w-[36px] flex items-center justify-center"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {isConfirmDeleteTerm && (
+                  <div className="mb-3 p-3 rounded-xl bg-red-50 border border-red-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="text-[#991B1B] font-medium">
+                      {isAr ? 'حذف هذا الفصل وجميع مقرراته؟' : 'Delete this term and all its courses?'}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteTerm(term.id)}
+                        className="px-3 py-1.5 rounded-lg bg-[#B91C1C] text-white font-semibold"
+                      >
+                        {isAr ? 'تأكيد الحذف' : 'Confirm Delete'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteTermId(null)}
+                        className="px-3 py-1.5 rounded-lg border border-[#CBD5E1] bg-white font-semibold"
+                      >
+                        {isAr ? 'إلغاء' : 'Cancel'}
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {termCourses.length === 0 ? (
                   <p className="text-xs text-[#475569] py-6 text-center">
@@ -448,47 +677,121 @@ export const AcademicPlanView: React.FC<{ locale: Locale }> = ({ locale }) => {
                   </p>
                 ) : (
                   <ul className="divide-y divide-[#F1F5F9]">
-                    {termCourses.map((c) => (
-                      <li key={c.id} className="py-3 flex items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="text-sm font-semibold text-[#0F172A] truncate">{c.course_name}</div>
-                          <div className="text-xs text-[#475569] font-tabular flex flex-wrap items-center gap-2 mt-0.5">
-                            <span>{c.credits} {isAr ? 'ساعة' : 'cr'}</span>
-                            {(c.library_title_ar || c.library_title_en) && (
-                              <span className="inline-flex items-center gap-1 text-[#0F766E]">
-                                <BookMarked className="w-3 h-3" />
-                                {isAr ? c.library_title_ar : c.library_title_en}
-                              </span>
-                            )}
-                          </div>
-                        </div>
+                    {termCourses.map((c) => {
+                      const isEditingCourse = editingCourseId === c.id;
+                      return (
+                        <li key={c.id} className="py-3">
+                          {isEditingCourse ? (
+                            <form onSubmit={(e) => void handleSaveCourseEdit(e, c.id)} className="space-y-2">
+                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                <input
+                                  type="text"
+                                  required
+                                  aria-label={isAr ? 'اسم المقرر' : 'Course name'}
+                                  value={editCourseName}
+                                  onChange={(e) => setEditCourseName(e.target.value)}
+                                  className="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] text-xs"
+                                />
+                                <input
+                                  type="number"
+                                  step="0.5"
+                                  min={0}
+                                  max={30}
+                                  required
+                                  aria-label={isAr ? 'الساعات' : 'Credits'}
+                                  value={editCourseCredits}
+                                  onChange={(e) => setEditCourseCredits(e.target.value)}
+                                  className="px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] text-xs font-tabular"
+                                />
+                              </div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <select
+                                  aria-label={isAr ? 'ربط بمقرر المكتبة' : 'Link library course'}
+                                  value={editCourseLibId}
+                                  onChange={(e) => setEditCourseLibId(e.target.value)}
+                                  className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] text-xs bg-white"
+                                >
+                                  <option value="">{isAr ? 'بدون ربط' : 'No library link'}</option>
+                                  {data.libraryCourses.map((lc) => (
+                                    <option key={lc.id} value={lc.id}>
+                                      {lc.code ? `${lc.code} - ` : ''}
+                                      {isAr ? lc.title_ar : lc.title_en}
+                                    </option>
+                                  ))}
+                                </select>
+                                <button
+                                  type="submit"
+                                  disabled={busyAction !== null}
+                                  className="px-3 py-1.5 rounded-lg bg-[#0F766E] text-white text-xs font-semibold min-h-[34px]"
+                                >
+                                  {isAr ? 'حفظ' : 'Save'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingCourseId(null)}
+                                  className="px-3 py-1.5 rounded-lg border border-[#CBD5E1] text-xs font-semibold min-h-[34px]"
+                                >
+                                  {isAr ? 'إلغاء' : 'Cancel'}
+                                </button>
+                              </div>
+                            </form>
+                          ) : (
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="text-sm font-semibold text-[#0F172A] truncate">{c.course_name}</div>
+                                <div className="text-xs text-[#475569] font-tabular flex flex-wrap items-center gap-2 mt-0.5">
+                                  <span>{c.credits} {isAr ? 'ساعة' : 'cr'}</span>
+                                  {(c.library_title_ar || c.library_title_en) && (
+                                    <span className="inline-flex items-center gap-1 text-[#0F766E]">
+                                      <BookMarked className="w-3 h-3" />
+                                      {isAr ? c.library_title_ar : c.library_title_en}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
 
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          {data.terms.length > 1 && (
-                            <select
-                              aria-label={isAr ? `نقل ${c.course_name}` : `Move ${c.course_name}`}
-                              value={c.personal_plan_term_id}
-                              onChange={(e) => void handleMoveCourse(c.id, Number(e.target.value))}
-                              className="px-2 py-1.5 rounded-lg border border-[#CBD5E1] text-xs bg-white min-h-[44px] sm:min-h-[36px]"
-                            >
-                              {data.terms.map((tOpt) => (
-                                <option key={tOpt.id} value={tOpt.id}>
-                                  {tOpt.title || `Y${tOpt.year_number}T${tOpt.term_number}`}
-                                </option>
-                              ))}
-                            </select>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {data.terms.length > 1 && (
+                                  <select
+                                    aria-label={isAr ? `نقل ${c.course_name}` : `Move ${c.course_name}`}
+                                    value={c.personal_plan_term_id}
+                                    onChange={(e) => void handleMoveCourse(c.id, Number(e.target.value))}
+                                    className="px-2 py-1.5 rounded-lg border border-[#CBD5E1] text-xs bg-white min-h-[44px] sm:min-h-[36px]"
+                                  >
+                                    {data.terms.map((tOpt) => (
+                                      <option key={tOpt.id} value={tOpt.id}>
+                                        {tOpt.title || `Y${tOpt.year_number}T${tOpt.term_number}`}
+                                      </option>
+                                    ))}
+                                  </select>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingCourseId(c.id);
+                                    setEditCourseName(c.course_name);
+                                    setEditCourseCredits(String(c.credits));
+                                    setEditCourseLibId(c.course_id ? String(c.course_id) : '');
+                                  }}
+                                  aria-label={`${isAr ? 'تعديل' : 'Edit'} ${c.course_name}`}
+                                  className="p-2 rounded-lg text-[#475569] hover:bg-[#F1F5F9] min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center"
+                                >
+                                  <Pencil className="w-4 h-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleDeleteCourse(c.id)}
+                                  aria-label={`${isAr ? 'حذف' : 'Delete'} ${c.course_name}`}
+                                  className="p-2 rounded-lg text-[#B91C1C] hover:bg-red-50 min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </div>
+                            </div>
                           )}
-                          <button
-                            type="button"
-                            onClick={() => void handleDeleteCourse(c.id)}
-                            aria-label={`${isAr ? 'حذف' : 'Delete'} ${c.course_name}`}
-                            className="p-2 rounded-lg text-[#B91C1C] hover:bg-red-50 min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </li>
-                    ))}
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
               </Surface>

@@ -22,6 +22,7 @@ $navUrl = static fn(string $r): string => Security::e($baseUrl . '/index.php?rou
       <input type="hidden" name="_csrf" value="<?= Security::e($csrf) ?>">
       <?php foreach ($questions as $idx => $q): ?>
         <div>
+          <input type="hidden" name="question_ids[]" value="<?= (int)$q['id'] ?>">
           <div class="fw-bold small mb-2"><?= ($idx + 1) ?>. <?= Security::e($isAr ? $q['question_text_ar'] : $q['question_text_en']) ?></div>
           <?php foreach ($q['options'] as $opt): ?>
             <div class="form-check small mb-1">

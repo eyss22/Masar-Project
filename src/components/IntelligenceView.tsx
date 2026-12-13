@@ -288,7 +288,7 @@ export const IntelligenceView: React.FC<{ locale: Locale }> = ({ locale }) => {
           {!activeQuiz && !quizResult && (
             <div className="space-y-4">
               <h2 className="text-base font-bold text-[#0F172A] flex items-center gap-2">
-                <ClipboardCheck className="w-5 h-5 text-[#1E3A5F]" aria-hidden="true" />
+                <ClipboardCheck className="w-5 h-5 text-[#1D4ED8]" aria-hidden="true" />
                 <span>{isAr ? 'بدء اختبار تدريبي من بنك الأسئلة' : 'Start Traditional Question Bank Quiz'}</span>
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -331,7 +331,7 @@ export const IntelligenceView: React.FC<{ locale: Locale }> = ({ locale }) => {
               <button
                 type="button"
                 onClick={() => void startQuiz()}
-                className="px-5 py-2.5 rounded-xl bg-[#1E3A5F] text-white text-xs font-semibold hover:bg-[#152A45] min-h-[42px]"
+                className="px-5 py-2.5 rounded-xl bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF] min-h-[44px] sm:min-h-[42px]"
               >
                 {isAr ? 'بدء الاختبار الآن' : 'Start Quiz'}
               </button>
@@ -411,7 +411,7 @@ export const IntelligenceView: React.FC<{ locale: Locale }> = ({ locale }) => {
                   <button
                     type="button"
                     onClick={() => setQuizResult(null)}
-                    className="px-4 py-2 rounded-xl bg-[#1E3A5F] text-white text-xs font-semibold hover:bg-[#152A45] whitespace-nowrap"
+                    className="px-4 py-2 rounded-xl bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF] whitespace-nowrap min-h-[44px] sm:min-h-[38px]"
                   >
                     {isAr ? 'اختبار جديد' : 'Take Another Quiz'}
                   </button>
@@ -439,7 +439,7 @@ export const IntelligenceView: React.FC<{ locale: Locale }> = ({ locale }) => {
       {tab === 'analytics' && (
         <Surface className="space-y-4">
           <h2 className="text-base font-bold text-[#0F172A] flex items-center gap-2">
-            <BarChart3 className="w-5 h-5 text-[#1E3A5F]" aria-hidden="true" />
+            <BarChart3 className="w-5 h-5 text-[#1D4ED8]" aria-hidden="true" />
             <span>{isAr ? 'تحليل أداء التدريب حسب الموضوع' : 'Topic Performance Analytics'}</span>
           </h2>
           {data.performance.length === 0 ? (
@@ -462,7 +462,7 @@ export const IntelligenceView: React.FC<{ locale: Locale }> = ({ locale }) => {
         <Surface className="space-y-5">
           <form onSubmit={previewStudyPlan} className="space-y-4">
             <h2 className="text-base font-bold text-[#0F172A] flex items-center gap-2">
-              <CalendarPlus className="w-5 h-5 text-[#1E3A5F]" aria-hidden="true" />
+              <CalendarPlus className="w-5 h-5 text-[#1D4ED8]" aria-hidden="true" />
               <span>{isAr ? 'مخطط المراجعة قبل الامتحان' : 'Local Exam Study Planner'}</span>
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -522,7 +522,7 @@ export const IntelligenceView: React.FC<{ locale: Locale }> = ({ locale }) => {
 
             <button
               type="submit"
-              className="px-5 py-2.5 rounded-xl bg-[#1E3A5F] text-white text-xs font-semibold hover:bg-[#152A45] min-h-[42px]"
+              className="px-5 py-2.5 rounded-xl bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF] min-h-[44px] sm:min-h-[42px]"
             >
               {isAr ? 'توليد مقترح الخطة (معاينة)' : 'Generate Plan Preview'}
             </button>

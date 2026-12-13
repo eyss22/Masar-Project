@@ -173,7 +173,7 @@ export const AdminPasswordModal: React.FC<{
                 </button>
               </div>
               {forceChange && (
-                <div className="text-[11px] text-[#0F766E] font-medium pt-1">
+                <div className="text-xs text-[#0F766E] font-medium pt-1">
                   {isAr
                     ? 'سيُطلب من الطالب تعيين كلمة مرور جديدة فور تسجيل الدخول.'
                     : 'The student will be required to set a new password upon sign-in.'}
@@ -278,7 +278,7 @@ export const AdminPasswordModal: React.FC<{
               <button
                 type="submit"
                 disabled={busy}
-                className="px-5 py-2.5 rounded-xl bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF] disabled:opacity-60 min-h-[44px]"
+                className="px-5 py-2.5 rounded-xl bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF] disabled:bg-slate-200 disabled:text-slate-600 disabled:cursor-not-allowed min-h-[44px]"
               >
                 {busy
                   ? isAr

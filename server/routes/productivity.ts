@@ -8,9 +8,15 @@ import {
 import {
   awardXpActivity,
   getCurrentAcademicProfile,
+  getLocalDateAndHour,
   getLocalDateString,
   processDueScheduledJobs,
+  zonedWallClockToUtcIso,
 } from '../services/activityService.ts';
+import {
+  getResourceTargetCollegesMap,
+  getResourceTargetProgramsMap,
+} from './learning.ts';
 import {
   analyzeQuizPerformance,
   computeLocalRecommendations,
@@ -112,6 +118,13 @@ export function createProductivityRouter(): Router {
     const cleanPrio = validPrio.has(String(priority)) ? String(priority) : 'medium';
     const validRec = new Set(['none', 'daily', 'weekly', 'monthly']);
     const cleanRec = validRec.has(String(recurrenceRule)) ? String(recurrenceRule) : 'none';
+    const derivedDate = localDate && /^\d{4}-\d{2}-\d{2}$/.test(String(localDate))
+      ? String(localDate)
+      : startAt
+      ? getLocalDateString(user.timezone, new Date(String(startAt)))
+      : dueAt
+      ? getLocalDateString(user.timezone, new Date(String(dueAt)))
+      : getLocalDateString(user.timezone);
 
     const eventId = runInTransaction(db, () => {
       const ins = db
@@ -130,7 +143,7 @@ export function createProductivityRouter(): Router {
           endAt || null,
           dueAt || null,
           allDay ? 1 : 0,
-          localDate || (startAt ? String(startAt).slice(0, 10) : dueAt ? String(dueAt).slice(0, 10) : getLocalDateString(user.timezone)),
+          derivedDate,
           user.timezone,
           cleanPrio,
           cleanRec,
@@ -141,7 +154,7 @@ export function createProductivityRouter(): Router {
 
       const offset = reminderMinutes !== undefined && reminderMinutes !== null ? Number(reminderMinutes) : 30;
       const targetRefTime = startAt || dueAt;
-      if (offset >= 0 && targetRefTime) {
+      if (Number.isFinite(offset) && offset >= 0 && targetRefTime) {
         db.prepare("INSERT OR IGNORE INTO event_reminders (event_id, offset_minutes, channel, enabled) VALUES (?, ?, 'in_app', 1)").run(
           id,
           offset
@@ -165,25 +178,68 @@ export function createProductivityRouter(): Router {
     const authReq = req as AuthenticatedRequest;
     const db = authReq.db;
     const user = authReq.authUser!;
+    const eventId = Number(req.params.id);
+    if (!Number.isInteger(eventId) || eventId <= 0) {
+      res.status(400).json({ error: 'invalid_event_id' });
+      return;
+    }
+
     const existing = db
       .prepare('SELECT * FROM calendar_events WHERE id = ? AND user_id = ?')
-      .get(Number(req.params.id), user.id) as Record<string, unknown> | undefined;
+      .get(eventId, user.id) as Record<string, unknown> | undefined;
     if (!existing) {
       res.status(404).json({ error: 'event_not_found' });
       return;
     }
 
     const body = req.body ?? {};
+    const validTypes = new Set(['lecture', 'exam', 'assignment', 'review_session', 'study_task', 'personal']);
+    const validPrio = new Set(['low', 'medium', 'high']);
+    const validRec = new Set(['none', 'daily', 'weekly', 'monthly']);
+
     const title = body.title !== undefined ? String(body.title).trim() : (existing.title as string);
     const description = body.description !== undefined ? String(body.description).trim() : (existing.description as string);
+    const eventType =
+      body.eventType !== undefined
+        ? validTypes.has(String(body.eventType))
+          ? String(body.eventType)
+          : null
+        : (existing.event_type as string);
     const startAt = body.startAt !== undefined ? body.startAt : existing.start_at;
     const endAt = body.endAt !== undefined ? body.endAt : existing.end_at;
     const dueAt = body.dueAt !== undefined ? body.dueAt : existing.due_at;
-    const priority = body.priority !== undefined ? String(body.priority) : (existing.priority as string);
-    const recurrenceRule = body.recurrenceRule !== undefined ? String(body.recurrenceRule) : (existing.recurrence_rule as string);
+    const priority =
+      body.priority !== undefined
+        ? validPrio.has(String(body.priority))
+          ? String(body.priority)
+          : null
+        : (existing.priority as string);
+    const recurrenceRule =
+      body.recurrenceRule !== undefined
+        ? validRec.has(String(body.recurrenceRule))
+          ? String(body.recurrenceRule)
+          : null
+        : (existing.recurrence_rule as string);
+    const allDay = body.allDay !== undefined ? (body.allDay ? 1 : 0) : Number(existing.all_day ?? 0);
 
     if (!title) {
       res.status(400).json({ error: 'title_required' });
+      return;
+    }
+    if (!eventType || !priority || !recurrenceRule) {
+      res.status(400).json({ error: 'invalid_calendar_enum' });
+      return;
+    }
+    if (startAt && Number.isNaN(Date.parse(String(startAt)))) {
+      res.status(400).json({ error: 'invalid_date_value' });
+      return;
+    }
+    if (endAt && Number.isNaN(Date.parse(String(endAt)))) {
+      res.status(400).json({ error: 'invalid_date_value' });
+      return;
+    }
+    if (dueAt && Number.isNaN(Date.parse(String(dueAt)))) {
+      res.status(400).json({ error: 'invalid_date_value' });
       return;
     }
     if (startAt && endAt && Date.parse(String(endAt)) < Date.parse(String(startAt))) {
@@ -191,40 +247,99 @@ export function createProductivityRouter(): Router {
       return;
     }
 
+    let personalCourseId = existing.personal_course_id as number | null;
+    if (body.personalCourseId !== undefined) {
+      if (!body.personalCourseId) {
+        personalCourseId = null;
+      } else {
+        const pcId = Number(body.personalCourseId);
+        const ownedCourse = Number.isInteger(pcId) && pcId > 0
+          ? db
+              .prepare(
+                `SELECT pc.id FROM personal_courses pc
+                 JOIN personal_plan_terms ppt ON ppt.id = pc.personal_plan_term_id
+                 JOIN personal_plans pp ON pp.id = ppt.personal_plan_id
+                 JOIN academic_profiles ap ON ap.id = pp.academic_profile_id
+                 WHERE pc.id = ? AND ap.user_id = ?`
+              )
+              .get(pcId, user.id)
+          : undefined;
+        if (!ownedCourse) {
+          res.status(403).json({ error: 'personal_course_forbidden' });
+          return;
+        }
+        personalCourseId = pcId;
+      }
+    }
+
+    const nextLocalDate =
+      body.localDate && /^\d{4}-\d{2}-\d{2}$/.test(String(body.localDate))
+        ? String(body.localDate)
+        : startAt
+        ? getLocalDateString(user.timezone, new Date(String(startAt)))
+        : dueAt
+        ? getLocalDateString(user.timezone, new Date(String(dueAt)))
+        : (existing.local_date as string | null);
+
+    let conflictDetected = false;
+    if (startAt && endAt) {
+      const overlapping = db
+        .prepare(
+          `SELECT id FROM calendar_events
+           WHERE user_id = ? AND id != ? AND start_at IS NOT NULL AND end_at IS NOT NULL
+             AND start_at < ? AND end_at > ?`
+        )
+        .get(user.id, eventId, String(endAt), String(startAt));
+      conflictDetected = Boolean(overlapping);
+    }
+
     runInTransaction(db, () => {
       db.prepare(
         `UPDATE calendar_events
-         SET title = ?, description = ?, start_at = ?, end_at = ?, due_at = ?, priority = ?, recurrence_rule = ?, updated_at = ?
+         SET personal_course_id = ?, title = ?, description = ?, event_type = ?, start_at = ?, end_at = ?, due_at = ?, all_day = ?, local_date = ?, priority = ?, recurrence_rule = ?, updated_at = ?
          WHERE id = ? AND user_id = ?`
       ).run(
+        personalCourseId,
         title,
         description,
+        eventType,
         startAt || null,
         endAt || null,
         dueAt || null,
+        allDay,
+        nextLocalDate,
         priority,
         recurrenceRule,
         new Date().toISOString(),
-        Number(req.params.id),
+        eventId,
         user.id
       );
 
       // Cancel old pending reminders and reschedule cleanly if needed
       db.prepare("UPDATE scheduled_jobs SET status = 'cancelled' WHERE deduplication_key LIKE ? AND status = 'pending'").run(
-        `rem:ev:${Number(req.params.id)}:%`
+        `rem:ev:${eventId}:%`
       );
+      if (body.reminderMinutes !== undefined) {
+        db.prepare('DELETE FROM event_reminders WHERE event_id = ?').run(eventId);
+      }
       const targetRefTime = startAt || dueAt;
       if (targetRefTime) {
         const offset = body.reminderMinutes !== undefined ? Number(body.reminderMinutes) : 30;
-        if (offset >= 0) {
+        if (Number.isFinite(offset) && offset >= 0) {
+          if (body.reminderMinutes !== undefined) {
+            db.prepare("INSERT OR IGNORE INTO event_reminders (event_id, offset_minutes, channel, enabled) VALUES (?, ?, 'in_app', 1)").run(
+              eventId,
+              offset
+            );
+          }
           const schedMs = Date.parse(String(targetRefTime)) - offset * 60_000;
           if (!Number.isNaN(schedMs)) {
-            const dedupKey = `rem:ev:${Number(req.params.id)}:off:${offset}`;
+            const dedupKey = `rem:ev:${eventId}:off:${offset}`;
             db.prepare(
               `INSERT OR REPLACE INTO scheduled_jobs (job_type, payload_json, deduplication_key, scheduled_at, status)
                VALUES ('event_reminder', ?, ?, ?, 'pending')`
             ).run(
-              JSON.stringify({ userId: user.id, eventId: Number(req.params.id) }),
+              JSON.stringify({ userId: user.id, eventId }),
               dedupKey,
               new Date(schedMs).toISOString()
             );
@@ -233,25 +348,30 @@ export function createProductivityRouter(): Router {
       }
     });
 
-    res.json({ ok: true });
+    res.json({ ok: true, conflictDetected });
   });
 
   router.delete('/calendar/:id', requireStudent, requireActiveSubscription, (req, res) => {
     const authReq = req as AuthenticatedRequest;
     const db = authReq.db;
+    const eventId = Number(req.params.id);
+    if (!Number.isInteger(eventId) || eventId <= 0) {
+      res.status(400).json({ error: 'invalid_event_id' });
+      return;
+    }
     const ev = db
       .prepare('SELECT id FROM calendar_events WHERE id = ? AND user_id = ?')
-      .get(Number(req.params.id), authReq.authUser!.id);
+      .get(eventId, authReq.authUser!.id);
     if (!ev) {
       res.status(404).json({ error: 'event_not_found' });
       return;
     }
     runInTransaction(db, () => {
       db.prepare("UPDATE scheduled_jobs SET status = 'cancelled' WHERE deduplication_key LIKE ? AND status = 'pending'").run(
-        `rem:ev:${Number(req.params.id)}:%`
+        `rem:ev:${eventId}:%`
       );
       db.prepare('DELETE FROM calendar_events WHERE id = ? AND user_id = ?').run(
-        Number(req.params.id),
+        eventId,
         authReq.authUser!.id
       );
     });
@@ -433,7 +553,7 @@ export function createProductivityRouter(): Router {
     const rawSampleResources = db
       .prepare(
         `SELECT r.id, r.title_ar, r.title_en, r.status, r.scope_type, r.university_id, r.college_id,
-                r.academic_level, r.semester_number, t.id AS topic_id, t.course_id
+                r.custom_audience_label, r.academic_level, r.semester_number, t.id AS topic_id, t.course_id
          FROM resources r
          JOIN topic_resources tr ON tr.resource_id = r.id
          JOIN topics t ON t.id = tr.topic_id
@@ -448,32 +568,35 @@ export function createProductivityRouter(): Router {
       scope_type: string;
       university_id: number | null;
       college_id: number | null;
+      custom_audience_label: string;
       academic_level: number | null;
       semester_number: number | null;
       topic_id: number;
       course_id: number;
     }>;
 
+    const sampleResIds = Array.from(new Set(rawSampleResources.map((r) => r.id)));
+    const targetProgMap = getResourceTargetProgramsMap(db, sampleResIds);
+    const targetColMap = getResourceTargetCollegesMap(db, sampleResIds);
+    const studentContext = profile ? { ...profile, interests } : null;
+
     const sampleResources = rawSampleResources
-      .filter((r) => {
-        const targetIds = (
-          db.prepare('SELECT program_id FROM resource_target_programs WHERE resource_id = ?').all(r.id) as Array<{
-            program_id: number;
-          }>
-        ).map((p) => p.program_id);
-        return isBookEligibleForStudent(
+      .filter((r) =>
+        isBookEligibleForStudent(
           {
             status: r.status,
             scopeType: r.scope_type,
             universityId: r.university_id,
             collegeId: r.college_id,
-            targetProgramIds: targetIds,
+            targetCollegeIds: targetColMap.get(r.id) ?? [],
+            targetProgramIds: targetProgMap.get(r.id) ?? [],
+            customAudienceLabel: r.custom_audience_label,
             academicLevel: r.academic_level,
             semesterNumber: r.semester_number,
           },
-          profile
-        );
-      })
+          studentContext
+        )
+      )
       .slice(0, 40);
 
     const samplePaths = db
@@ -597,11 +720,12 @@ export function createProductivityRouter(): Router {
 
     const busyDates: Record<string, Array<{ startHour: number; endHour: number }>> = {};
     for (const ev of existingEvents) {
-      const d = ev.local_date || ev.start_at.slice(0, 10);
-      const sH = new Date(ev.start_at).getUTCHours() + new Date(ev.start_at).getUTCMinutes() / 60;
-      const eH = new Date(ev.end_at).getUTCHours() + new Date(ev.end_at).getUTCMinutes() / 60;
+      const startLocal = getLocalDateAndHour(user.timezone, ev.start_at);
+      const endLocal = getLocalDateAndHour(user.timezone, ev.end_at);
+      if (!startLocal || !endLocal) continue;
+      const d = ev.local_date || startLocal.date;
       if (!busyDates[d]) busyDates[d] = [];
-      busyDates[d].push({ startHour: sH, endHour: eH });
+      busyDates[d].push({ startHour: startLocal.hourFloat, endHour: endLocal.hourFloat });
     }
 
     const proposal = generateLocalStudyPlan({
@@ -659,8 +783,8 @@ export function createProductivityRouter(): Router {
         ).run(
           user.id,
           `مراجعة: ${String(s.titleAr || s.titleEn || 'موضوع دراسي').slice(0, 180)}`,
-          `${dateStr}T${startStr}:00Z`,
-          `${dateStr}T${endStr}:00Z`,
+          zonedWallClockToUtcIso(dateStr, startStr, user.timezone),
+          zonedWallClockToUtcIso(dateStr, endStr, user.timezone),
           dateStr,
           user.timezone,
           s.priority === 'high' ? 'high' : 'medium',

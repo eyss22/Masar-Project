@@ -8,9 +8,16 @@ use PDO;
 final class Security
 {
     private const BLOCKED_PASSWORDS = [
+        'password',
+        'password123',
+        'password1234',
         'password123456789',
+        '12345678',
+        '123456789',
         '123456789012345',
+        'qwerty123',
         'qwertyuiop12345',
+        'masar1234',
         'masarmasarmasar',
         'administrator123',
     ];
@@ -37,7 +44,7 @@ final class Security
 
     public static function validatePassphrase(string $password): ?string
     {
-        if (mb_strlen($password, 'UTF-8') < 15) {
+        if (mb_strlen($password, 'UTF-8') < 8) {
             return 'password_too_short';
         }
         $normalized = strtolower(trim($password));

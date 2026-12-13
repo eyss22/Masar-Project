@@ -19,21 +19,9 @@ final class GuidanceIntelligenceController extends Controller
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $this->verifyPostCsrf();
-            $submittedAnswers = $_POST['answers'] ?? [];
-            $questions = $model->getQuestionBankSample(5);
-            $correct = 0;
-            $total = count($questions);
-            foreach ($questions as $q) {
-                $chosen = (int)($submittedAnswers[(int)$q['id']] ?? 0);
-                foreach ($q['options'] as $opt) {
-                    if ((int)$opt['id'] === $chosen && (int)$opt['is_correct'] === 1) {
-                        $correct++;
-                    }
-                }
-            }
-            $score = $total > 0 ? round(($correct / $total) * 100, 1) : 0;
-            $model->awardActivityXp($uid, 'quiz_completed', 'quiz_' . time(), 20);
-            $quizFeedback = ['correct' => $correct, 'total' => $total, 'score' => $score];
+            $submittedIds = is_array($_POST['question_ids'] ?? null) ? $_POST['question_ids'] : [];
+            $submittedAnswers = is_array($_POST['answers'] ?? null) ? $_POST['answers'] : [];
+            $quizFeedback = $model->submitQuizAttempt($uid, $submittedIds, $submittedAnswers);
         }
 
         $this->render('intelligence', [

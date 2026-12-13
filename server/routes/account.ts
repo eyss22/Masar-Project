@@ -19,6 +19,11 @@ import {
   processDueScheduledJobs,
 } from '../services/activityService.ts';
 import {
+  getResourceTargetCollegesMap,
+  getResourceTargetProgramsMap,
+  getStudentInterests,
+} from './learning.ts';
+import {
   calculateAcademicProgress,
   isBookEligibleForStudent,
   MONTHLY_PRICE_USD,
@@ -149,10 +154,11 @@ export function createAccountRouter(): Router {
     const rawRecs = db
       .prepare(
         `SELECT r.id, r.title_ar, r.title_en, r.resource_type, r.status,
-                r.scope_type, r.university_id, r.college_id, r.academic_level, r.semester_number
+                r.scope_type, r.university_id, r.college_id, r.custom_audience_label,
+                r.academic_level, r.semester_number
          FROM resources r
          WHERE r.status = 'published'
-         ORDER BY r.id ASC LIMIT 30`
+         ORDER BY r.id ASC LIMIT 60`
       )
       .all() as Array<{
       id: number;
@@ -163,29 +169,33 @@ export function createAccountRouter(): Router {
       scope_type: string;
       university_id: number | null;
       college_id: number | null;
+      custom_audience_label: string;
       academic_level: number | null;
       semester_number: number | null;
     }>;
+    const recIds = rawRecs.map((r) => r.id);
+    const targetProgMap = getResourceTargetProgramsMap(db, recIds);
+    const targetColMap = getResourceTargetCollegesMap(db, recIds);
+    const studentInterests = getStudentInterests(db, user.id);
+    const studentContext = profile ? { ...profile, interests: studentInterests } : null;
+
     const quickRecommendations = rawRecs
-      .filter((r) => {
-        const targetIds = (
-          db.prepare('SELECT program_id FROM resource_target_programs WHERE resource_id = ?').all(r.id) as Array<{
-            program_id: number;
-          }>
-        ).map((p) => p.program_id);
-        return isBookEligibleForStudent(
+      .filter((r) =>
+        isBookEligibleForStudent(
           {
             status: r.status,
             scopeType: r.scope_type,
             universityId: r.university_id,
             collegeId: r.college_id,
-            targetProgramIds: targetIds,
+            targetCollegeIds: targetColMap.get(r.id) ?? [],
+            targetProgramIds: targetProgMap.get(r.id) ?? [],
+            customAudienceLabel: r.custom_audience_label,
             academicLevel: r.academic_level,
             semesterNumber: r.semester_number,
           },
-          profile
-        );
-      })
+          studentContext
+        )
+      )
       .slice(0, 3)
       .map((r) => ({ id: r.id, title_ar: r.title_ar, title_en: r.title_en, resource_type: r.resource_type }));
 

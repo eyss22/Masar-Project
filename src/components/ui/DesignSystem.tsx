@@ -112,7 +112,7 @@ export const SegmentedControl: React.FC<{
     <div
       role="tablist"
       aria-label={ariaLabel}
-      className="inline-flex max-w-full flex-wrap items-center gap-1 p-1 bg-[#F1F5F9] rounded-lg border border-[#E2E8F0]"
+      className="inline-flex max-w-full overflow-x-auto sm:overflow-visible sm:flex-wrap items-center gap-1 p-1 bg-[#F1F5F9] rounded-lg border border-[#E2E8F0]"
     >
       {options.map((opt, idx) => {
         const active = opt.id === value;

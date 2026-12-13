@@ -47,6 +47,10 @@ export interface AcademicProfile {
   id: number;
   userId: number;
   programId: number | null;
+  academicProgramId?: number | null;
+  majorId?: number | null;
+  departmentId?: number | null;
+  facultyId?: number | null;
   collegeId?: number | null;
   universityId?: number | null;
   degreeId: number | null;
@@ -55,6 +59,12 @@ export interface AcademicProfile {
   degreeNameEn: string | null;
   programNameAr: string | null;
   programNameEn: string | null;
+  majorNameAr?: string | null;
+  majorNameEn?: string | null;
+  departmentNameAr?: string | null;
+  departmentNameEn?: string | null;
+  facultyNameAr?: string | null;
+  facultyNameEn?: string | null;
   collegeNameAr: string | null;
   collegeNameEn: string | null;
   universityNameAr: string | null;

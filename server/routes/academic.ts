@@ -35,13 +35,21 @@ export function createAcademicRouter(): Router {
       .prepare(
         `SELECT ap.*, d.code AS degree_code, d.name_ar AS degree_name_ar, d.name_en AS degree_name_en,
                 p.name_ar AS program_name_ar, p.name_en AS program_name_en,
+                m.name_ar AS major_name_ar, m.name_en AS major_name_en,
+                dept.name_ar AS department_name_ar, dept.name_en AS department_name_en,
+                f.name_ar AS faculty_name_ar, f.name_en AS faculty_name_en,
                 c.name_ar AS college_name_ar, c.name_en AS college_name_en,
-                u.name_ar AS university_name_ar, u.name_en AS university_name_en
+                COALESCE(u_direct.name_ar, u.name_ar) AS university_name_ar,
+                COALESCE(u_direct.name_en, u.name_en) AS university_name_en
          FROM academic_profiles ap
          LEFT JOIN academic_degrees d ON d.id = ap.degree_id
          LEFT JOIN programs p ON p.id = ap.program_id
          LEFT JOIN colleges c ON c.id = p.college_id
          LEFT JOIN universities u ON u.id = c.university_id
+         LEFT JOIN majors m ON m.id = ap.major_id
+         LEFT JOIN departments dept ON dept.id = ap.department_id
+         LEFT JOIN faculties f ON f.id = ap.faculty_id
+         LEFT JOIN universities u_direct ON u_direct.id = ap.university_id
          WHERE ap.user_id = ?
          ORDER BY ap.id DESC`
       )
@@ -63,6 +71,11 @@ export function createAcademicRouter(): Router {
     const userId = authReq.authUser!.id;
     const {
       programId,
+      academicProgramId,
+      universityId,
+      facultyId,
+      departmentId,
+      majorId,
       degreeId,
       universityCustom,
       collegeCustom,
@@ -73,39 +86,203 @@ export function createAcademicRouter(): Router {
       switchContext,
     } = req.body ?? {};
 
-    const cleanProgramId = programId ? Number(programId) : null;
+    let cleanProgramId = programId ? Number(programId) : null;
+    let resolvedAcademicProgramId = academicProgramId ? Number(academicProgramId) : null;
+    let resolvedUniversityId = universityId ? Number(universityId) : null;
+    let resolvedFacultyId = facultyId ? Number(facultyId) : null;
+    let resolvedDepartmentId = departmentId ? Number(departmentId) : null;
+    let resolvedMajorId = majorId ? Number(majorId) : null;
     let resolvedDegreeId = degreeId ? Number(degreeId) : null;
 
-    if (cleanProgramId) {
+    const usesV1Hierarchy = Boolean(
+      resolvedAcademicProgramId || resolvedMajorId || resolvedDepartmentId || resolvedFacultyId || resolvedUniversityId
+    );
+
+    if (usesV1Hierarchy && !majorCustom) {
+      // Strict relational verification for Palestinian Academic Hierarchy
+      if (resolvedAcademicProgramId) {
+        const acadProg = db
+          .prepare(
+            `SELECT ap.id, ap.university_id, ap.major_id, ap.academic_degree_id, ap.legacy_program_id, ap.is_active, ap.status,
+                    m.department_id, dept.faculty_id, f.university_id AS faculty_uni_id
+             FROM academic_programs ap
+             JOIN majors m ON m.id = ap.major_id
+             JOIN departments dept ON dept.id = m.department_id
+             JOIN faculties f ON f.id = dept.faculty_id
+             WHERE ap.id = ? AND ap.status = 'published' AND ap.is_active = 1`
+          )
+          .get(resolvedAcademicProgramId) as
+          | {
+              id: number;
+              university_id: number;
+              major_id: number;
+              academic_degree_id: number;
+              legacy_program_id: number | null;
+              department_id: number;
+              faculty_id: number;
+              faculty_uni_id: number;
+            }
+          | undefined;
+
+        if (!acadProg) {
+          res.status(400).json({ error: 'invalid_program' });
+          return;
+        }
+        if (
+          (resolvedUniversityId && resolvedUniversityId !== acadProg.university_id) ||
+          (resolvedFacultyId && resolvedFacultyId !== acadProg.faculty_id) ||
+          (resolvedDepartmentId && resolvedDepartmentId !== acadProg.department_id) ||
+          (resolvedMajorId && resolvedMajorId !== acadProg.major_id) ||
+          (resolvedDegreeId && resolvedDegreeId !== acadProg.academic_degree_id)
+        ) {
+          res.status(422).json({ error: 'academic_hierarchy_mismatch' });
+          return;
+        }
+        resolvedUniversityId = acadProg.university_id;
+        resolvedFacultyId = acadProg.faculty_id;
+        resolvedDepartmentId = acadProg.department_id;
+        resolvedMajorId = acadProg.major_id;
+        resolvedDegreeId = acadProg.academic_degree_id;
+        if (!cleanProgramId && acadProg.legacy_program_id) {
+          cleanProgramId = acadProg.legacy_program_id;
+        }
+      } else {
+        if (!resolvedUniversityId || !resolvedFacultyId || !resolvedDepartmentId || !resolvedMajorId) {
+          res.status(400).json({ error: 'program_or_custom_major_required' });
+          return;
+        }
+        const uniRow = db
+          .prepare("SELECT id FROM universities WHERE id = ? AND status = 'published' AND is_active = 1")
+          .get(resolvedUniversityId);
+        if (!uniRow) {
+          res.status(400).json({ error: 'invalid_university' });
+          return;
+        }
+        const facRow = db
+          .prepare("SELECT id, university_id FROM faculties WHERE id = ? AND status = 'published' AND is_active = 1")
+          .get(resolvedFacultyId) as { id: number; university_id: number } | undefined;
+        if (!facRow) {
+          res.status(400).json({ error: 'invalid_faculty' });
+          return;
+        }
+        if (facRow.university_id !== resolvedUniversityId) {
+          res.status(422).json({ error: 'academic_hierarchy_mismatch' });
+          return;
+        }
+        const deptRow = db
+          .prepare("SELECT id, faculty_id FROM departments WHERE id = ? AND status = 'published' AND is_active = 1")
+          .get(resolvedDepartmentId) as { id: number; faculty_id: number } | undefined;
+        if (!deptRow) {
+          res.status(400).json({ error: 'invalid_department' });
+          return;
+        }
+        if (deptRow.faculty_id !== resolvedFacultyId) {
+          res.status(422).json({ error: 'academic_hierarchy_mismatch' });
+          return;
+        }
+        const majorRow = db
+          .prepare("SELECT id, department_id FROM majors WHERE id = ? AND status = 'published' AND is_active = 1")
+          .get(resolvedMajorId) as { id: number; department_id: number } | undefined;
+        if (!majorRow) {
+          res.status(400).json({ error: 'invalid_major' });
+          return;
+        }
+        if (majorRow.department_id !== resolvedDepartmentId) {
+          res.status(422).json({ error: 'academic_hierarchy_mismatch' });
+          return;
+        }
+
+        const matchedAcadProg = (resolvedDegreeId
+          ? db
+              .prepare(
+                `SELECT id, academic_degree_id, legacy_program_id
+                 FROM academic_programs
+                 WHERE university_id = ? AND major_id = ? AND academic_degree_id = ? AND status = 'published' AND is_active = 1
+                 LIMIT 1`
+              )
+              .get(resolvedUniversityId, resolvedMajorId, resolvedDegreeId)
+          : db
+              .prepare(
+                `SELECT id, academic_degree_id, legacy_program_id
+                 FROM academic_programs
+                 WHERE university_id = ? AND major_id = ? AND status = 'published' AND is_active = 1
+                 ORDER BY id ASC LIMIT 1`
+              )
+              .get(resolvedUniversityId, resolvedMajorId)) as
+          | { id: number; academic_degree_id: number; legacy_program_id: number | null }
+          | undefined;
+
+        if (!matchedAcadProg) {
+          res.status(422).json({ error: 'academic_hierarchy_mismatch' });
+          return;
+        }
+        resolvedAcademicProgramId = matchedAcadProg.id;
+        resolvedDegreeId = matchedAcadProg.academic_degree_id;
+        if (!cleanProgramId && matchedAcadProg.legacy_program_id) {
+          cleanProgramId = matchedAcadProg.legacy_program_id;
+        }
+      }
+    } else if (cleanProgramId) {
       const prog = db
-        .prepare("SELECT id, degree_id FROM programs WHERE id = ? AND status = 'published'")
-        .get(cleanProgramId) as { id: number; degree_id: number } | undefined;
+        .prepare(
+          `SELECT p.id, p.degree_id, c.university_id
+           FROM programs p
+           JOIN colleges c ON c.id = p.college_id
+           WHERE p.id = ? AND p.status = 'published'`
+        )
+        .get(cleanProgramId) as { id: number; degree_id: number; university_id: number } | undefined;
       if (!prog) {
         res.status(400).json({ error: 'invalid_program' });
         return;
       }
       // Do not allow conflicting degree when reference program already defines degree
       resolvedDegreeId = prog.degree_id;
+      resolvedUniversityId = prog.university_id;
+      const linkedV1 = db
+        .prepare(
+          `SELECT ap.id AS academic_program_id, ap.major_id, m.department_id, dept.faculty_id
+           FROM academic_programs ap
+           JOIN majors m ON m.id = ap.major_id
+           JOIN departments dept ON dept.id = m.department_id
+           WHERE ap.legacy_program_id = ?
+           LIMIT 1`
+        )
+        .get(cleanProgramId) as
+        | { academic_program_id: number; major_id: number; department_id: number; faculty_id: number }
+        | undefined;
+      if (linkedV1) {
+        resolvedAcademicProgramId = linkedV1.academic_program_id;
+        resolvedMajorId = linkedV1.major_id;
+        resolvedDepartmentId = linkedV1.department_id;
+        resolvedFacultyId = linkedV1.faculty_id;
+      }
     } else if (!majorCustom || String(majorCustom).trim().length < 2) {
       res.status(400).json({ error: 'program_or_custom_major_required' });
       return;
     }
 
+    const isCatalogMode = Boolean(cleanProgramId || resolvedAcademicProgramId);
     const nowIso = new Date().toISOString();
     const profileId = runInTransaction(db, () => {
       const existing = getCurrentAcademicProfile(db, userId);
       if (existing && !switchContext) {
         db.prepare(
           `UPDATE academic_profiles
-           SET program_id = ?, degree_id = ?, university_custom = ?, college_custom = ?, major_custom = ?,
+           SET program_id = ?, university_id = ?, faculty_id = ?, department_id = ?, major_id = ?, academic_program_id = ?,
+               degree_id = ?, university_custom = ?, college_custom = ?, major_custom = ?,
                admission_year = ?, current_level = ?, current_term = ?, updated_at = ?
            WHERE id = ? AND user_id = ?`
         ).run(
           cleanProgramId,
+          isCatalogMode ? resolvedUniversityId : null,
+          isCatalogMode ? resolvedFacultyId : null,
+          isCatalogMode ? resolvedDepartmentId : null,
+          isCatalogMode ? resolvedMajorId : null,
+          isCatalogMode ? resolvedAcademicProgramId : null,
           resolvedDegreeId,
-          cleanProgramId ? null : (universityCustom ? String(universityCustom).trim() : null),
-          cleanProgramId ? null : (collegeCustom ? String(collegeCustom).trim() : null),
-          cleanProgramId ? null : (majorCustom ? String(majorCustom).trim() : null),
+          isCatalogMode ? null : (universityCustom ? String(universityCustom).trim() : null),
+          isCatalogMode ? null : (collegeCustom ? String(collegeCustom).trim() : null),
+          isCatalogMode ? null : (majorCustom ? String(majorCustom).trim() : null),
           admissionYear ? Number(admissionYear) : null,
           currentLevel ? Number(currentLevel) : null,
           currentTerm ? Number(currentTerm) : null,
@@ -126,16 +303,21 @@ export function createAcademicRouter(): Router {
       const ins = db
         .prepare(
           `INSERT INTO academic_profiles
-           (user_id, program_id, degree_id, university_custom, college_custom, major_custom, admission_year, current_level, current_term, status, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'current', ?, ?)`
+           (user_id, program_id, university_id, faculty_id, department_id, major_id, academic_program_id, degree_id, university_custom, college_custom, major_custom, admission_year, current_level, current_term, status, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'current', ?, ?)`
         )
         .run(
           userId,
           cleanProgramId,
+          isCatalogMode ? resolvedUniversityId : null,
+          isCatalogMode ? resolvedFacultyId : null,
+          isCatalogMode ? resolvedDepartmentId : null,
+          isCatalogMode ? resolvedMajorId : null,
+          isCatalogMode ? resolvedAcademicProgramId : null,
           resolvedDegreeId,
-          cleanProgramId ? null : (universityCustom ? String(universityCustom).trim() : null),
-          cleanProgramId ? null : (collegeCustom ? String(collegeCustom).trim() : null),
-          cleanProgramId ? null : (majorCustom ? String(majorCustom).trim() : null),
+          isCatalogMode ? null : (universityCustom ? String(universityCustom).trim() : null),
+          isCatalogMode ? null : (collegeCustom ? String(collegeCustom).trim() : null),
+          isCatalogMode ? null : (majorCustom ? String(majorCustom).trim() : null),
           admissionYear ? Number(admissionYear) : null,
           currentLevel ? Number(currentLevel) : null,
           currentTerm ? Number(currentTerm) : null,
@@ -362,8 +544,88 @@ export function createAcademicRouter(): Router {
 
     const tr = db
       .prepare('INSERT INTO personal_plan_terms (personal_plan_id, year_number, term_number, title, sort_order) VALUES (?, ?, ?, ?, ?)')
-      .run(plan.id, yNum, tNum, title ? String(title).trim() : `السنة ${yNum} · الفصل ${tNum}`, yNum * 10 + tNum);
+      .run(plan.id, yNum, tNum, title ? String(title).trim().slice(0, 120) : `السنة ${yNum} · الفصل ${tNum}`, yNum * 10 + tNum);
     res.status(201).json({ id: Number(tr.lastInsertRowid) });
+  });
+
+  router.patch('/plans/terms/:id', requireStudent, requireActiveSubscription, (req, res) => {
+    const authReq = req as AuthenticatedRequest;
+    const db = authReq.db;
+    const termId = Number(req.params.id);
+    if (!Number.isInteger(termId) || termId <= 0) {
+      res.status(400).json({ error: 'invalid_term_id' });
+      return;
+    }
+
+    const existing = db
+      .prepare(
+        `SELECT ppt.id, ppt.personal_plan_id, ppt.year_number, ppt.term_number, ppt.title
+         FROM personal_plan_terms ppt
+         JOIN personal_plans pp ON pp.id = ppt.personal_plan_id
+         JOIN academic_profiles ap ON ap.id = pp.academic_profile_id
+         WHERE ppt.id = ? AND ap.user_id = ?`
+      )
+      .get(termId, authReq.authUser!.id) as
+      | { id: number; personal_plan_id: number; year_number: number; term_number: number; title: string | null }
+      | undefined;
+
+    if (!existing) {
+      res.status(403).json({ error: 'term_not_found_or_forbidden' });
+      return;
+    }
+
+    const { yearNumber, termNumber, title } = req.body ?? {};
+    const yNum = yearNumber !== undefined ? Number(yearNumber) : existing.year_number;
+    const tNum = termNumber !== undefined ? Number(termNumber) : existing.term_number;
+    if (!Number.isInteger(yNum) || yNum < 1 || yNum > 10 || !Number.isInteger(tNum) || tNum < 1 || tNum > 4) {
+      res.status(400).json({ error: 'invalid_term_numbers' });
+      return;
+    }
+
+    if (yNum !== existing.year_number || tNum !== existing.term_number) {
+      const dup = db
+        .prepare('SELECT id FROM personal_plan_terms WHERE personal_plan_id = ? AND year_number = ? AND term_number = ? AND id != ?')
+        .get(existing.personal_plan_id, yNum, tNum, termId);
+      if (dup) {
+        res.status(409).json({ error: 'term_already_exists' });
+        return;
+      }
+    }
+
+    const nextTitle =
+      title !== undefined
+        ? String(title ?? '').trim().slice(0, 120) || `السنة ${yNum} · الفصل ${tNum}`
+        : existing.title;
+
+    db.prepare(
+      'UPDATE personal_plan_terms SET year_number = ?, term_number = ?, title = ?, sort_order = ? WHERE id = ?'
+    ).run(yNum, tNum, nextTitle, yNum * 10 + tNum, termId);
+    res.json({ ok: true });
+  });
+
+  router.delete('/plans/terms/:id', requireStudent, requireActiveSubscription, (req, res) => {
+    const authReq = req as AuthenticatedRequest;
+    const db = authReq.db;
+    const termId = Number(req.params.id);
+    if (!Number.isInteger(termId) || termId <= 0) {
+      res.status(400).json({ error: 'invalid_term_id' });
+      return;
+    }
+    const existing = db
+      .prepare(
+        `SELECT ppt.id
+         FROM personal_plan_terms ppt
+         JOIN personal_plans pp ON pp.id = ppt.personal_plan_id
+         JOIN academic_profiles ap ON ap.id = pp.academic_profile_id
+         WHERE ppt.id = ? AND ap.user_id = ?`
+      )
+      .get(termId, authReq.authUser!.id);
+    if (!existing) {
+      res.status(403).json({ error: 'term_not_found_or_forbidden' });
+      return;
+    }
+    db.prepare('DELETE FROM personal_plan_terms WHERE id = ?').run(termId);
+    res.json({ ok: true });
   });
 
   router.post('/plans/courses', requireStudent, requireActiveSubscription, (req, res) => {
@@ -580,18 +842,29 @@ export function createAcademicRouter(): Router {
       baselineTerm,
     } = req.body ?? {};
 
-    const numTarget = targetCredits !== null && targetCredits !== '' && targetCredits !== undefined ? Number(targetCredits) : null;
-    const numInitialComp =
-      initialCompletedCredits !== null && initialCompletedCredits !== '' && initialCompletedCredits !== undefined
-        ? Number(initialCompletedCredits)
-        : null;
-    const numInitGpa = initialGpa !== null && initialGpa !== '' && initialGpa !== undefined ? Number(initialGpa) : null;
-    const numInitGpaCreds =
-      initialGpaCredits !== null && initialGpaCredits !== '' && initialGpaCredits !== undefined ? Number(initialGpaCredits) : null;
+    const parseOptNum = (v: unknown) => (v !== null && v !== '' && v !== undefined ? Number(v) : null);
+    const numTarget = parseOptNum(targetCredits);
+    const numInitialComp = parseOptNum(initialCompletedCredits);
+    const numInitGpa = parseOptNum(initialGpa);
+    const numInitGpaCreds = parseOptNum(initialGpaCredits);
+    const numBaseYear = parseOptNum(baselineYear);
     const scale: GradingScale = gradingScale === 'gpa4' ? 'gpa4' : 'percentage';
+    const maxGpa = scale === 'gpa4' ? 4 : 100;
 
-    if ((numTarget !== null && numTarget <= 0) || (numInitialComp !== null && numInitialComp < 0)) {
+    if (
+      (numTarget !== null && (!Number.isFinite(numTarget) || numTarget <= 0 || numTarget > 400)) ||
+      (numInitialComp !== null && (!Number.isFinite(numInitialComp) || numInitialComp < 0 || numInitialComp > 400)) ||
+      (numInitGpaCreds !== null && (!Number.isFinite(numInitGpaCreds) || numInitGpaCreds < 0 || numInitGpaCreds > 400))
+    ) {
       res.status(400).json({ error: 'invalid_credits_value' });
+      return;
+    }
+    if (numInitGpa !== null && (!Number.isFinite(numInitGpa) || numInitGpa < 0 || numInitGpa > maxGpa)) {
+      res.status(400).json({ error: 'invalid_gpa_range' });
+      return;
+    }
+    if (numBaseYear !== null && (!Number.isInteger(numBaseYear) || numBaseYear < 2000 || numBaseYear > 2100)) {
+      res.status(400).json({ error: 'invalid_term_identifier' });
       return;
     }
 
@@ -616,8 +889,8 @@ export function createAcademicRouter(): Router {
       numInitGpa,
       numInitGpaCreds,
       scale,
-      baselineYear ? Number(baselineYear) : null,
-      baselineTerm ? String(baselineTerm).trim() : null,
+      numBaseYear,
+      baselineTerm ? String(baselineTerm).trim().slice(0, 40) : null,
       nowIso
     );
 
@@ -646,21 +919,38 @@ export function createAcademicRouter(): Router {
     } = req.body ?? {};
 
     const y = Number(academicYear);
-    const tc = String(termCode ?? '').trim();
+    const tc = String(termCode ?? '').trim().slice(0, 40);
     const state = trackingState === 'closed' ? 'closed' : 'open';
-    const reg = registeredCredits !== null && registeredCredits !== '' && registeredCredits !== undefined ? Number(registeredCredits) : null;
-    const comp = completedCredits !== null && completedCredits !== '' && completedCredits !== undefined ? Number(completedCredits) : null;
+    const parseOptNum = (v: unknown) => (v !== null && v !== '' && v !== undefined ? Number(v) : null);
+    const reg = parseOptNum(registeredCredits);
+    const comp = parseOptNum(completedCredits);
+    const semGpa = parseOptNum(semesterGpa);
+    const cumGpa = parseOptNum(cumulativeGpa);
+    const gpaCreds = parseOptNum(gpaCredits);
+    const cleanScale: GradingScale = gradingScale === 'gpa4' ? 'gpa4' : 'percentage';
+    const maxGpa = cleanScale === 'gpa4' ? 4 : 100;
 
     if (!Number.isInteger(y) || y < 2000 || y > 2100 || !tc) {
       res.status(400).json({ error: 'invalid_term_identifier' });
       return;
     }
-    if ((reg !== null && reg < 0) || (comp !== null && comp < 0)) {
+    if (
+      (reg !== null && (!Number.isFinite(reg) || reg < 0 || reg > 400)) ||
+      (comp !== null && (!Number.isFinite(comp) || comp < 0 || comp > 400)) ||
+      (gpaCreds !== null && (!Number.isFinite(gpaCreds) || gpaCreds < 0 || gpaCreds > 400))
+    ) {
       res.status(400).json({ error: 'negative_credits_forbidden' });
       return;
     }
     if (reg !== null && comp !== null && comp > reg) {
       res.status(400).json({ error: 'completed_exceeds_registered' });
+      return;
+    }
+    if (
+      (semGpa !== null && (!Number.isFinite(semGpa) || semGpa < 0 || semGpa > maxGpa)) ||
+      (cumGpa !== null && (!Number.isFinite(cumGpa) || cumGpa < 0 || cumGpa > maxGpa))
+    ) {
+      res.status(400).json({ error: 'invalid_gpa_range' });
       return;
     }
 
@@ -686,10 +976,10 @@ export function createAcademicRouter(): Router {
         state,
         reg,
         comp,
-        semesterGpa !== null && semesterGpa !== '' && semesterGpa !== undefined ? Number(semesterGpa) : null,
-        cumulativeGpa !== null && cumulativeGpa !== '' && cumulativeGpa !== undefined ? Number(cumulativeGpa) : null,
-        gpaCredits !== null && gpaCredits !== '' && gpaCredits !== undefined ? Number(gpaCredits) : null,
-        gradingScale === 'gpa4' ? 'gpa4' : 'percentage',
+        semGpa,
+        cumGpa,
+        gpaCreds,
+        cleanScale,
         nowIso,
         nowIso
       );
@@ -700,13 +990,18 @@ export function createAcademicRouter(): Router {
   router.patch('/progress/terms/:id', requireStudent, requireActiveSubscription, (req, res) => {
     const authReq = req as AuthenticatedRequest;
     const db = authReq.db;
+    const termId = Number(req.params.id);
+    if (!Number.isInteger(termId) || termId <= 0) {
+      res.status(400).json({ error: 'invalid_term_id' });
+      return;
+    }
     const termRow = db
       .prepare(
         `SELECT at.* FROM academic_terms at
          JOIN academic_profiles ap ON ap.id = at.academic_profile_id
          WHERE at.id = ? AND ap.user_id = ?`
       )
-      .get(Number(req.params.id), authReq.authUser!.id) as
+      .get(termId, authReq.authUser!.id) as
       | {
           id: number;
           tracking_state: 'open' | 'closed';
@@ -715,6 +1010,7 @@ export function createAcademicRouter(): Router {
           semester_gpa: number | null;
           cumulative_gpa: number | null;
           gpa_credits: number | null;
+          grading_scale: GradingScale;
         }
       | undefined;
 
@@ -725,20 +1021,22 @@ export function createAcademicRouter(): Router {
 
     const body = req.body ?? {};
     const state = body.trackingState === 'closed' ? 'closed' : body.trackingState === 'open' ? 'open' : termRow.tracking_state;
-    const reg =
-      body.registeredCredits !== undefined
-        ? body.registeredCredits === null || body.registeredCredits === ''
-          ? null
-          : Number(body.registeredCredits)
-        : termRow.registered_credits;
-    const comp =
-      body.completedCredits !== undefined
-        ? body.completedCredits === null || body.completedCredits === ''
-          ? null
-          : Number(body.completedCredits)
-        : termRow.completed_credits;
+    const nextField = (field: unknown, fallback: number | null) =>
+      field !== undefined ? (field === null || field === '' ? null : Number(field)) : fallback;
 
-    if ((reg !== null && reg < 0) || (comp !== null && comp < 0)) {
+    const reg = nextField(body.registeredCredits, termRow.registered_credits);
+    const comp = nextField(body.completedCredits, termRow.completed_credits);
+    const semGpa = nextField(body.semesterGpa, termRow.semester_gpa);
+    const cumGpa = nextField(body.cumulativeGpa, termRow.cumulative_gpa);
+    const gpaCreds = nextField(body.gpaCredits, termRow.gpa_credits);
+    const scale: GradingScale = body.gradingScale === 'gpa4' ? 'gpa4' : body.gradingScale === 'percentage' ? 'percentage' : termRow.grading_scale;
+    const maxGpa = scale === 'gpa4' ? 4 : 100;
+
+    if (
+      (reg !== null && (!Number.isFinite(reg) || reg < 0 || reg > 400)) ||
+      (comp !== null && (!Number.isFinite(comp) || comp < 0 || comp > 400)) ||
+      (gpaCreds !== null && (!Number.isFinite(gpaCreds) || gpaCreds < 0 || gpaCreds > 400))
+    ) {
       res.status(400).json({ error: 'negative_credits_forbidden' });
       return;
     }
@@ -746,19 +1044,27 @@ export function createAcademicRouter(): Router {
       res.status(400).json({ error: 'completed_exceeds_registered' });
       return;
     }
+    if (
+      (semGpa !== null && (!Number.isFinite(semGpa) || semGpa < 0 || semGpa > maxGpa)) ||
+      (cumGpa !== null && (!Number.isFinite(cumGpa) || cumGpa < 0 || cumGpa > maxGpa))
+    ) {
+      res.status(400).json({ error: 'invalid_gpa_range' });
+      return;
+    }
 
     db.prepare(
       `UPDATE academic_terms
        SET tracking_state = ?, registered_credits = ?, completed_credits = ?,
-           semester_gpa = ?, cumulative_gpa = ?, gpa_credits = ?, updated_at = ?
+           semester_gpa = ?, cumulative_gpa = ?, gpa_credits = ?, grading_scale = ?, updated_at = ?
        WHERE id = ?`
     ).run(
       state,
       reg,
       comp,
-      body.semesterGpa !== undefined ? (body.semesterGpa === null || body.semesterGpa === '' ? null : Number(body.semesterGpa)) : termRow.semester_gpa,
-      body.cumulativeGpa !== undefined ? (body.cumulativeGpa === null || body.cumulativeGpa === '' ? null : Number(body.cumulativeGpa)) : termRow.cumulative_gpa,
-      body.gpaCredits !== undefined ? (body.gpaCredits === null || body.gpaCredits === '' ? null : Number(body.gpaCredits)) : termRow.gpa_credits,
+      semGpa,
+      cumGpa,
+      gpaCreds,
+      scale,
       new Date().toISOString(),
       termRow.id
     );
@@ -769,18 +1075,23 @@ export function createAcademicRouter(): Router {
   router.delete('/progress/terms/:id', requireStudent, requireActiveSubscription, (req, res) => {
     const authReq = req as AuthenticatedRequest;
     const db = authReq.db;
+    const termId = Number(req.params.id);
+    if (!Number.isInteger(termId) || termId <= 0) {
+      res.status(400).json({ error: 'invalid_term_id' });
+      return;
+    }
     const termRow = db
       .prepare(
         `SELECT at.id FROM academic_terms at
          JOIN academic_profiles ap ON ap.id = at.academic_profile_id
          WHERE at.id = ? AND ap.user_id = ?`
       )
-      .get(Number(req.params.id), authReq.authUser!.id);
+      .get(termId, authReq.authUser!.id);
     if (!termRow) {
       res.status(403).json({ error: 'term_not_found_or_forbidden' });
       return;
     }
-    db.prepare('DELETE FROM academic_terms WHERE id = ?').run(Number(req.params.id));
+    db.prepare('DELETE FROM academic_terms WHERE id = ?').run(termId);
     res.json({ ok: true });
   });
 
@@ -798,6 +1109,23 @@ export function createAcademicRouter(): Router {
       items: itemsStmt.all(r.id),
     }));
     res.json({ history });
+  });
+
+  router.delete('/gpa/history/:id', requireStudent, requireActiveSubscription, (req, res) => {
+    const authReq = req as AuthenticatedRequest;
+    const calcId = Number(req.params.id);
+    if (!Number.isInteger(calcId) || calcId <= 0) {
+      res.status(400).json({ error: 'invalid_calculation_id' });
+      return;
+    }
+    const del = authReq.db
+      .prepare('DELETE FROM gpa_calculations WHERE id = ? AND user_id = ?')
+      .run(calcId, authReq.authUser!.id);
+    if (del.changes === 0) {
+      res.status(404).json({ error: 'calculation_not_found' });
+      return;
+    }
+    res.json({ ok: true });
   });
 
   router.post('/gpa/calculate', requireStudent, requireActiveSubscription, (req, res) => {

@@ -8,42 +8,25 @@ $navUrl = static fn(string $r): string => Security::e($baseUrl . '/index.php?rou
 <div class="row justify-content-center py-4">
   <div class="col-md-7 col-lg-5">
     <div class="masar-surface p-4 p-lg-5">
-      <?php if ($mode === 'mfa'): ?>
-        <h1 class="h5 fw-bold mb-2"><?= $isAr ? 'التحقق الثنائي للمشرف (TOTP)' : 'Admin TOTP Verification' ?></h1>
-        <p class="small text-muted mb-3"><?= $isAr ? 'أدخل رمز التحقق المكون من 6 أرقام.' : 'Enter the 6-digit verification code.' ?></p>
-        <?php if (!empty($previewCode)): ?>
-          <div class="alert alert-info small py-2">
-            <?= $isAr ? 'رمز التطوير الاختباري الحالي:' : 'Local Dev TOTP Preview:' ?>
-            <strong class="font-tabular ms-1"><?= Security::e($previewCode) ?></strong>
-          </div>
-        <?php endif; ?>
-        <form method="post" action="<?= $navUrl('admin-mfa') ?>" class="vstack gap-3">
-          <input type="hidden" name="_csrf" value="<?= Security::e($csrf) ?>">
-          <div>
-            <label class="form-label small fw-semibold"><?= $isAr ? 'الرمز السداسي' : '6-Digit Code' ?></label>
-            <input type="text" name="code" required maxlength="6" class="form-control font-tabular text-center fs-5" placeholder="000000">
-          </div>
-          <button type="submit" class="btn btn-masar-primary w-100"><?= $isAr ? 'تأكيد الدخول' : 'Verify & Enter Console' ?></button>
-        </form>
-      <?php elseif ($mode === 'register'): ?>
+      <?php if ($mode === 'register'): ?>
         <h1 class="h5 fw-bold mb-3"><?= Security::e(I18n::t('register', $locale)) ?></h1>
         <form method="post" action="<?= $navUrl('register') ?>" class="vstack gap-3">
           <input type="hidden" name="_csrf" value="<?= Security::e($csrf) ?>">
           <div>
             <label class="form-label small fw-semibold"><?= $isAr ? 'الاسم الكامل' : 'Full Name' ?></label>
-            <input type="text" name="full_name" required class="form-control">
+            <input type="text" name="full_name" required minlength="2" maxlength="160" class="form-control">
           </div>
           <div>
             <label class="form-label small fw-semibold"><?= $isAr ? 'البريد الإلكتروني' : 'Email' ?></label>
-            <input type="email" name="email" required class="form-control">
+            <input type="email" name="email" required maxlength="190" class="form-control" placeholder="student@university.edu">
           </div>
           <div>
-            <label class="form-label small fw-semibold"><?= $isAr ? 'كلمة المرور (15 حرفًا فأكثر)' : 'Password (min 15 chars)' ?></label>
-            <input type="password" name="password" required minlength="15" class="form-control">
+            <label class="form-label small fw-semibold"><?= $isAr ? 'كلمة المرور (8 أحرف فأكثر)' : 'Password (min 8 chars)' ?></label>
+            <input type="password" name="password" required minlength="8" class="form-control">
           </div>
           <div>
             <label class="form-label small fw-semibold"><?= $isAr ? 'تأكيد كلمة المرور' : 'Confirm Password' ?></label>
-            <input type="password" name="confirm_password" required minlength="15" class="form-control">
+            <input type="password" name="confirm_password" required minlength="8" class="form-control">
           </div>
           <div class="form-check small">
             <input class="form-check-input" type="checkbox" name="accept_terms" value="1" id="acceptTerms" required>
@@ -58,7 +41,7 @@ $navUrl = static fn(string $r): string => Security::e($baseUrl . '/index.php?rou
           <input type="hidden" name="_csrf" value="<?= Security::e($csrf) ?>">
           <div>
             <label class="form-label small fw-semibold"><?= $isAr ? 'البريد الإلكتروني' : 'Email' ?></label>
-            <input type="email" name="email" required class="form-control" placeholder="student1@masar.test">
+            <input type="email" name="email" required class="form-control" placeholder="student@university.edu">
           </div>
           <div>
             <label class="form-label small fw-semibold"><?= $isAr ? 'كلمة المرور' : 'Password' ?></label>
@@ -67,11 +50,6 @@ $navUrl = static fn(string $r): string => Security::e($baseUrl . '/index.php?rou
           <button type="submit" class="btn btn-masar-primary w-100"><?= Security::e(I18n::t('login', $locale)) ?></button>
           <a href="<?= $navUrl('auth&mode=register') ?>" class="btn btn-outline-secondary btn-sm w-100"><?= Security::e(I18n::t('register', $locale)) ?></a>
         </form>
-        <div class="mt-4 pt-3 border-top small text-muted">
-          <div class="fw-semibold mb-1"><?= $isAr ? 'حسابات Demo التجريبية (كلمة المرور للطلبة: Masar@Student2026!):' : 'Demo Test Accounts (Student PW: Masar@Student2026!):' ?></div>
-          <div class="font-tabular">student1@masar.test · student2@masar.test (Expired) · student3@masar.test (Nursing)</div>
-          <div class="font-tabular mt-1">admin@masar.test / Masar@Admin#2026!Dev</div>
-        </div>
       <?php endif; ?>
     </div>
   </div>

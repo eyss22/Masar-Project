@@ -15,11 +15,12 @@ import {
   type AuthenticatedRequest,
 } from '../security.ts';
 import { getCurrentAcademicProfile, getUserSubscriptionSummary, processDueScheduledJobs } from '../services/activityService.ts';
+import { deliverTransactionalEmail, isMailProviderConfigured } from '../services/mailService.ts';
 
 export function createAuthRouter(): Router {
   const router = Router();
 
-  router.post('/register', (req, res) => {
+  router.post('/register', async (req, res) => {
     const db = (req as AuthenticatedRequest).db;
     const { fullName, email, password, confirmPassword, locale } = req.body ?? {};
     const cleanName = String(fullName ?? '').trim();
@@ -85,18 +86,6 @@ export function createAuthRouter(): Router {
          VALUES (?, 'email_verify', ?, ?, ?)`
       ).run(newId, sha256Hex(rawVerifyToken), new Date(now.getTime() + 24 * 3600 * 1000).toISOString(), nowIso);
 
-      if (process.env.NODE_ENV !== 'production') {
-        db.prepare(
-          `INSERT INTO test_mailbox (recipient_email, purpose, subject, body_text, action_token, created_at)
-           VALUES (?, 'email_verify', 'Verify your MASAR email (Local Dev Mailbox)', ?, ?, ?)`
-        ).run(
-          cleanEmail,
-          `Welcome ${cleanName}. Use verification token: ${rawVerifyToken}`,
-          rawVerifyToken,
-          nowIso
-        );
-      }
-
       const sessExpires = new Date(now.getTime() + 7 * 24 * 3600 * 1000).toISOString();
       db.prepare(
         `INSERT INTO sessions (user_id, token_hash, session_version, mfa_verified, expires_at, created_at, last_seen_at)
@@ -112,6 +101,20 @@ export function createAuthRouter(): Router {
       return newId;
     });
 
+    try {
+      await deliverTransactionalEmail({
+        db,
+        recipientEmail: cleanEmail,
+        recipientName: cleanName,
+        purpose: 'email_verify',
+        subject: 'Verify your MASAR email',
+        bodyText: `Welcome ${cleanName}. Use verification token: ${rawVerifyToken}`,
+        actionToken: rawVerifyToken,
+      });
+    } catch {
+      // Email failure must not roll back committed account creation
+    }
+
     setSessionCookie(req, res, rawSessionToken);
     res.status(201).json({
       user: {
@@ -123,6 +126,7 @@ export function createAuthRouter(): Router {
         timezone: 'Asia/Gaza',
         emailVerified: false,
       },
+      mailConfigured: isMailProviderConfigured(),
     });
   });
 
@@ -214,7 +218,7 @@ export function createAuthRouter(): Router {
     res.json({ ok: true });
   });
 
-  router.post('/forgot-password', (req, res) => {
+  router.post('/forgot-password', async (req, res) => {
     const db = (req as AuthenticatedRequest).db;
     const cleanEmail = String(req.body?.email ?? '').trim().toLowerCase();
     const rl = checkRateLimit(db, `${req.ip}:${cleanEmail}`, 'forgot_password', 5, 300);
@@ -236,16 +240,27 @@ export function createAuthRouter(): Router {
          VALUES (?, 'password_reset', ?, ?, ?)`
       ).run(user.id, sha256Hex(rawToken), expiresIso, now.toISOString());
 
-      if (process.env.NODE_ENV !== 'production') {
-        db.prepare(
-          `INSERT INTO test_mailbox (recipient_email, purpose, subject, body_text, action_token, created_at)
-           VALUES (?, 'password_reset', 'MASAR Password Reset (Local Dev Mailbox)', ?, ?, ?)`
-        ).run(cleanEmail, `Reset token (valid 30 min): ${rawToken}`, rawToken, now.toISOString());
+      try {
+        await deliverTransactionalEmail({
+          db,
+          recipientEmail: cleanEmail,
+          recipientName: user.full_name,
+          purpose: 'password_reset',
+          subject: 'MASAR Password Reset',
+          bodyText: `Reset token (valid 30 min): ${rawToken}`,
+          actionToken: rawToken,
+        });
+      } catch {
+        // Maintain non-enumerating response regardless of mail transport failure
       }
     }
 
     // Non-enumerating generic response
-    res.json({ ok: true, message: 'If an account matches this email, recovery instructions have been issued.' });
+    res.json({
+      ok: true,
+      mailConfigured: isMailProviderConfigured(),
+      message: 'If an account matches this email, recovery instructions have been issued.',
+    });
   });
 
   router.post('/reset-password', (req, res) => {
@@ -338,7 +353,7 @@ export function createAuthRouter(): Router {
     res.json({ ok: true });
   });
 
-  router.post('/resend-verification', requireAuth, (req, res) => {
+  router.post('/resend-verification', requireAuth, async (req, res) => {
     const authReq = req as AuthenticatedRequest;
     const db = authReq.db;
     const user = authReq.authUser!;
@@ -358,13 +373,22 @@ export function createAuthRouter(): Router {
        VALUES (?, 'email_verify', ?, ?, ?)`
     ).run(user.id, sha256Hex(rawToken), new Date(now.getTime() + 24 * 3600 * 1000).toISOString(), now.toISOString());
 
-    if (process.env.NODE_ENV !== 'production') {
-      db.prepare(
-        `INSERT INTO test_mailbox (recipient_email, purpose, subject, body_text, action_token, created_at)
-         VALUES (?, 'email_verify', 'Verify your MASAR email (Local Dev Mailbox)', ?, ?, ?)`
-      ).run(user.email, `Verification token: ${rawToken}`, rawToken, now.toISOString());
+    let delivered = false;
+    try {
+      const mailRes = await deliverTransactionalEmail({
+        db,
+        recipientEmail: user.email,
+        recipientName: user.fullName,
+        purpose: 'email_verify',
+        subject: 'Verify your MASAR email',
+        bodyText: `Verification token: ${rawToken}`,
+        actionToken: rawToken,
+      });
+      delivered = mailRes.delivered;
+    } catch {
+      delivered = false;
     }
-    res.json({ ok: true });
+    res.json({ ok: true, delivered, mailConfigured: isMailProviderConfigured() });
   });
 
   // Dev/Test only local mailbox helper (blocked in production)

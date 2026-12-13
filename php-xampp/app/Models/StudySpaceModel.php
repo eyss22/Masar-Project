@@ -181,8 +181,9 @@ final class StudySpaceModel
 
     public function getQuestionBankSample(int $limit = 5): array
     {
-        $st = $this->pdo->prepare("SELECT * FROM question_bank WHERE status = 'published' ORDER BY id LIMIT ?");
-        $st->execute([$limit]);
+        $safeLimit = max(1, min(10, $limit));
+        $st = $this->pdo->prepare("SELECT * FROM question_bank WHERE status = 'published' ORDER BY id LIMIT {$safeLimit}");
+        $st->execute();
         $qs = $st->fetchAll();
         foreach ($qs as &$q) {
             $opt = $this->pdo->prepare('SELECT * FROM question_options WHERE question_id = ? ORDER BY sort_order');
@@ -190,5 +191,87 @@ final class StudySpaceModel
             $q['options'] = $opt->fetchAll();
         }
         return $qs;
+    }
+
+    public function submitQuizAttempt(int $userId, array $submittedQuestionIds, array $submittedAnswers): array
+    {
+        $cleanIds = array_values(array_unique(array_filter(
+            array_map('intval', $submittedQuestionIds),
+            static fn(int $id): bool => $id > 0
+        )));
+        if ($cleanIds === []) {
+            $cleanIds = array_values(array_unique(array_filter(
+                array_map('intval', array_keys($submittedAnswers)),
+                static fn(int $id): bool => $id > 0
+            )));
+        }
+        $cleanIds = array_slice($cleanIds, 0, 10);
+        if ($cleanIds === []) {
+            return ['attemptId' => 0, 'correct' => 0, 'total' => 0, 'score' => 0.0];
+        }
+
+        $placeholders = implode(',', array_fill(0, count($cleanIds), '?'));
+        $st = $this->pdo->prepare("SELECT * FROM question_bank WHERE id IN ({$placeholders}) AND status = 'published' ORDER BY id");
+        $st->execute($cleanIds);
+        $questions = $st->fetchAll();
+        $total = count($questions);
+        if ($total === 0) {
+            return ['attemptId' => 0, 'correct' => 0, 'total' => 0, 'score' => 0.0];
+        }
+
+        $now = Security::utcNow();
+        $this->pdo->beginTransaction();
+        try {
+            $insAttempt = $this->pdo->prepare(
+                "INSERT INTO quiz_attempts (user_id, context_label, started_at, completed_at, score, total_questions, correct_answers, status)
+                 VALUES (?, 'PHP Practice Quiz', ?, ?, 0, ?, 0, 'submitted')"
+            );
+            $insAttempt->execute([$userId, $now, $now, $total]);
+            $attemptId = (int)$this->pdo->lastInsertId();
+
+            $correct = 0;
+            $optStmt = $this->pdo->prepare('SELECT * FROM question_options WHERE question_id = ? ORDER BY sort_order');
+            $ansStmt = $this->pdo->prepare(
+                "INSERT INTO quiz_attempt_answers (attempt_id, question_id, snapshot_json, selected_option_id, is_correct)
+                 VALUES (?, ?, ?, ?, ?)"
+            );
+
+            foreach ($questions as $q) {
+                $qid = (int)$q['id'];
+                $optStmt->execute([$qid]);
+                $options = $optStmt->fetchAll();
+                $chosen = (int)($submittedAnswers[$qid] ?? 0);
+                $matchedOption = null;
+                $isCorrect = 0;
+                foreach ($options as $opt) {
+                    if ((int)$opt['id'] === $chosen) {
+                        $matchedOption = (int)$opt['id'];
+                        if ((int)$opt['is_correct'] === 1) {
+                            $isCorrect = 1;
+                            $correct++;
+                        }
+                        break;
+                    }
+                }
+                $snapshot = json_encode([
+                    'question_text_ar' => $q['question_text_ar'],
+                    'question_text_en' => $q['question_text_en'],
+                ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}';
+                $ansStmt->execute([$attemptId, $qid, $snapshot, $matchedOption, $isCorrect]);
+            }
+
+            $score = round(($correct / $total) * 100, 1);
+            $this->pdo->prepare('UPDATE quiz_attempts SET score = ?, correct_answers = ? WHERE id = ?')
+                ->execute([$score, $correct, $attemptId]);
+
+            $this->pdo->commit();
+            $this->awardActivityXp($userId, 'quiz_completed', 'quiz_' . $attemptId, 20);
+            return ['attemptId' => $attemptId, 'correct' => $correct, 'total' => $total, 'score' => $score];
+        } catch (\Throwable $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
     }
 }

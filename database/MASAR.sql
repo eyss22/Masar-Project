@@ -22,7 +22,10 @@ CREATE TABLE IF NOT EXISTS users (
   terms_version TEXT NOT NULL DEFAULT '1.0',
   terms_accepted_at TEXT NOT NULL,
   created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
+  updated_at TEXT NOT NULL,
+  must_change_password INTEGER NOT NULL DEFAULT 0,
+  password_changed_at TEXT NULL,
+  password_reset_by INTEGER NULL REFERENCES users(id) ON DELETE SET NULL
 );
 
 CREATE TABLE IF NOT EXISTS sessions (
@@ -44,6 +47,16 @@ CREATE TABLE IF NOT EXISTS account_tokens (
   token_hash TEXT NOT NULL UNIQUE,
   expires_at TEXT NOT NULL,
   used_at TEXT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS test_mailbox (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  recipient_email TEXT NOT NULL,
+  purpose TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  body_text TEXT NOT NULL,
+  action_token TEXT NULL,
   created_at TEXT NOT NULL
 );
 
@@ -167,6 +180,7 @@ CREATE TABLE IF NOT EXISTS academic_profiles (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS idx_academic_profiles_user ON academic_profiles(user_id, status);
 
 CREATE TABLE IF NOT EXISTS personal_plans (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -260,6 +274,18 @@ CREATE TABLE IF NOT EXISTS topics (
   sort_order INTEGER NOT NULL DEFAULT 1,
   status TEXT NOT NULL DEFAULT 'published' CHECK (status IN ('draft', 'published', 'archived'))
 );
+CREATE INDEX IF NOT EXISTS idx_topics_course ON topics(course_id, status, sort_order);
+
+CREATE TABLE IF NOT EXISTS library_categories (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  slug TEXT NOT NULL UNIQUE,
+  name_ar TEXT NOT NULL,
+  name_en TEXT NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 1,
+  is_default INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS resources (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -275,8 +301,37 @@ CREATE TABLE IF NOT EXISTS resources (
   source_metadata TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL DEFAULT 'published' CHECK (status IN ('draft', 'published', 'archived')),
   created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
+  updated_at TEXT NOT NULL,
+  description_ar TEXT NOT NULL DEFAULT '',
+  description_en TEXT NOT NULL DEFAULT '',
+  cover_path TEXT NULL,
+  scope_type TEXT NOT NULL DEFAULT 'all_students',
+  university_id INTEGER NULL REFERENCES universities(id) ON DELETE SET NULL,
+  college_id INTEGER NULL REFERENCES colleges(id) ON DELETE SET NULL,
+  academic_level INTEGER NULL,
+  semester_number INTEGER NULL,
+  view_count INTEGER NOT NULL DEFAULT 0,
+  download_count INTEGER NOT NULL DEFAULT 0,
+  category_id INTEGER NULL REFERENCES library_categories(id) ON DELETE SET NULL,
+  custom_audience_label TEXT NOT NULL DEFAULT ''
 );
+CREATE INDEX IF NOT EXISTS idx_resources_status_type ON resources(status, resource_type);
+CREATE INDEX IF NOT EXISTS idx_resources_targeting ON resources(status, resource_type, scope_type, university_id, college_id, academic_level, semester_number);
+CREATE INDEX IF NOT EXISTS idx_resources_category ON resources(category_id);
+
+CREATE TABLE IF NOT EXISTS resource_target_programs (
+  resource_id INTEGER NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
+  program_id INTEGER NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
+  PRIMARY KEY (resource_id, program_id)
+);
+CREATE INDEX IF NOT EXISTS idx_rtp_program ON resource_target_programs(program_id);
+
+CREATE TABLE IF NOT EXISTS resource_target_colleges (
+  resource_id INTEGER NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
+  college_id INTEGER NOT NULL REFERENCES colleges(id) ON DELETE CASCADE,
+  PRIMARY KEY (resource_id, college_id)
+);
+CREATE INDEX IF NOT EXISTS idx_rtc_college ON resource_target_colleges(college_id);
 
 CREATE TABLE IF NOT EXISTS topic_resources (
   topic_id INTEGER NOT NULL REFERENCES topics(id) ON DELETE CASCADE,
@@ -319,6 +374,7 @@ CREATE TABLE IF NOT EXISTS calendar_events (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS idx_calendar_user ON calendar_events(user_id, start_at, due_at);
 
 CREATE TABLE IF NOT EXISTS event_reminders (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -349,6 +405,7 @@ CREATE TABLE IF NOT EXISTS activity_log (
   created_at TEXT NOT NULL,
   UNIQUE (user_id, activity_type, source_key)
 );
+CREATE INDEX IF NOT EXISTS idx_activity_user_date ON activity_log(user_id, activity_date);
 
 CREATE TABLE IF NOT EXISTS skill_fields (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -473,6 +530,7 @@ CREATE TABLE IF NOT EXISTS notifications (
   created_at TEXT NOT NULL,
   UNIQUE (user_id, deduplication_key)
 );
+CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, read_at, created_at);
 
 CREATE TABLE IF NOT EXISTS scheduled_jobs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -486,6 +544,7 @@ CREATE TABLE IF NOT EXISTS scheduled_jobs (
   last_error TEXT NULL,
   completed_at TEXT NULL
 );
+CREATE INDEX IF NOT EXISTS idx_jobs_status_sched ON scheduled_jobs(status, scheduled_at);
 
 CREATE TABLE IF NOT EXISTS subscriptions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -538,6 +597,7 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   changes_json TEXT NOT NULL DEFAULT '{}',
   created_at TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS idx_audit_actor_time ON audit_logs(actor_user_id, created_at);
 
 CREATE TABLE IF NOT EXISTS user_requests (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

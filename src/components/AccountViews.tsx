@@ -156,7 +156,7 @@ export const NotificationsView: React.FC<{
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2 text-xs text-[#475569] mb-1.5">
-                      <span className="font-semibold text-[#1E3A5F]">
+                      <span className="font-semibold text-[#1D4ED8]">
                         {translateEnum('notificationType', n.notification_type, locale)}
                       </span>
                       <span>·</span>
@@ -230,6 +230,16 @@ export const ProfilePrivacyView: React.FC<{
 
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setFullName(user.fullName);
+    setPrefLocale(user.locale);
+    setTimezone(user.timezone || 'UTC');
+    setNotifyReminders(preferences?.notifyReminders ?? true);
+    setNotifyDailyGoal(preferences?.notifyDailyGoal ?? true);
+    setNotifySubscription(preferences?.notifySubscription ?? true);
+    setInterestsText((preferences?.interests ?? []).join(', '));
+  }, [user.fullName, user.locale, user.timezone, preferences]);
 
   const loadRequests = async () => {
     if (!isStudent) return;
@@ -474,9 +484,21 @@ export const ProfilePrivacyView: React.FC<{
               </div>
               <p className="text-xs text-[#475569] leading-relaxed">
                 {academicProfile
-                  ? isAr
-                    ? `${academicProfile.programNameAr ?? academicProfile.majorCustom ?? ''} · ${academicProfile.universityNameAr ?? academicProfile.universityCustom ?? ''}`
-                    : `${academicProfile.programNameEn ?? academicProfile.majorCustom ?? ''} · ${academicProfile.universityNameEn ?? academicProfile.universityCustom ?? ''}`
+                  ? [
+                      isAr
+                        ? academicProfile.universityNameAr ?? academicProfile.universityCustom
+                        : academicProfile.universityNameEn ?? academicProfile.universityCustom,
+                      isAr
+                        ? academicProfile.facultyNameAr ?? academicProfile.collegeNameAr ?? academicProfile.collegeCustom
+                        : academicProfile.facultyNameEn ?? academicProfile.collegeNameEn ?? academicProfile.collegeCustom,
+                      isAr ? academicProfile.departmentNameAr : academicProfile.departmentNameEn,
+                      isAr
+                        ? academicProfile.majorNameAr ?? academicProfile.programNameAr ?? academicProfile.majorCustom
+                        : academicProfile.majorNameEn ?? academicProfile.programNameEn ?? academicProfile.majorCustom,
+                      isAr ? academicProfile.degreeNameAr : academicProfile.degreeNameEn,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')
                   : isAr
                   ? 'لم يتم تحديد سياق أكاديمي بعد.'
                   : 'No academic context configured yet.'}
@@ -549,7 +571,7 @@ export const ProfilePrivacyView: React.FC<{
           <Surface className="lg:col-span-5">
             <form onSubmit={handleSubmitRequest} className="space-y-3">
               <h2 className="text-base font-bold text-[#0F172A] flex items-center gap-2">
-                <Send className="w-4 h-4 text-[#1E3A5F]" aria-hidden="true" />
+                <Send className="w-4 h-4 text-[#1D4ED8]" aria-hidden="true" />
                 <span>{isAr ? 'طلب دعم أو إضافة محتوى أو حذف حساب' : 'Support, Content or Deletion Request'}</span>
               </h2>
               <div>
@@ -596,7 +618,7 @@ export const ProfilePrivacyView: React.FC<{
               </div>
               <button
                 type="submit"
-                className="px-4 py-2 rounded-xl bg-[#1E3A5F] text-white text-xs font-semibold hover:bg-[#152A45] min-h-[40px]"
+                className="px-4 py-2 rounded-xl bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF] min-h-[44px] sm:min-h-[40px]"
               >
                 {isAr ? 'إرسال الطلب' : 'Submit Request'}
               </button>
@@ -617,7 +639,7 @@ export const ProfilePrivacyView: React.FC<{
                   <li key={r.id} className="py-3.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-sm font-semibold text-[#0F172A]">{r.subject}</span>
-                      <span className="text-xs font-semibold text-[#1E3A5F]">
+                      <span className="text-xs font-semibold text-[#1D4ED8]">
                         {translateEnum('requestType', r.request_type, locale)} · {translateEnum('status', r.status, locale)}
                       </span>
                     </div>
@@ -752,7 +774,7 @@ export const SubscriptionView: React.FC<{
         subtitle={strings.pricingSummary}
         action={
           <div className="text-end font-tabular">
-            <div className="text-2xl font-bold text-[#1E3A5F]">${data.monthlyPriceUsd} USD</div>
+            <div className="text-2xl font-bold text-[#1D4ED8]">${data.monthlyPriceUsd} USD</div>
             <div className="text-xs text-[#475569]">{isAr ? 'شهريًا بعد التجربة' : 'per month after trial'}</div>
           </div>
         }
@@ -808,7 +830,7 @@ export const SubscriptionView: React.FC<{
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <Surface className="lg:col-span-5 space-y-4">
           <div className="flex items-center gap-2 text-sm font-bold text-[#0F172A]">
-            <ShieldAlert className="w-4 h-4 text-[#D97706]" aria-hidden="true" />
+            <ShieldAlert className="w-4 h-4 text-[#B45309]" aria-hidden="true" />
             <span>
               {isAr ? 'محاكاة الدفع الاختبارية (بيئة تطوير فقط)' : 'Simulated Test Checkout (Dev / Test Only)'}
             </span>
@@ -857,7 +879,7 @@ export const SubscriptionView: React.FC<{
               <button
                 type="submit"
                 disabled={busy || !explicitConsent}
-                className="w-full py-2.5 rounded-xl bg-[#1E3A5F] text-white text-xs font-semibold hover:bg-[#152A45] disabled:opacity-50 min-h-[42px]"
+                className="w-full py-2.5 rounded-xl bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF] disabled:bg-slate-200 disabled:text-slate-600 disabled:cursor-not-allowed min-h-[44px] sm:min-h-[42px]"
               >
                 {busy
                   ? strings.loading
@@ -867,17 +889,32 @@ export const SubscriptionView: React.FC<{
               </button>
             </form>
           ) : (
-            <SubtleBanner tone="info">
-              {isAr
-                ? 'المحاكاة الاختبارية معطلة في بيئة الإنتاج. تواصل مع الدعم لتفعيل بوابة الدفع المعتمدة.'
-                : 'Simulated test checkout is disabled in production.'}
-            </SubtleBanner>
+            <div className="space-y-3">
+              <SubtleBanner tone="info">
+                {isAr
+                  ? 'المحاكاة الاختبارية معطلة في بيئة الإنتاج. يتم تفعيل وتمديد الاشتراكات حاليًا من خلال الإدارة.'
+                  : 'Simulated test checkout is disabled in production. Active renewals are processed by MASAR support.'}
+              </SubtleBanner>
+              {sub && (
+                <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#DCE6F2] text-xs space-y-1.5">
+                  <div className="font-semibold text-[#0F172A]">
+                    {isAr ? 'رقم مرجع الاشتراك للمراجعة مع الدعم:' : 'Subscription Reference ID for Support:'}{' '}
+                    <span dir="ltr" className="font-code text-[#1D4ED8]">SUB-{sub.subscriptionId}</span>
+                  </div>
+                  <p className="text-[#475569] leading-relaxed">
+                    {isAr
+                      ? 'لطلب التمديد أو التفعيل الفعلي، أرسل طلب دعم من صفحة الملف الشخصي واذكر رقم المرجع أعلاه.'
+                      : 'To request activation or extension, open Profile & Settings -> Support Requests and reference the ID above.'}
+                  </p>
+                </div>
+              )}
+            </div>
           )}
         </Surface>
 
         <Surface className="lg:col-span-7">
           <h2 className="text-base font-bold text-[#0F172A] mb-4 flex items-center gap-2">
-            <CreditCard className="w-4 h-4 text-[#1E3A5F]" aria-hidden="true" />
+            <CreditCard className="w-4 h-4 text-[#1D4ED8]" aria-hidden="true" />
             <span>{isAr ? 'سجل المعاملات الاختبارية' : 'Subscription Transactions'}</span>
           </h2>
           {data.transactions.length === 0 ? (
@@ -1036,7 +1073,7 @@ export const ForcePasswordChangeView: React.FC<{
           <button
             type="submit"
             disabled={busy}
-            className="w-full py-3 rounded-xl bg-[#1D4ED8] text-white text-sm font-semibold hover:bg-[#1E40AF] disabled:opacity-60 min-h-[44px]"
+            className="w-full py-3 rounded-xl bg-[#1D4ED8] text-white text-sm font-semibold hover:bg-[#1E40AF] disabled:bg-slate-200 disabled:text-slate-600 disabled:cursor-not-allowed min-h-[44px]"
           >
             {busy
               ? isAr

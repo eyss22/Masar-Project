@@ -16,6 +16,11 @@ import {
   validateNewPassword,
   type AuthenticatedRequest,
 } from '../security.ts';
+import { seedPalestinianCatalog } from '../palestinianCatalog.ts';
+
+function escapeLikePattern(raw: string): string {
+  return raw.replace(/[\\%_]/g, '\\$&');
+}
 
 function normalizeBookScope(
   raw: unknown
@@ -188,9 +193,48 @@ export function createAdminRouter(): Router {
     });
   });
 
-  // ADM-02 User Accounts (status management + secure password management)
+  // ADM-02 User Accounts (query/filter + status + secure password management)
   router.get('/users', (req, res) => {
     const db = (req as AuthenticatedRequest).db;
+    const q = String(req.query.q ?? '').trim();
+    const role = String(req.query.role ?? '').trim();
+    const status = String(req.query.status ?? '').trim();
+    const subscription = String(req.query.subscription ?? '').trim();
+    const nowIso = new Date().toISOString();
+
+    const conditions: string[] = [];
+    const params: Array<string | number> = [];
+
+    if (q) {
+      const pattern = `%${escapeLikePattern(q.toLowerCase())}%`;
+      if (/^\d+$/.test(q)) {
+        conditions.push("(LOWER(u.full_name) LIKE ? ESCAPE '\\' OR LOWER(u.email) LIKE ? ESCAPE '\\' OR u.id = ?)");
+        params.push(pattern, pattern, Number(q));
+      } else {
+        conditions.push("(LOWER(u.full_name) LIKE ? ESCAPE '\\' OR LOWER(u.email) LIKE ? ESCAPE '\\')");
+        params.push(pattern, pattern);
+      }
+    }
+    if (role === 'student' || role === 'super_admin') {
+      conditions.push('u.role = ?');
+      params.push(role);
+    }
+    if (status === 'active' || status === 'suspended') {
+      conditions.push('u.status = ?');
+      params.push(status);
+    }
+    if (subscription === 'paid') {
+      conditions.push("u.role = 'student' AND s.paid_until IS NOT NULL AND s.paid_until > ?");
+      params.push(nowIso);
+    } else if (subscription === 'trial') {
+      conditions.push("u.role = 'student' AND s.trial_ends_at > ? AND (s.paid_until IS NULL OR s.paid_until <= ?)");
+      params.push(nowIso, nowIso);
+    } else if (subscription === 'expired') {
+      conditions.push("u.role = 'student' AND (s.trial_ends_at IS NULL OR s.trial_ends_at <= ?) AND (s.paid_until IS NULL OR s.paid_until <= ?)");
+      params.push(nowIso, nowIso);
+    }
+
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
     const users = db
       .prepare(
         `SELECT u.id, u.full_name, u.email, u.role, u.status, u.email_verified_at, u.locale,
@@ -198,9 +242,10 @@ export function createAdminRouter(): Router {
                 s.trial_ends_at, s.paid_until
          FROM users u
          LEFT JOIN subscriptions s ON s.user_id = u.id
+         ${whereClause}
          ORDER BY u.id ASC`
       )
-      .all();
+      .all(...params);
     res.json({ users });
   });
 
@@ -208,6 +253,10 @@ export function createAdminRouter(): Router {
     const authReq = req as unknown as AuthenticatedRequest;
     const db = authReq.db;
     const targetId = Number(req.params.id);
+    if (!Number.isInteger(targetId) || targetId <= 0) {
+      res.status(400).json({ error: 'invalid_user_id' });
+      return;
+    }
     const { status } = req.body ?? {};
     if (status !== 'active' && status !== 'suspended') {
       res.status(400).json({ error: 'invalid_status' });
@@ -224,6 +273,10 @@ export function createAdminRouter(): Router {
       res.status(404).json({ error: 'user_not_found' });
       return;
     }
+    if (target.role === 'super_admin') {
+      res.status(403).json({ error: 'cannot_modify_higher_or_equal_role' });
+      return;
+    }
 
     runInTransaction(db, () => {
       db.prepare('UPDATE users SET status = ?, session_version = session_version + 1, updated_at = ? WHERE id = ?').run(
@@ -235,6 +288,151 @@ export function createAdminRouter(): Router {
         db.prepare('DELETE FROM sessions WHERE user_id = ?').run(targetId);
       }
       auditLog(db, authReq.authUser!.id, `user_status_${status}`, 'user', targetId, { status });
+    });
+
+    res.json({ ok: true });
+  });
+
+  // Manual Admin Subscription Activation / Extension / Expiry (for production payments or support overrides)
+  router.post('/users/:id/subscription', (req, res) => {
+    const authReq = req as unknown as AuthenticatedRequest;
+    const db = authReq.db;
+    const targetId = Number(req.params.id);
+    if (!Number.isInteger(targetId) || targetId <= 0) {
+      res.status(400).json({ error: 'invalid_user_id' });
+      return;
+    }
+
+    const target = db
+      .prepare('SELECT id, role FROM users WHERE id = ?')
+      .get(targetId) as { id: number; role: string } | undefined;
+    if (!target) {
+      res.status(404).json({ error: 'user_not_found' });
+      return;
+    }
+    if (target.role === 'super_admin') {
+      res.status(403).json({ error: 'cannot_modify_higher_or_equal_role' });
+      return;
+    }
+
+    const { action, days, note } = req.body ?? {};
+    if (action !== 'extend' && action !== 'expire') {
+      res.status(400).json({ error: 'invalid_subscription_action' });
+      return;
+    }
+
+    const cleanDays = days === undefined ? 30 : Number(days);
+    if (action === 'extend' && (!Number.isInteger(cleanDays) || cleanDays < 1 || cleanDays > 3650)) {
+      res.status(400).json({ error: 'invalid_subscription_days' });
+      return;
+    }
+
+    const sub = db
+      .prepare('SELECT id, trial_ends_at, paid_until FROM subscriptions WHERE user_id = ?')
+      .get(targetId) as { id: number; trial_ends_at: string; paid_until: string | null } | undefined;
+    if (!sub) {
+      res.status(404).json({ error: 'subscription_not_found' });
+      return;
+    }
+
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const cleanNote = note ? String(note).trim().slice(0, 200) : '';
+
+    const updated = runInTransaction(db, () => {
+      if (action === 'extend') {
+        const baseMs = Math.max(
+          now.getTime(),
+          sub.paid_until ? Date.parse(sub.paid_until) : 0,
+          Date.parse(sub.trial_ends_at)
+        );
+        const newPaidUntil = new Date(baseMs + cleanDays * 24 * 3600 * 1000).toISOString();
+        db.prepare('UPDATE subscriptions SET paid_until = ?, updated_at = ? WHERE id = ?').run(newPaidUntil, nowIso, sub.id);
+        db.prepare(
+          `INSERT INTO payment_transactions
+           (subscription_id, provider, provider_transaction_id, idempotency_key, transaction_type, amount, currency, status, is_simulated, paid_at, created_at)
+           VALUES (?, 'admin_manual', ?, ?, 'charge', 0, 'USD', 'succeeded', 0, ?, ?)`
+        ).run(
+          sub.id,
+          `ADM-${crypto.randomBytes(5).toString('hex').toUpperCase()}`,
+          `admin-sub-${targetId}-${crypto.randomUUID()}`,
+          nowIso,
+          nowIso
+        );
+        db.prepare(
+          `INSERT INTO notifications
+           (user_id, notification_type, title_ar, title_en, message_ar, message_en, action_url, deduplication_key, created_at)
+           VALUES (?, 'subscription', 'تم تفعيل اشتراكك يدويًا', 'Subscription Activated', ?, ?, '/subscription', ?, ?)`
+        ).run(
+          targetId,
+          `تم تمديد وصولك في منصة مسار لمدة ${cleanDays} يومًا بواسطة الإدارة.`,
+          `Your MASAR subscription access has been extended for ${cleanDays} days by support.`,
+          `admin-ext-${targetId}-${crypto.randomUUID()}`,
+          nowIso
+        );
+        auditLog(db, authReq.authUser!.id, 'admin_subscription_extended', 'subscription', sub.id, {
+          targetUserId: targetId,
+          days: cleanDays,
+          paidUntil: newPaidUntil,
+          note: cleanNote,
+        });
+        return { paidUntil: newPaidUntil, trialEndsAt: sub.trial_ends_at };
+      } else {
+        const nextTrialEnds = Date.parse(sub.trial_ends_at) > now.getTime() ? nowIso : sub.trial_ends_at;
+        db.prepare('UPDATE subscriptions SET trial_ends_at = ?, paid_until = ?, updated_at = ? WHERE id = ?').run(
+          nextTrialEnds,
+          nowIso,
+          nowIso,
+          sub.id
+        );
+        auditLog(db, authReq.authUser!.id, 'admin_subscription_expired', 'subscription', sub.id, {
+          targetUserId: targetId,
+          note: cleanNote,
+        });
+        return { paidUntil: nowIso, trialEndsAt: nextTrialEnds };
+      }
+    });
+
+    res.json({ ok: true, action, ...updated });
+  });
+
+  // Real Account Erasure (used for account_deletion requests or admin cleanup; preserves anonymized audit event)
+  router.delete('/users/:id', (req, res) => {
+    const authReq = req as unknown as AuthenticatedRequest;
+    const db = authReq.db;
+    const targetId = Number(req.params.id);
+    if (!Number.isInteger(targetId) || targetId <= 0) {
+      res.status(400).json({ error: 'invalid_user_id' });
+      return;
+    }
+    if (targetId === authReq.authUser!.id) {
+      res.status(400).json({ error: 'cannot_delete_self' });
+      return;
+    }
+    const target = db
+      .prepare('SELECT id, role FROM users WHERE id = ?')
+      .get(targetId) as { id: number; role: string } | undefined;
+    if (!target) {
+      res.status(404).json({ error: 'user_not_found' });
+      return;
+    }
+    if (target.role === 'super_admin') {
+      res.status(403).json({ error: 'cannot_modify_higher_or_equal_role' });
+      return;
+    }
+
+    runInTransaction(db, () => {
+      db.prepare('DELETE FROM sessions WHERE user_id = ?').run(targetId);
+      db.prepare(
+        `DELETE FROM payment_transactions
+         WHERE original_transaction_id IS NOT NULL
+           AND subscription_id IN (SELECT id FROM subscriptions WHERE user_id = ?)`
+      ).run(targetId);
+      db.prepare('DELETE FROM users WHERE id = ?').run(targetId);
+      auditLog(db, authReq.authUser!.id, 'user_deleted', 'user', targetId, {
+        role: target.role,
+        erasedPii: true,
+      });
     });
 
     res.json({ ok: true });
@@ -325,6 +523,8 @@ export function createAdminRouter(): Router {
   // ADM-03..06 Directory, Reference Plans, Library CRUD
   router.get('/catalog', (req, res) => {
     const db = (req as unknown as AuthenticatedRequest).db;
+    const limit = Math.min(500, Math.max(1, Number(req.query.limit ?? 500) || 500));
+    const offset = Math.max(0, Number(req.query.offset ?? 0) || 0);
     const rawBooks = db
       .prepare(
         `SELECT r.id, r.title_ar, r.title_en, r.description_ar, r.description_en,
@@ -343,14 +543,22 @@ export function createAdminRouter(): Router {
          LEFT JOIN colleges c ON c.id = r.college_id
          WHERE r.resource_type = 'book'
          ORDER BY r.id DESC
-         LIMIT 250`
+         LIMIT ? OFFSET ?`
       )
-      .all() as Array<Record<string, unknown>>;
+      .all(limit, offset) as Array<Record<string, unknown>>;
 
     res.json({
       countries: db.prepare('SELECT * FROM countries ORDER BY id').all(),
       universities: db.prepare('SELECT * FROM universities ORDER BY id').all(),
-      colleges: db.prepare('SELECT * FROM colleges ORDER BY id').all(),
+      colleges: db
+        .prepare(
+          `SELECT c.*, u.name_ar AS university_name_ar, u.name_en AS university_name_en,
+                  (SELECT COUNT(*) FROM programs p WHERE p.college_id = c.id) AS program_count
+           FROM colleges c
+           JOIN universities u ON u.id = c.university_id
+           ORDER BY c.university_id ASC, c.id ASC`
+        )
+        .all(),
       degrees: db.prepare('SELECT * FROM academic_degrees ORDER BY id').all(),
       programs: db.prepare('SELECT * FROM programs ORDER BY id').all(),
       referencePlans: db.prepare('SELECT * FROM reference_plans ORDER BY id DESC').all(),
@@ -372,9 +580,9 @@ export function createAdminRouter(): Router {
                   (SELECT tr.topic_id FROM topic_resources tr WHERE tr.resource_id = r.id LIMIT 1) AS topic_id
            FROM resources r
            ORDER BY r.id DESC
-           LIMIT 250`
+           LIMIT ? OFFSET ?`
         )
-        .all(),
+        .all(limit, offset),
       libraryCategories: db
         .prepare(
           `SELECT lc.*,
@@ -391,18 +599,54 @@ export function createAdminRouter(): Router {
     const authReq = req as unknown as AuthenticatedRequest;
     const db = authReq.db;
     const { countryId, nameAr, nameEn, sourceNote, status } = req.body ?? {};
-    if (!countryId || !nameAr || !nameEn) {
+    const cleanAr = String(nameAr ?? '').trim();
+    const cleanEn = String(nameEn ?? '').trim();
+    if (!cleanAr || !cleanEn) {
       res.status(400).json({ error: 'missing_required_fields' });
       return;
     }
-    const cleanAr = String(nameAr).trim();
-    const cleanEn = String(nameEn).trim();
+
+    let resolvedCountryId: number | null = null;
+    const hasCustomCountry = countryId !== undefined && countryId !== null && String(countryId).trim() !== '';
+    if (hasCustomCountry) {
+      const candidateId = Number(countryId);
+      if (!Number.isInteger(candidateId) || candidateId <= 0) {
+        res.status(400).json({ error: 'invalid_country' });
+        return;
+      }
+      const countryRow = db.prepare('SELECT id FROM countries WHERE id = ?').get(candidateId) as { id: number } | undefined;
+      if (countryRow) {
+        resolvedCountryId = countryRow.id;
+      } else {
+        const totalCountries = (db.prepare('SELECT COUNT(*) AS c FROM countries').get() as { c: number }).c;
+        if (totalCountries === 0 && candidateId === 1) {
+          const seededCountry = db
+            .prepare("INSERT INTO countries (code, name_ar, name_en, status) VALUES ('PS', 'فلسطين', 'Palestine', 'published')")
+            .run();
+          resolvedCountryId = Number(seededCountry.lastInsertRowid);
+        } else {
+          res.status(400).json({ error: 'invalid_country' });
+          return;
+        }
+      }
+    } else {
+      const firstCountry = db.prepare('SELECT id FROM countries ORDER BY id ASC LIMIT 1').get() as { id: number } | undefined;
+      if (firstCountry) {
+        resolvedCountryId = firstCountry.id;
+      } else {
+        const seededCountry = db
+          .prepare("INSERT INTO countries (code, name_ar, name_en, status) VALUES ('PS', 'فلسطين', 'Palestine', 'published')")
+          .run();
+        resolvedCountryId = Number(seededCountry.lastInsertRowid);
+      }
+    }
+
     const dup = db
       .prepare(
         `SELECT id FROM universities
          WHERE country_id = ? AND (LOWER(TRIM(name_ar)) = LOWER(?) OR LOWER(TRIM(name_en)) = LOWER(?))`
       )
-      .get(Number(countryId), cleanAr, cleanEn);
+      .get(resolvedCountryId, cleanAr, cleanEn);
     if (dup) {
       res.status(409).json({ error: 'duplicate_catalog_entry' });
       return;
@@ -410,32 +654,97 @@ export function createAdminRouter(): Router {
     const cleanStatus = ['draft', 'published', 'archived'].includes(status) ? status : 'draft';
     const ins = db
       .prepare('INSERT INTO universities (country_id, name_ar, name_en, source_note, status) VALUES (?, ?, ?, ?, ?)')
-      .run(Number(countryId), cleanAr, cleanEn, sourceNote ? String(sourceNote).trim() : null, cleanStatus);
-    auditLog(db, authReq.authUser!.id, 'university_created', 'university', Number(ins.lastInsertRowid), { nameEn: cleanEn, status: cleanStatus });
+      .run(resolvedCountryId, cleanAr, cleanEn, sourceNote ? String(sourceNote).trim() : null, cleanStatus);
+    auditLog(db, authReq.authUser!.id, 'university_created', 'university', Number(ins.lastInsertRowid), {
+      nameEn: cleanEn,
+      status: cleanStatus,
+    });
     res.status(201).json({ id: Number(ins.lastInsertRowid) });
+  });
+
+  router.post('/catalog/seed-palestine', (req, res) => {
+    const authReq = req as unknown as AuthenticatedRequest;
+    const db = authReq.db;
+    const summary = runInTransaction(db, () => {
+      const result = seedPalestinianCatalog(db);
+      auditLog(db, authReq.authUser!.id, 'palestine_catalog_synced', 'catalog', 'PS', {
+        universitiesInserted: result.universitiesInserted,
+        collegesInserted: result.collegesInserted,
+        programsInserted: result.programsInserted,
+      });
+      return result;
+    });
+    res.json({
+      ok: true,
+      universitiesInserted: summary.universitiesInserted,
+      collegesInserted: summary.collegesInserted,
+      programsInserted: summary.programsInserted,
+    });
+  });
+
+  router.get('/colleges', (req, res) => {
+    const db = (req as AuthenticatedRequest).db;
+    const q = String(req.query.q ?? '').trim().toLowerCase();
+    const universityIdRaw = String(req.query.universityId ?? '').trim();
+    const status = String(req.query.status ?? '').trim();
+    const conditions: string[] = [];
+    const params: Array<string | number> = [];
+
+    if (universityIdRaw) {
+      const uniId = Number(universityIdRaw);
+      if (Number.isInteger(uniId) && uniId > 0) {
+        conditions.push('c.university_id = ?');
+        params.push(uniId);
+      }
+    }
+    if (q) {
+      const pattern = `%${escapeLikePattern(q)}%`;
+      conditions.push(
+        "(LOWER(c.name_ar) LIKE ? ESCAPE '\\' OR LOWER(c.name_en) LIKE ? ESCAPE '\\' OR LOWER(u.name_ar) LIKE ? ESCAPE '\\' OR LOWER(u.name_en) LIKE ? ESCAPE '\\')"
+      );
+      params.push(pattern, pattern, pattern, pattern);
+    }
+    if (['draft', 'published', 'archived'].includes(status)) {
+      conditions.push('c.status = ?');
+      params.push(status);
+    }
+
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    const colleges = db
+      .prepare(
+        `SELECT c.*, u.name_ar AS university_name_ar, u.name_en AS university_name_en,
+                (SELECT COUNT(*) FROM programs p WHERE p.college_id = c.id) AS program_count
+         FROM colleges c
+         JOIN universities u ON u.id = c.university_id
+         ${whereClause}
+         ORDER BY c.university_id ASC, c.id ASC`
+      )
+      .all(...params);
+    res.json({ colleges });
   });
 
   router.post('/colleges', (req, res) => {
     const authReq = req as unknown as AuthenticatedRequest;
     const db = authReq.db;
     const { universityId, nameAr, nameEn, status } = req.body ?? {};
-    if (!universityId || !nameAr || !nameEn) {
+    const uniIdNum = Number(universityId);
+    const cleanAr = String(nameAr ?? '').trim();
+    const cleanEn = String(nameEn ?? '').trim();
+    if (!Number.isInteger(uniIdNum) || uniIdNum <= 0 || !cleanAr || !cleanEn) {
       res.status(400).json({ error: 'missing_required_fields' });
       return;
     }
-    const uni = db.prepare('SELECT id FROM universities WHERE id = ?').get(Number(universityId));
+    const uni = db.prepare('SELECT id FROM universities WHERE id = ?').get(uniIdNum);
     if (!uni) {
       res.status(400).json({ error: 'invalid_university' });
       return;
     }
-    const cleanAr = String(nameAr).trim();
-    const cleanEn = String(nameEn).trim();
     const dup = db
       .prepare(
         `SELECT id FROM colleges
          WHERE university_id = ? AND (LOWER(TRIM(name_ar)) = LOWER(?) OR LOWER(TRIM(name_en)) = LOWER(?))`
       )
-      .get(Number(universityId), cleanAr, cleanEn);
+      .get(uniIdNum, cleanAr, cleanEn);
     if (dup) {
       res.status(409).json({ error: 'duplicate_catalog_entry' });
       return;
@@ -443,9 +752,74 @@ export function createAdminRouter(): Router {
     const cleanStatus = ['draft', 'published', 'archived'].includes(status) ? status : 'published';
     const ins = db
       .prepare('INSERT INTO colleges (university_id, name_ar, name_en, status) VALUES (?, ?, ?, ?)')
-      .run(Number(universityId), cleanAr, cleanEn, cleanStatus);
-    auditLog(db, authReq.authUser!.id, 'college_created', 'college', Number(ins.lastInsertRowid), { universityId, nameEn: cleanEn });
+      .run(uniIdNum, cleanAr, cleanEn, cleanStatus);
+    auditLog(db, authReq.authUser!.id, 'college_created', 'college', Number(ins.lastInsertRowid), {
+      universityId: uniIdNum,
+      nameEn: cleanEn,
+    });
     res.status(201).json({ id: Number(ins.lastInsertRowid) });
+  });
+
+  router.patch('/colleges/:id/status', (req, res) => {
+    const authReq = req as unknown as AuthenticatedRequest;
+    const colId = Number(req.params.id);
+    if (!Number.isInteger(colId) || colId <= 0) {
+      res.status(400).json({ error: 'invalid_college_id' });
+      return;
+    }
+    const { status } = req.body ?? {};
+    if (!['draft', 'published', 'archived'].includes(status)) {
+      res.status(400).json({ error: 'invalid_status' });
+      return;
+    }
+    const upd = authReq.db.prepare('UPDATE colleges SET status = ? WHERE id = ?').run(status, colId);
+    if (upd.changes === 0) {
+      res.status(404).json({ error: 'college_not_found' });
+      return;
+    }
+    auditLog(authReq.db, authReq.authUser!.id, 'college_status_changed', 'college', colId, { status });
+    res.json({ ok: true });
+  });
+
+  router.delete('/colleges/:id', (req, res) => {
+    const authReq = req as unknown as AuthenticatedRequest;
+    const db = authReq.db;
+    const colId = Number(req.params.id);
+    if (!Number.isInteger(colId) || colId <= 0) {
+      res.status(400).json({ error: 'invalid_college_id' });
+      return;
+    }
+    const existing = db.prepare('SELECT id, university_id, name_en FROM colleges WHERE id = ?').get(colId) as
+      | { id: number; university_id: number; name_en: string }
+      | undefined;
+    if (!existing) {
+      res.status(404).json({ error: 'college_not_found' });
+      return;
+    }
+    const enrolled = db
+      .prepare(
+        `SELECT 1 FROM academic_profiles ap
+         JOIN programs p ON p.id = ap.program_id
+         WHERE p.college_id = ?
+         LIMIT 1`
+      )
+      .get(colId);
+    if (enrolled) {
+      res.status(409).json({ error: 'college_has_enrolled_students' });
+      return;
+    }
+
+    runInTransaction(db, () => {
+      db.prepare('UPDATE resources SET college_id = NULL WHERE college_id = ?').run(colId);
+      db.prepare('DELETE FROM reference_plans WHERE program_id IN (SELECT id FROM programs WHERE college_id = ?)').run(colId);
+      db.prepare('DELETE FROM programs WHERE college_id = ?').run(colId);
+      db.prepare('DELETE FROM colleges WHERE id = ?').run(colId);
+      auditLog(db, authReq.authUser!.id, 'college_deleted', 'college', colId, {
+        universityId: existing.university_id,
+        nameEn: existing.name_en,
+      });
+    });
+    res.json({ ok: true });
   });
 
   router.post('/programs', (req, res) => {
@@ -482,16 +856,97 @@ export function createAdminRouter(): Router {
     res.status(201).json({ id: Number(ins.lastInsertRowid) });
   });
 
+  router.get('/universities', (req, res) => {
+    const db = (req as AuthenticatedRequest).db;
+    const q = String(req.query.q ?? '').trim().toLowerCase();
+    const status = String(req.query.status ?? '').trim();
+    const conditions: string[] = [];
+    const params: Array<string> = [];
+    if (q) {
+      const pattern = `%${escapeLikePattern(q)}%`;
+      conditions.push("(LOWER(name_ar) LIKE ? ESCAPE '\\' OR LOWER(name_en) LIKE ? ESCAPE '\\')");
+      params.push(pattern, pattern);
+    }
+    if (['draft', 'published', 'archived'].includes(status)) {
+      conditions.push('status = ?');
+      params.push(status);
+    }
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    const universities = db.prepare(`SELECT * FROM universities ${whereClause} ORDER BY id ASC`).all(...params);
+    res.json({ universities });
+  });
+
   router.patch('/universities/:id/status', (req, res) => {
     const authReq = req as unknown as AuthenticatedRequest;
     const db = authReq.db;
+    const uniId = Number(req.params.id);
+    if (!Number.isInteger(uniId) || uniId <= 0) {
+      res.status(400).json({ error: 'invalid_university_id' });
+      return;
+    }
     const { status } = req.body ?? {};
     if (!['draft', 'published', 'archived'].includes(status)) {
       res.status(400).json({ error: 'invalid_status' });
       return;
     }
-    db.prepare('UPDATE universities SET status = ? WHERE id = ?').run(status, Number(req.params.id));
-    auditLog(authReq.db, authReq.authUser!.id, 'university_status_changed', 'university', Number(req.params.id), { status });
+    const upd = db.prepare('UPDATE universities SET status = ? WHERE id = ?').run(status, uniId);
+    if (upd.changes === 0) {
+      res.status(404).json({ error: 'university_not_found' });
+      return;
+    }
+    auditLog(authReq.db, authReq.authUser!.id, 'university_status_changed', 'university', uniId, { status });
+    res.json({ ok: true });
+  });
+
+  router.delete('/universities/:id', (req, res) => {
+    const authReq = req as unknown as AuthenticatedRequest;
+    const db = authReq.db;
+    const uniId = Number(req.params.id);
+    if (!Number.isInteger(uniId) || uniId <= 0) {
+      res.status(400).json({ error: 'invalid_university_id' });
+      return;
+    }
+    const existing = db.prepare('SELECT id, name_en FROM universities WHERE id = ?').get(uniId) as
+      | { id: number; name_en: string }
+      | undefined;
+    if (!existing) {
+      res.status(404).json({ error: 'university_not_found' });
+      return;
+    }
+    const enrolled = db
+      .prepare(
+        `SELECT 1 FROM academic_profiles ap
+         JOIN programs p ON p.id = ap.program_id
+         JOIN colleges c ON c.id = p.college_id
+         WHERE c.university_id = ?
+         LIMIT 1`
+      )
+      .get(uniId);
+    if (enrolled) {
+      res.status(409).json({ error: 'university_has_enrolled_students' });
+      return;
+    }
+
+    runInTransaction(db, () => {
+      db.prepare('UPDATE resources SET university_id = NULL WHERE university_id = ?').run(uniId);
+      db.prepare(
+        'UPDATE resources SET college_id = NULL WHERE college_id IN (SELECT id FROM colleges WHERE university_id = ?)'
+      ).run(uniId);
+      db.prepare(
+        `DELETE FROM reference_plans WHERE program_id IN (
+           SELECT p.id FROM programs p
+           JOIN colleges c ON c.id = p.college_id
+           WHERE c.university_id = ?
+         )`
+      ).run(uniId);
+      db.prepare(
+        'DELETE FROM programs WHERE college_id IN (SELECT id FROM colleges WHERE university_id = ?)'
+      ).run(uniId);
+      db.prepare('DELETE FROM colleges WHERE university_id = ?').run(uniId);
+      db.prepare('DELETE FROM universities WHERE id = ?').run(uniId);
+      auditLog(db, authReq.authUser!.id, 'university_deleted', 'university', uniId, { nameEn: existing.name_en });
+    });
+
     res.json({ ok: true });
   });
 
@@ -499,7 +954,9 @@ export function createAdminRouter(): Router {
     const authReq = req as unknown as AuthenticatedRequest;
     const db = authReq.db;
     const { code, titleAr, titleEn, descriptionAr, descriptionEn, status } = req.body ?? {};
-    if (!titleAr || !titleEn) {
+    const cleanTitleAr = String(titleAr ?? '').trim();
+    const cleanTitleEn = String(titleEn ?? '').trim();
+    if (!cleanTitleAr || !cleanTitleEn) {
       res.status(400).json({ error: 'missing_required_fields' });
       return;
     }
@@ -509,8 +966,8 @@ export function createAdminRouter(): Router {
         .prepare('INSERT INTO courses (code, title_ar, title_en, description_ar, description_en, status) VALUES (?, ?, ?, ?, ?, ?)')
         .run(
           code ? String(code).trim() : null,
-          String(titleAr).trim(),
-          String(titleEn).trim(),
+          cleanTitleAr,
+          cleanTitleEn,
           String(descriptionAr ?? ''),
           String(descriptionEn ?? ''),
           cleanStatus
@@ -528,15 +985,72 @@ export function createAdminRouter(): Router {
     res.status(201).json({ id: courseId });
   });
 
+  router.get('/courses', (req, res) => {
+    const db = (req as AuthenticatedRequest).db;
+    const q = String(req.query.q ?? '').trim().toLowerCase();
+    const status = String(req.query.status ?? '').trim();
+    const conditions: string[] = [];
+    const params: Array<string> = [];
+    if (q) {
+      const pattern = `%${escapeLikePattern(q)}%`;
+      conditions.push("(LOWER(COALESCE(code, '')) LIKE ? ESCAPE '\\' OR LOWER(title_ar) LIKE ? ESCAPE '\\' OR LOWER(title_en) LIKE ? ESCAPE '\\')");
+      params.push(pattern, pattern, pattern);
+    }
+    if (['draft', 'published', 'archived'].includes(status)) {
+      conditions.push('status = ?');
+      params.push(status);
+    }
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    const courses = db.prepare(`SELECT * FROM courses ${whereClause} ORDER BY id DESC`).all(...params);
+    res.json({ courses });
+  });
+
   router.patch('/courses/:id/status', (req, res) => {
     const authReq = req as unknown as AuthenticatedRequest;
+    const courseId = Number(req.params.id);
+    if (!Number.isInteger(courseId) || courseId <= 0) {
+      res.status(400).json({ error: 'invalid_course_id' });
+      return;
+    }
     const { status } = req.body ?? {};
     if (!['draft', 'published', 'archived'].includes(status)) {
       res.status(400).json({ error: 'invalid_status' });
       return;
     }
-    authReq.db.prepare('UPDATE courses SET status = ? WHERE id = ?').run(status, Number(req.params.id));
-    auditLog(authReq.db, authReq.authUser!.id, 'course_status_changed', 'course', Number(req.params.id), { status });
+    const upd = authReq.db.prepare('UPDATE courses SET status = ? WHERE id = ?').run(status, courseId);
+    if (upd.changes === 0) {
+      res.status(404).json({ error: 'course_not_found' });
+      return;
+    }
+    auditLog(authReq.db, authReq.authUser!.id, 'course_status_changed', 'course', courseId, { status });
+    res.json({ ok: true });
+  });
+
+  router.delete('/courses/:id', (req, res) => {
+    const authReq = req as unknown as AuthenticatedRequest;
+    const db = authReq.db;
+    const courseId = Number(req.params.id);
+    if (!Number.isInteger(courseId) || courseId <= 0) {
+      res.status(400).json({ error: 'invalid_course_id' });
+      return;
+    }
+    const existing = db.prepare('SELECT id, code, title_en FROM courses WHERE id = ?').get(courseId) as
+      | { id: number; code: string | null; title_en: string }
+      | undefined;
+    if (!existing) {
+      res.status(404).json({ error: 'course_not_found' });
+      return;
+    }
+
+    runInTransaction(db, () => {
+      db.prepare('DELETE FROM reference_plan_courses WHERE course_id = ?').run(courseId);
+      db.prepare('DELETE FROM courses WHERE id = ?').run(courseId);
+      auditLog(db, authReq.authUser!.id, 'course_deleted', 'course', courseId, {
+        code: existing.code,
+        titleEn: existing.title_en,
+      });
+    });
+
     res.json({ ok: true });
   });
 
@@ -731,17 +1245,26 @@ export function createAdminRouter(): Router {
 
   router.patch('/resources/:id/status', (req, res) => {
     const authReq = req as unknown as AuthenticatedRequest;
+    const resId = Number(req.params.id);
+    if (!Number.isInteger(resId) || resId <= 0) {
+      res.status(400).json({ error: 'invalid_resource_id' });
+      return;
+    }
     const { status } = req.body ?? {};
     if (!['draft', 'published', 'archived'].includes(status)) {
       res.status(400).json({ error: 'invalid_status' });
       return;
     }
-    authReq.db.prepare('UPDATE resources SET status = ?, updated_at = ? WHERE id = ?').run(
+    const upd = authReq.db.prepare('UPDATE resources SET status = ?, updated_at = ? WHERE id = ?').run(
       status,
       new Date().toISOString(),
-      Number(req.params.id)
+      resId
     );
-    auditLog(authReq.db, authReq.authUser!.id, 'resource_status_changed', 'resource', Number(req.params.id), { status });
+    if (upd.changes === 0) {
+      res.status(404).json({ error: 'resource_not_found' });
+      return;
+    }
+    auditLog(authReq.db, authReq.authUser!.id, 'resource_status_changed', 'resource', resId, { status });
     res.json({ ok: true });
   });
 
@@ -1457,6 +1980,10 @@ export function createAdminRouter(): Router {
   router.get('/books/:id/view', (req, res) => {
     const db = (req as unknown as AuthenticatedRequest).db;
     const bookId = Number(req.params.id);
+    if (!Number.isInteger(bookId) || bookId <= 0) {
+      res.status(400).json({ error: 'invalid_book_id' });
+      return;
+    }
     const row = db
       .prepare("SELECT id, title_ar, title_en, description_ar, description_en, file_path, content_text FROM resources WHERE id = ? AND resource_type = 'book'")
       .get(bookId) as
@@ -1500,6 +2027,10 @@ export function createAdminRouter(): Router {
   router.get('/books/:id/cover', (req, res) => {
     const db = (req as unknown as AuthenticatedRequest).db;
     const bookId = Number(req.params.id);
+    if (!Number.isInteger(bookId) || bookId <= 0) {
+      res.status(400).json({ error: 'invalid_book_id' });
+      return;
+    }
     const row = db
       .prepare("SELECT id, cover_path FROM resources WHERE id = ? AND resource_type = 'book'")
       .get(bookId) as { id: number; cover_path: string | null } | undefined;
@@ -1521,12 +2052,32 @@ export function createAdminRouter(): Router {
   // ADM-07 Explore & Opportunities + ADM-08 Guidance + Question Bank
   router.get('/explore-and-guidance', (req, res) => {
     const db = (req as unknown as AuthenticatedRequest).db;
+    const limit = Math.min(500, Math.max(1, Number(req.query.limit ?? 300) || 300));
+    const q = String(req.query.q ?? '').trim().toLowerCase();
+    const typeFilter = String(req.query.type ?? '').trim();
+
+    const oppConditions: string[] = [];
+    const oppParams: Array<string | number> = [];
+    if (q) {
+      const pattern = `%${escapeLikePattern(q)}%`;
+      oppConditions.push("(LOWER(title_ar) LIKE ? ESCAPE '\\' OR LOWER(title_en) LIKE ? ESCAPE '\\' OR LOWER(provider_name) LIKE ? ESCAPE '\\')");
+      oppParams.push(pattern, pattern, pattern);
+    }
+    if (typeFilter === 'training_course' || typeFilter === 'professional_certificate') {
+      oppConditions.push('type = ?');
+      oppParams.push(typeFilter);
+    }
+    const oppWhere = oppConditions.length > 0 ? `WHERE ${oppConditions.join(' AND ')}` : '';
+    oppParams.push(limit);
+
     res.json({
       fields: db.prepare('SELECT * FROM skill_fields ORDER BY id').all(),
       paths: db.prepare('SELECT * FROM learning_paths ORDER BY id').all(),
-      opportunities: db.prepare('SELECT * FROM professional_opportunities ORDER BY id DESC LIMIT 60').all(),
+      opportunities: db
+        .prepare(`SELECT * FROM professional_opportunities ${oppWhere} ORDER BY id DESC LIMIT ?`)
+        .all(...oppParams),
       guidance: db.prepare('SELECT * FROM guidance_items ORDER BY id DESC').all(),
-      questions: db.prepare('SELECT * FROM question_bank ORDER BY id DESC LIMIT 50').all(),
+      questions: db.prepare('SELECT * FROM question_bank ORDER BY id DESC LIMIT ?').all(limit),
     });
   });
 
@@ -1572,20 +2123,49 @@ export function createAdminRouter(): Router {
     res.status(201).json({ id: Number(ins.lastInsertRowid) });
   });
 
+  router.delete('/opportunities/:id', (req, res) => {
+    const authReq = req as unknown as AuthenticatedRequest;
+    const db = authReq.db;
+    const oppId = Number(req.params.id);
+    if (!Number.isInteger(oppId) || oppId <= 0) {
+      res.status(400).json({ error: 'invalid_opportunity_id' });
+      return;
+    }
+    const existing = db
+      .prepare('SELECT id, title_en FROM professional_opportunities WHERE id = ?')
+      .get(oppId) as { id: number; title_en: string } | undefined;
+    if (!existing) {
+      res.status(404).json({ error: 'opportunity_not_found' });
+      return;
+    }
+
+    runInTransaction(db, () => {
+      db.prepare('DELETE FROM professional_opportunities WHERE id = ?').run(oppId);
+      auditLog(db, authReq.authUser!.id, 'opportunity_deleted', 'professional_opportunity', oppId, {
+        titleEn: existing.title_en,
+      });
+    });
+
+    res.json({ ok: true });
+  });
+
   // ADM-09 Subscriptions & Transactions
   router.get('/subscriptions', (req, res) => {
     const db = (req as unknown as AuthenticatedRequest).db;
+    const limit = Math.min(500, Math.max(1, Number(req.query.limit ?? 200) || 200));
+    const offset = Math.max(0, Number(req.query.offset ?? 0) || 0);
     const rows = db
       .prepare(
         `SELECT s.*, u.full_name, u.email
          FROM subscriptions s
          JOIN users u ON u.id = s.user_id
-         ORDER BY s.id DESC`
+         ORDER BY s.id DESC
+         LIMIT ? OFFSET ?`
       )
-      .all();
+      .all(limit, offset);
     const transactions = db
-      .prepare('SELECT * FROM payment_transactions ORDER BY id DESC LIMIT 50')
-      .all();
+      .prepare('SELECT * FROM payment_transactions ORDER BY id DESC LIMIT ? OFFSET ?')
+      .all(limit, offset);
     res.json({ subscriptions: rows, transactions });
   });
 
@@ -1629,46 +2209,169 @@ export function createAdminRouter(): Router {
   // ADM-11 User Requests & Reports
   router.get('/requests', (req, res) => {
     const db = (req as unknown as AuthenticatedRequest).db;
+    const q = String(req.query.q ?? '').trim().toLowerCase();
+    const status = String(req.query.status ?? '').trim();
+    const requestType = String(req.query.type ?? '').trim();
+
+    const conditions: string[] = [];
+    const params: Array<string> = [];
+    if (q) {
+      const pattern = `%${escapeLikePattern(q)}%`;
+      conditions.push(
+        "(LOWER(ur.subject) LIKE ? ESCAPE '\\' OR LOWER(ur.description) LIKE ? ESCAPE '\\' OR LOWER(u.full_name) LIKE ? ESCAPE '\\' OR LOWER(u.email) LIKE ? ESCAPE '\\')"
+      );
+      params.push(pattern, pattern, pattern, pattern);
+    }
+    if (['open', 'in_review', 'resolved', 'rejected'].includes(status)) {
+      conditions.push('ur.status = ?');
+      params.push(status);
+    }
+    if (['missing_content', 'broken_resource', 'support', 'data_export', 'account_deletion'].includes(requestType)) {
+      conditions.push('ur.request_type = ?');
+      params.push(requestType);
+    }
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
     const requests = db
       .prepare(
         `SELECT ur.*, u.full_name, u.email
          FROM user_requests ur
          JOIN users u ON u.id = ur.user_id
+         ${whereClause}
          ORDER BY ur.id DESC`
       )
-      .all();
+      .all(...params);
     res.json({ requests });
   });
 
   router.patch('/requests/:id', (req, res) => {
     const authReq = req as unknown as AuthenticatedRequest;
     const db = authReq.db;
-    const { status, resolutionNote } = req.body ?? {};
+    const reqId = Number(req.params.id);
+    if (!Number.isInteger(reqId) || reqId <= 0) {
+      res.status(400).json({ error: 'invalid_request_id' });
+      return;
+    }
+
+    const { status, resolutionNote, executeAccountDeletion } = req.body ?? {};
     if (!['open', 'in_review', 'resolved', 'rejected'].includes(status)) {
       res.status(400).json({ error: 'invalid_status' });
       return;
     }
-    db.prepare('UPDATE user_requests SET status = ?, resolution_note = ?, updated_at = ? WHERE id = ?').run(
-      status,
-      resolutionNote ? String(resolutionNote).trim() : null,
-      new Date().toISOString(),
-      Number(req.params.id)
-    );
-    auditLog(db, authReq.authUser!.id, 'user_request_updated', 'user_request', Number(req.params.id), { status });
+
+    const reqRow = db
+      .prepare(
+        `SELECT ur.id, ur.user_id, ur.request_type, u.role AS user_role
+         FROM user_requests ur
+         JOIN users u ON u.id = ur.user_id
+         WHERE ur.id = ?`
+      )
+      .get(reqId) as { id: number; user_id: number; request_type: string; user_role: string } | undefined;
+
+    if (!reqRow) {
+      res.status(404).json({ error: 'request_not_found' });
+      return;
+    }
+
+    if (executeAccountDeletion && reqRow.request_type === 'account_deletion') {
+      if (reqRow.user_id === authReq.authUser!.id) {
+        res.status(400).json({ error: 'cannot_delete_self' });
+        return;
+      }
+      if (reqRow.user_role === 'super_admin') {
+        res.status(403).json({ error: 'cannot_modify_higher_or_equal_role' });
+        return;
+      }
+    }
+
+    let accountDeleted = false;
+    runInTransaction(db, () => {
+      db.prepare('UPDATE user_requests SET status = ?, resolution_note = ?, updated_at = ? WHERE id = ?').run(
+        status,
+        resolutionNote ? String(resolutionNote).trim() : null,
+        new Date().toISOString(),
+        reqId
+      );
+      auditLog(db, authReq.authUser!.id, 'user_request_updated', 'user_request', reqId, { status });
+
+      if (executeAccountDeletion && status === 'resolved' && reqRow.request_type === 'account_deletion') {
+        db.prepare('DELETE FROM sessions WHERE user_id = ?').run(reqRow.user_id);
+        db.prepare(
+          `DELETE FROM payment_transactions
+           WHERE original_transaction_id IS NOT NULL
+             AND subscription_id IN (SELECT id FROM subscriptions WHERE user_id = ?)`
+        ).run(reqRow.user_id);
+        db.prepare('DELETE FROM users WHERE id = ?').run(reqRow.user_id);
+        auditLog(db, authReq.authUser!.id, 'user_deleted', 'user', reqRow.user_id, {
+          fromRequestId: reqId,
+          role: reqRow.user_role,
+          erasedPii: true,
+        });
+        accountDeleted = true;
+      }
+    });
+    res.json({ ok: true, accountDeleted });
+  });
+
+  router.delete('/requests/:id', (req, res) => {
+    const authReq = req as unknown as AuthenticatedRequest;
+    const db = authReq.db;
+    const reqId = Number(req.params.id);
+    if (!Number.isInteger(reqId) || reqId <= 0) {
+      res.status(400).json({ error: 'invalid_request_id' });
+      return;
+    }
+    const existing = db.prepare('SELECT id, request_type FROM user_requests WHERE id = ?').get(reqId) as
+      | { id: number; request_type: string }
+      | undefined;
+    if (!existing) {
+      res.status(404).json({ error: 'request_not_found' });
+      return;
+    }
+
+    runInTransaction(db, () => {
+      db.prepare('DELETE FROM user_requests WHERE id = ?').run(reqId);
+      auditLog(db, authReq.authUser!.id, 'user_request_deleted', 'user_request', reqId, {
+        requestType: existing.request_type,
+      });
+    });
+
     res.json({ ok: true });
   });
 
-  // ADM-13 Audit Logs
+  // ADM-13 Audit Logs (read-only immutable log with parameterized query filtering)
   router.get('/audit-logs', (req, res) => {
     const db = (req as unknown as AuthenticatedRequest).db;
+    const limit = Math.min(500, Math.max(1, Number(req.query.limit ?? 200) || 200));
+    const offset = Math.max(0, Number(req.query.offset ?? 0) || 0);
+    const q = String(req.query.q ?? '').trim().toLowerCase();
+    const entityType = String(req.query.entityType ?? '').trim();
+
+    const conditions: string[] = [];
+    const params: Array<string | number> = [];
+    if (q) {
+      const pattern = `%${escapeLikePattern(q)}%`;
+      conditions.push(
+        "(LOWER(al.action) LIKE ? ESCAPE '\\' OR LOWER(al.entity_type) LIKE ? ESCAPE '\\' OR LOWER(al.entity_id) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(u.email, 'system')) LIKE ? ESCAPE '\\')"
+      );
+      params.push(pattern, pattern, pattern, pattern);
+    }
+    if (entityType) {
+      conditions.push('al.entity_type = ?');
+      params.push(entityType);
+    }
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    params.push(limit, offset);
+
     const logs = db
       .prepare(
-        `SELECT al.*, u.email AS actor_email
+        `SELECT al.id, al.actor_user_id, al.action, al.entity_type, al.entity_id, al.changes_json, al.created_at,
+                u.email AS actor_email
          FROM audit_logs al
          LEFT JOIN users u ON u.id = al.actor_user_id
-         ORDER BY al.id DESC LIMIT 100`
+         ${whereClause}
+         ORDER BY al.id DESC LIMIT ? OFFSET ?`
       )
-      .all();
+      .all(...params);
     res.json({ logs });
   });
 

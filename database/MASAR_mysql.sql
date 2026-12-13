@@ -31,8 +31,12 @@ CREATE TABLE IF NOT EXISTS `users` (
   `terms_accepted_at` DATETIME NOT NULL,
   `created_at` DATETIME NOT NULL,
   `updated_at` DATETIME NOT NULL,
+  `must_change_password` TINYINT(1) NOT NULL DEFAULT 0,
+  `password_changed_at` DATETIME NULL,
+  `password_reset_by` BIGINT UNSIGNED NULL,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uq_users_email` (`email`)
+  UNIQUE KEY `uq_users_email` (`email`),
+  CONSTRAINT `fk_users_pw_reset_by` FOREIGN KEY (`password_reset_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `sessions` (
@@ -125,10 +129,16 @@ CREATE TABLE IF NOT EXISTS `universities` (
   `country_id` BIGINT UNSIGNED NOT NULL,
   `name_ar` VARCHAR(200) NOT NULL,
   `name_en` VARCHAR(200) NOT NULL,
+  `slug` VARCHAR(220) NULL,
+  `region` ENUM('gaza', 'west_bank', 'national') NOT NULL DEFAULT 'west_bank',
+  `city` VARCHAR(120) NOT NULL DEFAULT '',
+  `official_website` VARCHAR(500) NULL,
   `source_note` VARCHAR(255) NULL,
+  `is_active` TINYINT(1) NOT NULL DEFAULT 1,
   `status` ENUM('draft', 'published', 'archived') NOT NULL DEFAULT 'published',
   PRIMARY KEY (`id`),
   KEY `idx_universities_country` (`country_id`, `status`),
+  KEY `idx_universities_region` (`region`, `is_active`),
   CONSTRAINT `fk_universities_country` FOREIGN KEY (`country_id`) REFERENCES `countries` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -148,6 +158,8 @@ CREATE TABLE IF NOT EXISTS `academic_degrees` (
   `code` ENUM('diploma', 'bachelor', 'master') NOT NULL,
   `name_ar` VARCHAR(100) NOT NULL,
   `name_en` VARCHAR(100) NOT NULL,
+  `sort_order` TINYINT UNSIGNED NOT NULL DEFAULT 1,
+  `is_active` TINYINT(1) NOT NULL DEFAULT 1,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_degrees_code` (`code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -163,6 +175,91 @@ CREATE TABLE IF NOT EXISTS `programs` (
   KEY `idx_programs_college_deg` (`college_id`, `degree_id`, `status`),
   CONSTRAINT `fk_programs_college` FOREIGN KEY (`college_id`) REFERENCES `colleges` (`id`) ON DELETE RESTRICT,
   CONSTRAINT `fk_programs_degree` FOREIGN KEY (`degree_id`) REFERENCES `academic_degrees` (`id`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `faculties` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `university_id` BIGINT UNSIGNED NOT NULL,
+  `legacy_college_id` BIGINT UNSIGNED NULL,
+  `name_ar` VARCHAR(200) NOT NULL,
+  `name_en` VARCHAR(200) NOT NULL,
+  `slug` VARCHAR(220) NULL,
+  `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+  `status` ENUM('draft', 'published', 'archived') NOT NULL DEFAULT 'published',
+  `created_at` DATETIME NULL,
+  `updated_at` DATETIME NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_faculties_uni` (`university_id`, `status`, `is_active`),
+  CONSTRAINT `fk_faculties_uni` FOREIGN KEY (`university_id`) REFERENCES `universities` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_faculties_legacy_college` FOREIGN KEY (`legacy_college_id`) REFERENCES `colleges` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `departments` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `faculty_id` BIGINT UNSIGNED NOT NULL,
+  `name_ar` VARCHAR(200) NOT NULL,
+  `name_en` VARCHAR(200) NOT NULL,
+  `slug` VARCHAR(220) NULL,
+  `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+  `status` ENUM('draft', 'published', 'archived') NOT NULL DEFAULT 'published',
+  `created_at` DATETIME NULL,
+  `updated_at` DATETIME NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_departments_faculty` (`faculty_id`, `status`, `is_active`),
+  CONSTRAINT `fk_departments_faculty` FOREIGN KEY (`faculty_id`) REFERENCES `faculties` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `majors` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `department_id` BIGINT UNSIGNED NOT NULL,
+  `name_ar` VARCHAR(200) NOT NULL,
+  `name_en` VARCHAR(200) NOT NULL,
+  `slug` VARCHAR(220) NULL,
+  `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+  `status` ENUM('draft', 'published', 'archived') NOT NULL DEFAULT 'published',
+  `created_at` DATETIME NULL,
+  `updated_at` DATETIME NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_majors_dept` (`department_id`, `status`, `is_active`),
+  CONSTRAINT `fk_majors_department` FOREIGN KEY (`department_id`) REFERENCES `departments` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `academic_programs` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `university_id` BIGINT UNSIGNED NOT NULL,
+  `major_id` BIGINT UNSIGNED NOT NULL,
+  `academic_degree_id` BIGINT UNSIGNED NOT NULL,
+  `legacy_program_id` BIGINT UNSIGNED NULL,
+  `total_credits` DECIMAL(6,2) NULL,
+  `study_years` TINYINT UNSIGNED NULL,
+  `language` VARCHAR(16) NOT NULL DEFAULT 'ar',
+  `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+  `status` ENUM('draft', 'published', 'archived') NOT NULL DEFAULT 'published',
+  `created_at` DATETIME NULL,
+  `updated_at` DATETIME NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_acad_prog_uni_maj_deg` (`university_id`, `major_id`, `academic_degree_id`),
+  KEY `idx_acad_programs_lookup` (`university_id`, `major_id`, `academic_degree_id`, `is_active`),
+  CONSTRAINT `fk_acad_prog_uni` FOREIGN KEY (`university_id`) REFERENCES `universities` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_acad_prog_major` FOREIGN KEY (`major_id`) REFERENCES `majors` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_acad_prog_degree` FOREIGN KEY (`academic_degree_id`) REFERENCES `academic_degrees` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_acad_prog_legacy` FOREIGN KEY (`legacy_program_id`) REFERENCES `programs` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `academic_program_sources` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `academic_program_id` BIGINT UNSIGNED NOT NULL,
+  `source_name` VARCHAR(200) NOT NULL,
+  `source_url` VARCHAR(500) NOT NULL,
+  `source_type` VARCHAR(60) NOT NULL DEFAULT 'official_catalog',
+  `verification_status` ENUM('verified', 'pending_review', 'needs_update') NOT NULL DEFAULT 'verified',
+  `verified_at` DATETIME NULL,
+  `notes` TEXT NULL,
+  `created_at` DATETIME NULL,
+  `updated_at` DATETIME NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_prog_sources_prog` (`academic_program_id`, `verification_status`),
+  CONSTRAINT `fk_prog_sources_prog` FOREIGN KEY (`academic_program_id`) REFERENCES `academic_programs` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `courses` (
@@ -211,6 +308,11 @@ CREATE TABLE IF NOT EXISTS `reference_plan_courses` (
 CREATE TABLE IF NOT EXISTS `academic_profiles` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `user_id` BIGINT UNSIGNED NOT NULL,
+  `university_id` BIGINT UNSIGNED NULL,
+  `faculty_id` BIGINT UNSIGNED NULL,
+  `department_id` BIGINT UNSIGNED NULL,
+  `major_id` BIGINT UNSIGNED NULL,
+  `academic_program_id` BIGINT UNSIGNED NULL,
   `program_id` BIGINT UNSIGNED NULL,
   `degree_id` BIGINT UNSIGNED NULL,
   `university_custom` VARCHAR(200) NULL,
@@ -225,6 +327,11 @@ CREATE TABLE IF NOT EXISTS `academic_profiles` (
   PRIMARY KEY (`id`),
   KEY `idx_academic_profiles_user` (`user_id`, `status`),
   CONSTRAINT `fk_ap_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_ap_uni` FOREIGN KEY (`university_id`) REFERENCES `universities` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_ap_faculty` FOREIGN KEY (`faculty_id`) REFERENCES `faculties` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_ap_department` FOREIGN KEY (`department_id`) REFERENCES `departments` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_ap_major` FOREIGN KEY (`major_id`) REFERENCES `majors` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_ap_acad_program` FOREIGN KEY (`academic_program_id`) REFERENCES `academic_programs` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_ap_program` FOREIGN KEY (`program_id`) REFERENCES `programs` (`id`) ON DELETE RESTRICT,
   CONSTRAINT `fk_ap_degree` FOREIGN KEY (`degree_id`) REFERENCES `academic_degrees` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -346,6 +453,19 @@ CREATE TABLE IF NOT EXISTS `topics` (
   CONSTRAINT `fk_topics_course` FOREIGN KEY (`course_id`) REFERENCES `courses` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS `library_categories` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `slug` VARCHAR(120) NOT NULL,
+  `name_ar` VARCHAR(160) NOT NULL,
+  `name_en` VARCHAR(160) NOT NULL,
+  `sort_order` INT NOT NULL DEFAULT 1,
+  `is_default` TINYINT(1) NOT NULL DEFAULT 0,
+  `created_at` DATETIME NOT NULL,
+  `updated_at` DATETIME NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_lib_cat_slug` (`slug`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS `resources` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `title_ar` VARCHAR(220) NOT NULL,
@@ -361,8 +481,43 @@ CREATE TABLE IF NOT EXISTS `resources` (
   `status` ENUM('draft', 'published', 'archived') NOT NULL DEFAULT 'published',
   `created_at` DATETIME NOT NULL,
   `updated_at` DATETIME NOT NULL,
+  `description_ar` TEXT NOT NULL,
+  `description_en` TEXT NOT NULL,
+  `cover_path` VARCHAR(255) NULL,
+  `scope_type` VARCHAR(32) NOT NULL DEFAULT 'all_students',
+  `university_id` BIGINT UNSIGNED NULL,
+  `college_id` BIGINT UNSIGNED NULL,
+  `academic_level` INT NULL,
+  `semester_number` INT NULL,
+  `view_count` INT UNSIGNED NOT NULL DEFAULT 0,
+  `download_count` INT UNSIGNED NOT NULL DEFAULT 0,
+  `category_id` BIGINT UNSIGNED NULL,
+  `custom_audience_label` VARCHAR(200) NOT NULL DEFAULT '',
   PRIMARY KEY (`id`),
-  KEY `idx_resources_status_type` (`status`, `resource_type`)
+  KEY `idx_resources_status_type` (`status`, `resource_type`),
+  KEY `idx_resources_targeting` (`status`, `resource_type`, `scope_type`, `university_id`, `college_id`, `academic_level`, `semester_number`),
+  KEY `idx_resources_category` (`category_id`),
+  CONSTRAINT `fk_res_uni` FOREIGN KEY (`university_id`) REFERENCES `universities` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_res_college` FOREIGN KEY (`college_id`) REFERENCES `colleges` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_res_category` FOREIGN KEY (`category_id`) REFERENCES `library_categories` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `resource_target_programs` (
+  `resource_id` BIGINT UNSIGNED NOT NULL,
+  `program_id` BIGINT UNSIGNED NOT NULL,
+  PRIMARY KEY (`resource_id`, `program_id`),
+  KEY `idx_rtp_program` (`program_id`),
+  CONSTRAINT `fk_rtp_resource` FOREIGN KEY (`resource_id`) REFERENCES `resources` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_rtp_program` FOREIGN KEY (`program_id`) REFERENCES `programs` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `resource_target_colleges` (
+  `resource_id` BIGINT UNSIGNED NOT NULL,
+  `college_id` BIGINT UNSIGNED NOT NULL,
+  PRIMARY KEY (`resource_id`, `college_id`),
+  KEY `idx_rtc_college` (`college_id`),
+  CONSTRAINT `fk_rtc_resource` FOREIGN KEY (`resource_id`) REFERENCES `resources` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_rtc_college` FOREIGN KEY (`college_id`) REFERENCES `colleges` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `topic_resources` (

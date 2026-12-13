@@ -212,7 +212,7 @@ export const ExploreView: React.FC<{ locale: Locale }> = ({ locale }) => {
                   <button
                     type="button"
                     onClick={() => setTab('paths')}
-                    className="px-4 py-2 rounded-xl bg-[#1E3A5F] text-white text-xs font-semibold"
+                    className="px-4 py-2 min-h-[44px] sm:min-h-[38px] rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold"
                   >
                     {isAr ? 'استعراض كل المسارات' : 'Browse All Paths'}
                   </button>
@@ -257,7 +257,7 @@ export const ExploreView: React.FC<{ locale: Locale }> = ({ locale }) => {
                       <button
                         type="button"
                         onClick={() => void handleEnroll(p.id)}
-                        className="px-4 py-2 rounded-xl bg-[#1E3A5F] text-white text-xs font-semibold hover:bg-[#152A45] min-h-[44px] sm:min-h-[38px]"
+                        className="px-4 py-2 rounded-xl bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF] min-h-[44px] sm:min-h-[38px]"
                       >
                         {isAr ? 'الالتحاق بالمسار' : 'Enroll in Path'}
                       </button>
@@ -298,7 +298,7 @@ export const ExploreView: React.FC<{ locale: Locale }> = ({ locale }) => {
                 <button
                   type="button"
                   onClick={() => void handleEnroll(activePath.id)}
-                  className="px-3.5 py-2 rounded-xl bg-[#1E3A5F] text-white text-xs font-semibold min-h-[44px] sm:min-h-[38px]"
+                  className="px-3.5 py-2 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold min-h-[44px] sm:min-h-[38px]"
                 >
                   {isAr ? 'الالتحاق الآن' : 'Enroll Now'}
                 </button>
@@ -313,7 +313,7 @@ export const ExploreView: React.FC<{ locale: Locale }> = ({ locale }) => {
               .filter((lv) => lv.path_id === activePath.id)
               .map((lv) => (
                 <div key={lv.id} className="space-y-4">
-                  <h3 className="text-sm font-bold text-[#1E3A5F]">{isAr ? lv.title_ar : lv.title_en}</h3>
+                  <h3 className="text-sm font-bold text-[#1D4ED8]">{isAr ? lv.title_ar : lv.title_en}</h3>
                   <div className="space-y-4 ps-3 sm:ps-4">
                     {data.stages
                       .filter((st) => st.level_id === lv.id)
@@ -414,7 +414,7 @@ export const ExploreView: React.FC<{ locale: Locale }> = ({ locale }) => {
                       href={o.external_url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-[#1E3A5F] font-semibold hover:underline"
+                      className="inline-flex items-center gap-1 text-[#1D4ED8] font-semibold hover:underline"
                     >
                       <span>{isAr ? 'الرابط الرسمي' : 'Official Link'}</span>
                       <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />

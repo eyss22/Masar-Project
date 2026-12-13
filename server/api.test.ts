@@ -6,6 +6,7 @@ import os from 'node:os';
 import http from 'node:http';
 import { createMasarApp } from '../server.ts';
 import { isSafeExternalUrl } from './security.ts';
+import { deliverTransactionalEmail } from './services/mailService.ts';
 
 function createTestServer() {
   const tmpDb = path.join(os.tmpdir(), `masar-test-${Date.now()}-${Math.random().toString(36).slice(2)}.sqlite`);
@@ -70,10 +71,15 @@ test('Demo seed volumes match exact Section 12.3 specification', async () => {
     const count = (tbl: string, where = '') =>
       (srv.db.prepare(`SELECT COUNT(*) AS c FROM ${tbl} ${where}`).get() as { c: number }).c;
 
-    assert.equal(count('universities'), 3);
-    assert.equal(count('colleges'), 8);
-    assert.equal(count('programs'), 8);
+    assert.ok(count('universities') >= 13);
+    assert.ok(count('colleges') >= 100);
+    assert.ok(count('programs') >= 200);
     assert.equal(count('reference_plans'), 8);
+    assert.equal(count('universities', "WHERE name_ar LIKE '%افتراضية%'"), 0);
+    assert.ok(count('universities', "WHERE name_en = 'Islamic University of Gaza'") === 1);
+    assert.ok(count('universities', "WHERE name_en = 'An-Najah National University'") === 1);
+    assert.ok(count('universities', "WHERE name_en = 'Birzeit University'") === 1);
+    assert.ok(count('universities', "WHERE name_en = 'Al-Aqsa University - Gaza'") === 1);
     assert.equal(count('courses'), 60);
     assert.equal(count('topics'), 180);
     assert.equal(count('resources'), 300);
@@ -840,3 +846,925 @@ test('Flexible Library enforces selected_colleges, cross-college selected_majors
     await srv.close();
   }
 });
+
+test('Phase 2: Plan terms CRUD, GPA history delete & bounds, Calendar edit & study planner, Dashboard targeting, and ID guards', async () => {
+  const srv = await createTestServer();
+  try {
+    const adm = await apiReq(srv.baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: { email: 'admin@masar.test', password: 'Masar@Admin#2026!Dev' },
+    });
+    assert.equal(adm.status, 200);
+
+    const st1 = await apiReq(srv.baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: { email: 'student1@masar.test', password: 'Masar@Student2026!' },
+    });
+    assert.equal(st1.status, 200);
+
+    // 1. Plan terms POST -> PATCH -> DELETE
+    const addTerm = await apiReq(srv.baseUrl, '/api/plans/terms', {
+      method: 'POST',
+      cookie: st1.cookie,
+      body: { yearNumber: 5, termNumber: 1, title: 'فصل اختياري' },
+    });
+    assert.equal(addTerm.status, 201);
+    const termId = Number(addTerm.json.id);
+
+    const editTerm = await apiReq(srv.baseUrl, `/api/plans/terms/${termId}`, {
+      method: 'PATCH',
+      cookie: st1.cookie,
+      body: { yearNumber: 5, termNumber: 2, title: 'فصل صيفي معدل' },
+    });
+    assert.equal(editTerm.status, 200);
+
+    const badTermId = await apiReq(srv.baseUrl, '/api/plans/terms/not-an-id', {
+      method: 'PATCH',
+      cookie: st1.cookie,
+      body: { title: 'bad' },
+    });
+    assert.equal(badTermId.status, 400);
+    assert.equal(badTermId.json.error, 'invalid_term_id');
+
+    const delTerm = await apiReq(srv.baseUrl, `/api/plans/terms/${termId}`, {
+      method: 'DELETE',
+      cookie: st1.cookie,
+    });
+    assert.equal(delTerm.status, 200);
+
+    // 2. Progress GPA bounds validation & GPA history save/delete
+    const badSettingsGpa = await apiReq(srv.baseUrl, '/api/progress/settings', {
+      method: 'PUT',
+      cookie: st1.cookie,
+      body: { gradingScale: 'gpa4', initialGpa: 4.9, targetCredits: 130 },
+    });
+    assert.equal(badSettingsGpa.status, 400);
+    assert.equal(badSettingsGpa.json.error, 'invalid_gpa_range');
+
+    const badTermGpa = await apiReq(srv.baseUrl, '/api/progress/terms', {
+      method: 'POST',
+      cookie: st1.cookie,
+      body: { academicYear: 2026, termCode: 'summer', gradingScale: 'gpa4', semesterGpa: 4.5, registeredCredits: 6 },
+    });
+    assert.equal(badTermGpa.status, 400);
+    assert.equal(badTermGpa.json.error, 'invalid_gpa_range');
+
+    const calcSave = await apiReq(srv.baseUrl, '/api/gpa/calculate', {
+      method: 'POST',
+      cookie: st1.cookie,
+      body: {
+        scale: 'percentage',
+        courses: [{ courseName: 'تطوير الويب', credits: 3, grade: 91 }],
+        saveToHistory: true,
+        label: 'Test Snapshot',
+      },
+    });
+    assert.equal(calcSave.status, 200);
+    const calcId = Number(calcSave.json.savedId);
+    assert.ok(calcId > 0);
+
+    const delCalc = await apiReq(srv.baseUrl, `/api/gpa/history/${calcId}`, {
+      method: 'DELETE',
+      cookie: st1.cookie,
+    });
+    assert.equal(delCalc.status, 200);
+    const delCalcMissing = await apiReq(srv.baseUrl, `/api/gpa/history/${calcId}`, {
+      method: 'DELETE',
+      cookie: st1.cookie,
+    });
+    assert.equal(delCalcMissing.status, 404);
+
+    // 3. Calendar POST -> PATCH with conflict detection & study-plan timezone preview/commit
+    const ev1 = await apiReq(srv.baseUrl, '/api/calendar', {
+      method: 'POST',
+      cookie: st1.cookie,
+      body: {
+        title: 'محاضرة صباحية',
+        eventType: 'lecture',
+        startAt: '2026-12-20T08:00:00.000Z',
+        endAt: '2026-12-20T09:30:00.000Z',
+        priority: 'medium',
+      },
+    });
+    assert.equal(ev1.status, 201);
+
+    const ev2 = await apiReq(srv.baseUrl, '/api/calendar', {
+      method: 'POST',
+      cookie: st1.cookie,
+      body: {
+        title: 'جلسة مراجعة مسائية',
+        eventType: 'review_session',
+        startAt: '2026-12-20T12:00:00.000Z',
+        endAt: '2026-12-20T13:00:00.000Z',
+        priority: 'medium',
+      },
+    });
+    assert.equal(ev2.status, 201);
+    const ev2Id = Number(ev2.json.id);
+
+    const patchEv2 = await apiReq(srv.baseUrl, `/api/calendar/${ev2Id}`, {
+      method: 'PATCH',
+      cookie: st1.cookie,
+      body: {
+        title: 'جلسة مراجعة متداخلة',
+        startAt: '2026-12-20T08:30:00.000Z',
+        endAt: '2026-12-20T09:00:00.000Z',
+        priority: 'high',
+        reminderMinutes: 15,
+      },
+    });
+    assert.equal(patchEv2.status, 200);
+    assert.equal(patchEv2.json.conflictDetected, true);
+
+    const badEvPatch = await apiReq(srv.baseUrl, '/api/calendar/abc', {
+      method: 'PATCH',
+      cookie: st1.cookie,
+      body: { title: 'invalid id check' },
+    });
+    assert.equal(badEvPatch.status, 400);
+    assert.equal(badEvPatch.json.error, 'invalid_event_id');
+
+    const topicsRes = await apiReq(srv.baseUrl, '/api/intelligence/overview', { cookie: st1.cookie });
+    const firstTopicId = ((topicsRes.json.availableTopics as Array<{ id: number }>) ?? [])[0]?.id;
+    assert.ok(firstTopicId);
+    const tomorrowStr = new Date(Date.now() + 2 * 24 * 3600 * 1000).toISOString().slice(0, 10);
+    const previewPlan = await apiReq(srv.baseUrl, '/api/intelligence/study-plan/preview', {
+      method: 'POST',
+      cookie: st1.cookie,
+      body: { examDate: tomorrowStr, dailyMinutes: 60, topicIds: [firstTopicId] },
+    });
+    assert.equal(previewPlan.status, 200);
+    const sessions = (previewPlan.json.proposal as { sessions: Array<Record<string, unknown>> }).sessions;
+    assert.ok(sessions.length > 0);
+    const commitPlan = await apiReq(srv.baseUrl, '/api/intelligence/study-plan/commit', {
+      method: 'POST',
+      cookie: st1.cookie,
+      body: { approved: true, sessions },
+    });
+    assert.equal(commitPlan.status, 201);
+
+    // 4. Dashboard quickRecommendations enforces targeted college / major scoping
+    const st1DashBefore = await apiReq(srv.baseUrl, '/api/dashboard', { cookie: st1.cookie });
+    assert.equal(st1DashBefore.status, 200);
+    const st3 = await apiReq(srv.baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: { email: 'student3@masar.test', password: 'Masar@Student2026!' },
+    });
+    const st1Profile = (await apiReq(srv.baseUrl, '/api/auth/me', { cookie: st1.cookie })).json.academicProfile as { collegeId: number };
+    const st3Profile = (await apiReq(srv.baseUrl, '/api/auth/me', { cookie: st3.cookie })).json.academicProfile as { collegeId: number };
+
+    // Remove existing all_students seeded resource interference check by ensuring Nursing-only book does not appear in st1 dashboard
+    const nursingOnly = await apiReq(srv.baseUrl, '/api/admin/books', {
+      method: 'POST',
+      cookie: adm.cookie,
+      body: {
+        title: 'Clinical Nursing Restricted',
+        scopeType: 'selected_colleges',
+        collegeIds: [st3Profile.collegeId],
+        status: 'published',
+      },
+    });
+    assert.equal(nursingOnly.status, 201);
+    const nursingBookId = (nursingOnly.json.book as { id: number }).id;
+
+    const st1DashAfter = await apiReq(srv.baseUrl, '/api/dashboard', { cookie: st1.cookie });
+    const st1RecIds = (st1DashAfter.json.quickRecommendations as Array<{ id: number }>).map((r) => r.id);
+    assert.ok(!st1RecIds.includes(nursingBookId));
+    assert.ok(st1Profile.collegeId !== st3Profile.collegeId);
+
+    // 5. Invalid admin ID guards
+    const badStatusId = await apiReq(srv.baseUrl, '/api/admin/universities/xyz/status', {
+      method: 'PATCH',
+      cookie: adm.cookie,
+      body: { status: 'published' },
+    });
+    assert.equal(badStatusId.status, 400);
+    assert.equal(badStatusId.json.error, 'invalid_university_id');
+
+    const badBookView = await apiReq(srv.baseUrl, '/api/admin/books/xyz/view', { cookie: adm.cookie });
+    assert.equal(badBookView.status, 400);
+    assert.equal(badBookView.json.error, 'invalid_book_id');
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Phase 2: Admin manual subscription extend/expire, permanent user deletion, deletion request execution, and mail CRLF sanitization', async () => {
+  const srv = await createTestServer();
+  try {
+    const adm = await apiReq(srv.baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: { email: 'admin@masar.test', password: 'Masar@Admin#2026!Dev' },
+    });
+    assert.equal(adm.status, 200);
+
+    // Register a disposable student
+    const targetEmail = 'disposable-student@masar.test';
+    const reg = await apiReq(srv.baseUrl, '/api/auth/register', {
+      method: 'POST',
+      body: {
+        fullName: 'Disposable Student',
+        email: targetEmail,
+        password: 'Masar!User2026',
+        confirmPassword: 'Masar!User2026',
+      },
+    });
+    assert.equal(reg.status, 201);
+    const userId = (reg.json.user as { id: number }).id;
+
+    // 1. Admin expires student subscription -> tools return 402
+    const expireRes = await apiReq(srv.baseUrl, `/api/admin/users/${userId}/subscription`, {
+      method: 'POST',
+      cookie: adm.cookie,
+      body: { action: 'expire', note: 'Test expiry' },
+    });
+    assert.equal(expireRes.status, 200);
+
+    const blockedPlan = await apiReq(srv.baseUrl, '/api/plans', { cookie: reg.cookie });
+    assert.equal(blockedPlan.status, 402);
+
+    // 2. Admin extends student subscription -> notification created + tools return 200
+    const extendRes = await apiReq(srv.baseUrl, `/api/admin/users/${userId}/subscription`, {
+      method: 'POST',
+      cookie: adm.cookie,
+      body: { action: 'extend', days: 45, note: 'Bank transfer receipt #101' },
+    });
+    assert.equal(extendRes.status, 200);
+
+    const allowedPlan = await apiReq(srv.baseUrl, '/api/plans', { cookie: reg.cookie });
+    assert.equal(allowedPlan.status, 200);
+
+    const notifs = await apiReq(srv.baseUrl, '/api/notifications', { cookie: reg.cookie });
+    assert.ok((notifs.json.notifications as Array<{ notification_type: string }>).some((n) => n.notification_type === 'subscription'));
+
+    // 3. Student submits account_deletion request -> Admin resolves with executeAccountDeletion: true
+    const reqCreate = await apiReq(srv.baseUrl, '/api/requests', {
+      method: 'POST',
+      cookie: reg.cookie,
+      body: { requestType: 'account_deletion', subject: 'Delete my account', description: 'Please remove my data.' },
+    });
+    assert.equal(reqCreate.status, 201);
+    const reqId = Number(reqCreate.json.id);
+
+    const execDel = await apiReq(srv.baseUrl, `/api/admin/requests/${reqId}`, {
+      method: 'PATCH',
+      cookie: adm.cookie,
+      body: { status: 'resolved', resolutionNote: 'Completed', executeAccountDeletion: true },
+    });
+    assert.equal(execDel.status, 200);
+    assert.equal(execDel.json.accountDeleted, true);
+
+    // Session invalidated and user removed
+    const meAfter = await apiReq(srv.baseUrl, '/api/auth/me', { cookie: reg.cookie });
+    assert.equal(meAfter.json.authenticated, false);
+    const userRow = srv.db.prepare('SELECT id FROM users WHERE id = ?').get(userId);
+    assert.equal(userRow, undefined);
+
+    // Audit log preserves anonymized event without target email PII
+    const auditLogs = await apiReq(srv.baseUrl, '/api/admin/audit-logs', { cookie: adm.cookie });
+    const delAudit = (auditLogs.json.logs as Array<{ action: string; changes_json: string }>).find(
+      (l) => l.action === 'user_deleted'
+    );
+    assert.ok(delAudit);
+    assert.ok(delAudit.changes_json.includes('erasedPii'));
+    assert.ok(!delAudit.changes_json.includes(targetEmail));
+
+    // 4. Direct DELETE /api/admin/users/:id works and blocks self-delete
+    const admMe = await apiReq(srv.baseUrl, '/api/auth/me', { cookie: adm.cookie });
+    const admId = (admMe.json.user as { id: number }).id;
+    const selfDel = await apiReq(srv.baseUrl, `/api/admin/users/${admId}`, { method: 'DELETE', cookie: adm.cookie });
+    assert.equal(selfDel.status, 400);
+    assert.equal(selfDel.json.error, 'cannot_delete_self');
+
+    const reg2 = await apiReq(srv.baseUrl, '/api/auth/register', {
+      method: 'POST',
+      body: {
+        fullName: 'Disposable Two',
+        email: 'disposable2@masar.test',
+        password: 'Masar!User2026',
+        confirmPassword: 'Masar!User2026',
+      },
+    });
+    const uid2 = (reg2.json.user as { id: number }).id;
+    const directDel = await apiReq(srv.baseUrl, `/api/admin/users/${uid2}`, {
+      method: 'DELETE',
+      cookie: adm.cookie,
+    });
+    assert.equal(directDel.status, 200);
+
+    // 5. Mail service sanitizes CRLF headers and writes clean entry to test_mailbox
+    const mailRes = await deliverTransactionalEmail({
+      db: srv.db,
+      recipientEmail: 'crlf\r\nBcc:evil@example.com',
+      purpose: 'email_verify',
+      subject: 'Hello\r\nX-Injected: bad',
+      bodyText: 'Verification token body',
+      actionToken: 'tok-123',
+    });
+    assert.equal(mailRes.delivered, true);
+    assert.equal(mailRes.channel, 'test_mailbox');
+    const mailRow = srv.db
+      .prepare('SELECT recipient_email, subject FROM test_mailbox ORDER BY id DESC LIMIT 1')
+      .get() as { recipient_email: string; subject: string };
+    assert.ok(!/[\r\n]/.test(mailRow.recipient_email));
+    assert.ok(!/[\r\n]/.test(mailRow.subject));
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Admin query and deletion operations across users, universities, courses, opportunities, requests, and audit logs', async () => {
+  const srv = await createTestServer();
+  try {
+    const adm = await apiReq(srv.baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: { email: 'admin@masar.test', password: 'Masar@Admin#2026!Dev' },
+    });
+    assert.equal(adm.status, 200);
+
+    const st1 = await apiReq(srv.baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: { email: 'student1@masar.test', password: 'Masar@Student2026!' },
+    });
+    assert.equal(st1.status, 200);
+
+    // 1. Users query (by q, status, subscription, and LIKE wildcard safety)
+    const uQuery = await apiReq(srv.baseUrl, '/api/admin/users?q=student1@masar.test&status=active', { cookie: adm.cookie });
+    assert.equal(uQuery.status, 200);
+    assert.equal((uQuery.json.users as Array<{ email: string }>).length, 1);
+    assert.equal((uQuery.json.users as Array<{ email: string }>)[0].email, 'student1@masar.test');
+
+    const uWildcard = await apiReq(srv.baseUrl, '/api/admin/users?q=%25', { cookie: adm.cookie });
+    assert.equal(uWildcard.status, 200);
+    assert.equal((uWildcard.json.users as unknown[]).length, 0);
+
+    // 2. University query + deletion (enrolled university blocked with 409, fresh university deleted with 200)
+    const catalog = await apiReq(srv.baseUrl, '/api/admin/catalog', { cookie: adm.cookie });
+    const firstUniId = ((catalog.json.universities as Array<{ id: number }>)[0]).id;
+    const delEnrolledUni = await apiReq(srv.baseUrl, `/api/admin/universities/${firstUniId}`, {
+      method: 'DELETE',
+      cookie: adm.cookie,
+    });
+    assert.equal(delEnrolledUni.status, 409);
+    assert.equal(delEnrolledUni.json.error, 'university_has_enrolled_students');
+
+    const uniAdd = await apiReq(srv.baseUrl, '/api/admin/universities', {
+      method: 'POST',
+      cookie: adm.cookie,
+      body: { countryId: 1, nameAr: 'جامعة الاستعلام التجريبية', nameEn: 'Query Test University', status: 'published' },
+    });
+    assert.equal(uniAdd.status, 201);
+    const createdUniId = Number(uniAdd.json.id);
+
+    const uniQuery = await apiReq(srv.baseUrl, '/api/admin/universities?q=Query%20Test', { cookie: adm.cookie });
+    assert.equal(uniQuery.status, 200);
+    assert.ok((uniQuery.json.universities as Array<{ id: number }>).some((u) => u.id === createdUniId));
+
+    const uniDel = await apiReq(srv.baseUrl, `/api/admin/universities/${createdUniId}`, {
+      method: 'DELETE',
+      cookie: adm.cookie,
+    });
+    assert.equal(uniDel.status, 200);
+    const uniDelMissing = await apiReq(srv.baseUrl, `/api/admin/universities/${createdUniId}`, {
+      method: 'DELETE',
+      cookie: adm.cookie,
+    });
+    assert.equal(uniDelMissing.status, 404);
+
+    // 3. Course query + deletion
+    const courseAdd = await apiReq(srv.baseUrl, '/api/admin/courses', {
+      method: 'POST',
+      cookie: adm.cookie,
+      body: { code: 'QRY901', titleAr: 'مقرر استعلام تجريبي', titleEn: 'Query Demo Course', status: 'published' },
+    });
+    assert.equal(courseAdd.status, 201);
+    const createdCourseId = Number(courseAdd.json.id);
+
+    const courseQuery = await apiReq(srv.baseUrl, '/api/admin/courses?q=QRY901', { cookie: adm.cookie });
+    assert.equal(courseQuery.status, 200);
+    assert.ok((courseQuery.json.courses as Array<{ id: number }>).some((c) => c.id === createdCourseId));
+
+    const courseDel = await apiReq(srv.baseUrl, `/api/admin/courses/${createdCourseId}`, {
+      method: 'DELETE',
+      cookie: adm.cookie,
+    });
+    assert.equal(courseDel.status, 200);
+
+    // 4. Explore opportunity query + deletion
+    const expInitial = await apiReq(srv.baseUrl, '/api/admin/explore-and-guidance', { cookie: adm.cookie });
+    const firstFieldId = ((expInitial.json.fields as Array<{ id: number }>)[0]).id;
+    const oppAdd = await apiReq(srv.baseUrl, '/api/admin/opportunities', {
+      method: 'POST',
+      cookie: adm.cookie,
+      body: {
+        fieldId: firstFieldId,
+        type: 'training_course',
+        titleAr: 'دورة استعلام مهنية',
+        titleEn: 'Query Career Course',
+        providerName: 'MASAR QA',
+        externalUrl: 'https://example.org/course',
+        status: 'published',
+      },
+    });
+    assert.equal(oppAdd.status, 201);
+    const oppId = Number(oppAdd.json.id);
+
+    const oppQuery = await apiReq(srv.baseUrl, '/api/admin/explore-and-guidance?q=Query%20Career&type=training_course', {
+      cookie: adm.cookie,
+    });
+    assert.equal(oppQuery.status, 200);
+    assert.ok((oppQuery.json.opportunities as Array<{ id: number }>).some((o) => o.id === oppId));
+
+    const oppDel = await apiReq(srv.baseUrl, `/api/admin/opportunities/${oppId}`, {
+      method: 'DELETE',
+      cookie: adm.cookie,
+    });
+    assert.equal(oppDel.status, 200);
+
+    // 5. User requests query + deletion
+    const reqCreate = await apiReq(srv.baseUrl, '/api/requests', {
+      method: 'POST',
+      cookie: st1.cookie,
+      body: { requestType: 'support', subject: 'Unique Query Ticket 991', description: 'Testing admin request query and delete.' },
+    });
+    assert.equal(reqCreate.status, 201);
+    const reqId = Number(reqCreate.json.id);
+
+    const reqQuery = await apiReq(srv.baseUrl, '/api/admin/requests?q=Unique%20Query%20Ticket%20991&status=open&type=support', {
+      cookie: adm.cookie,
+    });
+    assert.equal(reqQuery.status, 200);
+    assert.equal((reqQuery.json.requests as Array<{ id: number }>).length, 1);
+
+    const reqDel = await apiReq(srv.baseUrl, `/api/admin/requests/${reqId}`, {
+      method: 'DELETE',
+      cookie: adm.cookie,
+    });
+    assert.equal(reqDel.status, 200);
+
+    // 6. Audit logs query verifies deletion entries and entity_type filtering
+    const auditUniDel = await apiReq(srv.baseUrl, '/api/admin/audit-logs?q=university_deleted&entityType=university', {
+      cookie: adm.cookie,
+    });
+    assert.equal(auditUniDel.status, 200);
+    assert.ok((auditUniDel.json.logs as Array<{ action: string; entity_type: string }>).some(
+      (l) => l.action === 'university_deleted' && l.entity_type === 'university'
+    ));
+
+    // 7. Whitespace & invalid country guards on POST /api/admin/universities, plus auto-provisioning default country if empty
+    const blankUni = await apiReq(srv.baseUrl, '/api/admin/universities', {
+      method: 'POST',
+      cookie: adm.cookie,
+      body: { countryId: 1, nameAr: '   ', nameEn: '   ', status: 'published' },
+    });
+    assert.equal(blankUni.status, 400);
+    assert.equal(blankUni.json.error, 'missing_required_fields');
+
+    const badCountryUni = await apiReq(srv.baseUrl, '/api/admin/universities', {
+      method: 'POST',
+      cookie: adm.cookie,
+      body: { countryId: 99999, nameAr: 'جامعة اختبار دولة', nameEn: 'Invalid Country Uni', status: 'published' },
+    });
+    assert.equal(badCountryUni.status, 400);
+    assert.equal(badCountryUni.json.error, 'invalid_country');
+
+    const omittedCountryUni = await apiReq(srv.baseUrl, '/api/admin/universities', {
+      method: 'POST',
+      cookie: adm.cookie,
+      body: { nameAr: 'جامعة بدون رقم دولة', nameEn: 'Auto Country University', status: 'published' },
+    });
+    assert.equal(omittedCountryUni.status, 201);
+    const autoUniDel = await apiReq(srv.baseUrl, `/api/admin/universities/${Number(omittedCountryUni.json.id)}`, {
+      method: 'DELETE',
+      cookie: adm.cookie,
+    });
+    assert.equal(autoUniDel.status, 200);
+
+    // 8. Deleting a user who has refund payment_transactions referencing original_transaction_id succeeds cleanly
+    const refundUserReg = await apiReq(srv.baseUrl, '/api/auth/register', {
+      method: 'POST',
+      body: {
+        fullName: 'Refund User',
+        email: 'refund-delete-test@masar.test',
+        password: 'Masar!User2026',
+        confirmPassword: 'Masar!User2026',
+      },
+    });
+    assert.equal(refundUserReg.status, 201);
+    const refundUid = Number((refundUserReg.json.user as { id: number }).id);
+    const subRow = srv.db.prepare('SELECT id FROM subscriptions WHERE user_id = ?').get(refundUid) as { id: number };
+    const nowIso = new Date().toISOString();
+    const chargeIns = srv.db
+      .prepare(
+        `INSERT INTO payment_transactions
+         (subscription_id, provider, provider_transaction_id, idempotency_key, transaction_type, amount, currency, status, is_simulated, paid_at, created_at)
+         VALUES (?, 'admin_manual', 'CHG-1', 'idem-chg-1', 'charge', 6, 'USD', 'succeeded', 1, ?, ?)`
+      )
+      .run(subRow.id, nowIso, nowIso);
+    srv.db
+      .prepare(
+        `INSERT INTO payment_transactions
+         (subscription_id, provider, provider_transaction_id, idempotency_key, transaction_type, original_transaction_id, amount, currency, status, is_simulated, paid_at, created_at)
+         VALUES (?, 'admin_manual', 'RFD-1', 'idem-rfd-1', 'refund', ?, 6, 'USD', 'refunded', 1, ?, ?)`
+      )
+      .run(subRow.id, Number(chargeIns.lastInsertRowid), nowIso, nowIso);
+
+    const delRefundUser = await apiReq(srv.baseUrl, `/api/admin/users/${refundUid}`, {
+      method: 'DELETE',
+      cookie: adm.cookie,
+    });
+    assert.equal(delRefundUser.status, 200);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Palestinian colleges CRUD, enrolled-student deletion guard, and production Palestine catalog sync', async () => {
+  const srv = await createTestServer();
+  try {
+    const adm = await apiReq(srv.baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: { email: 'admin@masar.test', password: 'Masar@Admin#2026!Dev' },
+    });
+    assert.equal(adm.status, 200);
+
+    // Filter colleges by universityId and query string
+    const birzeit = srv.db.prepare("SELECT id FROM universities WHERE name_en = 'Birzeit University' LIMIT 1").get() as {
+      id: number;
+    };
+    assert.ok(birzeit?.id);
+    const bzCols = await apiReq(srv.baseUrl, `/api/admin/colleges?universityId=${birzeit.id}`, { cookie: adm.cookie });
+    assert.equal(bzCols.status, 200);
+    const bzList = bzCols.json.colleges as Array<{ id: number; university_id: number; name_ar: string }>;
+    assert.ok(bzList.length >= 9);
+    assert.ok(bzList.every((c) => c.university_id === birzeit.id));
+
+    const searchCol = await apiReq(srv.baseUrl, '/api/admin/colleges?q=%D8%A7%D9%84%D8%B5%D9%8A%D8%AF%D9%84%D8%A9', {
+      cookie: adm.cookie,
+    });
+    assert.equal(searchCol.status, 200);
+    assert.ok((searchCol.json.colleges as Array<{ name_ar: string }>).some((c) => c.name_ar.includes('الصيدلة')));
+
+    // Enrolled college deletion returns 409 college_has_enrolled_students
+    const enrolledCol = srv.db
+      .prepare(
+        `SELECT DISTINCT p.college_id AS id FROM academic_profiles ap
+         JOIN programs p ON p.id = ap.program_id LIMIT 1`
+      )
+      .get() as { id: number };
+    const blockedDel = await apiReq(srv.baseUrl, `/api/admin/colleges/${enrolledCol.id}`, {
+      method: 'DELETE',
+      cookie: adm.cookie,
+    });
+    assert.equal(blockedDel.status, 409);
+    assert.equal(blockedDel.json.error, 'college_has_enrolled_students');
+
+    // Whitespace guard + create + duplicate guard + clean delete
+    const blankCol = await apiReq(srv.baseUrl, '/api/admin/colleges', {
+      method: 'POST',
+      cookie: adm.cookie,
+      body: { universityId: birzeit.id, nameAr: '   ', nameEn: 'Valid EN' },
+    });
+    assert.equal(blankCol.status, 400);
+    assert.equal(blankCol.json.error, 'missing_required_fields');
+
+    const createCol = await apiReq(srv.baseUrl, '/api/admin/colleges', {
+      method: 'POST',
+      cookie: adm.cookie,
+      body: {
+        universityId: birzeit.id,
+        nameAr: 'كلية الدراسات البحرية التجريبية',
+        nameEn: 'Experimental Maritime Studies College',
+        status: 'published',
+      },
+    });
+    assert.equal(createCol.status, 201);
+    const createdColId = Number(createCol.json.id);
+
+    const dupCol = await apiReq(srv.baseUrl, '/api/admin/colleges', {
+      method: 'POST',
+      cookie: adm.cookie,
+      body: {
+        universityId: birzeit.id,
+        nameAr: 'كلية الدراسات البحرية التجريبية',
+        nameEn: 'Another Name',
+      },
+    });
+    assert.equal(dupCol.status, 409);
+    assert.equal(dupCol.json.error, 'duplicate_catalog_entry');
+
+    const delCol = await apiReq(srv.baseUrl, `/api/admin/colleges/${createdColId}`, {
+      method: 'DELETE',
+      cookie: adm.cookie,
+    });
+    assert.equal(delCol.status, 200);
+  } finally {
+    await srv.close();
+  }
+
+  // Production DB starts with 0 universities/colleges, then Admin syncs Palestine catalog cleanly
+  const prevEnv = process.env.NODE_ENV;
+  const prevAllow = process.env.ALLOW_DEMO_SEED;
+  process.env.NODE_ENV = 'production';
+  process.env.ALLOW_DEMO_SEED = 'false';
+  const prodSrv = await createTestServer();
+  try {
+    assert.equal((prodSrv.db.prepare('SELECT COUNT(*) AS c FROM colleges').get() as { c: number }).c, 0);
+    const boot = await apiReq(prodSrv.baseUrl, '/api/auth/bootstrap-admin', {
+      method: 'POST',
+      body: {
+        fullName: 'Palestine Admin',
+        email: 'ps-admin@masar.example',
+        password: 'PsAdmin#2026',
+        confirmPassword: 'PsAdmin#2026',
+      },
+    });
+    assert.equal(boot.status, 201);
+
+    const syncRes = await apiReq(prodSrv.baseUrl, '/api/admin/catalog/seed-palestine', {
+      method: 'POST',
+      cookie: boot.cookie,
+    });
+    assert.equal(syncRes.status, 200);
+    assert.ok(Number(syncRes.json.universitiesInserted) >= 13);
+    assert.ok(Number(syncRes.json.collegesInserted) >= 100);
+
+    // Calling sync a second time is strictly idempotent (+0 duplicates)
+    const syncAgain = await apiReq(prodSrv.baseUrl, '/api/admin/catalog/seed-palestine', {
+      method: 'POST',
+      cookie: boot.cookie,
+    });
+    assert.equal(syncAgain.status, 200);
+    assert.equal(syncAgain.json.universitiesInserted, 0);
+    assert.equal(syncAgain.json.collegesInserted, 0);
+  } finally {
+    await prodSrv.close();
+    if (prevEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = prevEnv;
+    if (prevAllow === undefined) delete process.env.ALLOW_DEMO_SEED;
+    else process.env.ALLOW_DEMO_SEED = prevAllow;
+  }
+});
+
+test('Versioned /api/v1 Palestinian Academic Hierarchy: Gaza Strip cascade, student 422 hierarchy guard, admin CRUD, duplicate scan, sources & import', async () => {
+  const srv = await createTestServer();
+  try {
+    const adm = await apiReq(srv.baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: { email: 'admin@masar.test', password: 'Masar@Admin#2026!Dev' },
+    });
+    assert.equal(adm.status, 200);
+
+    const regStudent = await apiReq(srv.baseUrl, '/api/auth/register', {
+      method: 'POST',
+      body: {
+        fullName: 'Gaza Engineering Student',
+        email: 'gaza-student@masar.test',
+        password: 'Masar@Student2026!',
+        confirmPassword: 'Masar@Student2026!',
+      },
+    });
+    assert.equal(regStudent.status, 201);
+    const stCookie = regStudent.cookie;
+
+    // 1. Gaza universities priority filter
+    const gazaUnis = await apiReq(srv.baseUrl, '/api/v1/universities?region=gaza', { cookie: stCookie });
+    assert.equal(gazaUnis.status, 200);
+    const uniList = gazaUnis.json.data as Array<{ id: number; name_en: string; region: string; official_website: string }>;
+    assert.ok(uniList.length >= 5);
+    assert.ok(uniList.every((u) => u.region === 'gaza'));
+    const iug = uniList.find((u) => u.name_en.includes('Islamic University of Gaza'))!;
+    assert.ok(iug);
+    assert.ok(iug.official_website.startsWith('https://'));
+
+    // 2. Cascading Faculties -> Departments -> Majors -> Programs & Degrees
+    const uniShow = await apiReq(srv.baseUrl, `/api/v1/universities/${iug.id}`, { cookie: stCookie });
+    assert.equal(uniShow.status, 200);
+
+    const facsRes = await apiReq(srv.baseUrl, `/api/v1/universities/${iug.id}/faculties`, { cookie: stCookie });
+    assert.equal(facsRes.status, 200);
+    const iugFacs = facsRes.json.data as Array<{ id: number; name_en: string; university_id: number }>;
+    assert.ok(iugFacs.length >= 6);
+    assert.ok(iugFacs.every((f) => f.university_id === iug.id));
+    const itFaculty = iugFacs[0];
+
+    const deptsRes = await apiReq(srv.baseUrl, `/api/v1/faculties/${itFaculty.id}/departments`, { cookie: stCookie });
+    assert.equal(deptsRes.status, 200);
+    const depts = deptsRes.json.data as Array<{ id: number; faculty_id: number }>;
+    assert.ok(depts.length >= 1);
+    const firstDept = depts[0];
+
+    const majorsRes = await apiReq(srv.baseUrl, `/api/v1/departments/${firstDept.id}/majors`, { cookie: stCookie });
+    assert.equal(majorsRes.status, 200);
+    const majors = majorsRes.json.data as Array<{
+      id: number;
+      department_id: number;
+      programs: Array<{ id: number; academic_degree_id: number; legacy_program_id: number | null }>;
+    }>;
+    assert.ok(majors.length >= 1);
+    const firstMajor = majors[0];
+    assert.ok(firstMajor.programs.length >= 1);
+    const validProg = firstMajor.programs[0];
+
+    const degreesRes = await apiReq(srv.baseUrl, '/api/v1/academic-degrees', { cookie: stCookie });
+    assert.equal(degreesRes.status, 200);
+    assert.ok((degreesRes.json.data as Array<{ id: number }>).length >= 3);
+
+    // 3. Cross-university hierarchy mismatch rejected with 422
+    const wbUnis = await apiReq(srv.baseUrl, '/api/v1/universities?region=west_bank', { cookie: stCookie });
+    const otherUni = (wbUnis.json.data as Array<{ id: number }>)[0];
+    const otherFac = ((await apiReq(srv.baseUrl, `/api/v1/universities/${otherUni.id}/faculties`, { cookie: stCookie })).json.data as Array<{ id: number }>)[0];
+
+    const mismatchSave = await apiReq(srv.baseUrl, '/api/onboarding/profile', {
+      method: 'POST',
+      cookie: stCookie,
+      body: {
+        universityId: iug.id,
+        facultyId: otherFac.id,
+        departmentId: firstDept.id,
+        majorId: firstMajor.id,
+        academicProgramId: validProg.id,
+        degreeId: validProg.academic_degree_id,
+      },
+    });
+    assert.equal(mismatchSave.status, 422);
+    assert.equal(mismatchSave.json.error, 'academic_hierarchy_mismatch');
+
+    // Valid Gaza cascade succeeds and populates full hierarchy on /api/auth/me
+    const validSave = await apiReq(srv.baseUrl, '/api/onboarding/profile', {
+      method: 'POST',
+      cookie: stCookie,
+      body: {
+        universityId: iug.id,
+        facultyId: itFaculty.id,
+        departmentId: firstDept.id,
+        majorId: firstMajor.id,
+        academicProgramId: validProg.id,
+        degreeId: validProg.academic_degree_id,
+        studyYear: 2,
+      },
+    });
+    assert.equal(validSave.status, 201);
+
+    const meAfter = await apiReq(srv.baseUrl, '/api/auth/me', { cookie: stCookie });
+    const prof = meAfter.json.academicProfile as {
+      universityId: number;
+      facultyId: number;
+      departmentId: number;
+      majorId: number;
+      academicProgramId: number;
+    };
+    assert.equal(prof.universityId, iug.id);
+    assert.equal(prof.facultyId, itFaculty.id);
+    assert.equal(prof.departmentId, firstDept.id);
+    assert.equal(prof.majorId, firstMajor.id);
+    assert.equal(prof.academicProgramId, validProg.id);
+
+    // 4. Non-admin student blocked (403) from /api/v1/admin/*
+    const stAdminCheck = await apiReq(srv.baseUrl, '/api/v1/admin/overview', { cookie: stCookie });
+    assert.equal(stAdminCheck.status, 403);
+
+    // 5. Super Admin hierarchy CRUD, normalized Arabic duplicate guard, toggle & sources SSRF check
+    const overview = await apiReq(srv.baseUrl, '/api/v1/admin/overview', { cookie: adm.cookie });
+    assert.equal(overview.status, 200);
+    assert.ok((overview.json.data as { universities: number }).universities >= 14);
+
+    const newFac = await apiReq(srv.baseUrl, '/api/v1/admin/faculties', {
+      method: 'POST',
+      cookie: adm.cookie,
+      body: { universityId: iug.id, nameAr: 'كلية الدراسات البحرية التجريبية', nameEn: 'Marine Test Faculty' },
+    });
+    assert.equal(newFac.status, 201);
+    const newFacId = Number(newFac.json.id);
+
+    const newDept = await apiReq(srv.baseUrl, '/api/v1/admin/departments', {
+      method: 'POST',
+      cookie: adm.cookie,
+      body: { facultyId: newFacId, nameAr: 'قسم الملاحة الذكية', nameEn: 'Smart Navigation Dept' },
+    });
+    assert.equal(newDept.status, 201);
+    const newDeptId = Number(newDept.json.id);
+
+    const newMajor = await apiReq(srv.baseUrl, '/api/v1/admin/majors', {
+      method: 'POST',
+      cookie: adm.cookie,
+      body: { departmentId: newDeptId, nameAr: 'إدارة الموانئ الذكية', nameEn: 'Smart Port Management' },
+    });
+    assert.equal(newMajor.status, 201);
+    const newMajorId = Number(newMajor.json.id);
+
+    // Normalized Arabic duplicate check (ا vs إ and ه vs ة)
+    const dupMajor = await apiReq(srv.baseUrl, '/api/v1/admin/majors', {
+      method: 'POST',
+      cookie: adm.cookie,
+      body: { departmentId: newDeptId, nameAr: 'اداره الموانئ الذكيه', nameEn: 'Another English Title' },
+    });
+    assert.equal(dupMajor.status, 409);
+    assert.equal(dupMajor.json.error, 'duplicate_major_entry');
+
+    const newProg = await apiReq(srv.baseUrl, '/api/v1/admin/academic-programs', {
+      method: 'POST',
+      cookie: adm.cookie,
+      body: {
+        universityId: iug.id,
+        majorId: newMajorId,
+        academicDegreeId: validProg.academic_degree_id,
+        totalCredits: 132,
+        studyYears: 4,
+        sourceName: 'IUG Official Catalog',
+        sourceUrl: 'https://www.iugaza.edu.ps/catalog',
+      },
+    });
+    assert.equal(newProg.status, 201);
+    const newProgId = Number(newProg.json.id);
+
+    // Toggle inactive hides from active-only public list, toggle back restores it
+    const toggleOff = await apiReq(srv.baseUrl, `/api/v1/admin/academic-programs/${newProgId}/toggle`, {
+      method: 'PATCH',
+      cookie: adm.cookie,
+    });
+    assert.equal(toggleOff.status, 200);
+    assert.equal(toggleOff.json.is_active, 0);
+
+    const activeSearch = await apiReq(srv.baseUrl, '/api/v1/academic-programs?q=Smart%20Port%20Management', {
+      cookie: stCookie,
+    });
+    assert.equal((activeSearch.json.data as unknown[]).length, 0);
+
+    const toggleOn = await apiReq(srv.baseUrl, `/api/v1/admin/academic-programs/${newProgId}/toggle`, {
+      method: 'PATCH',
+      cookie: adm.cookie,
+    });
+    assert.equal(toggleOn.status, 200);
+    assert.equal(toggleOn.json.is_active, 1);
+
+    // Unsafe javascript: source URL blocked
+    const badSrc = await apiReq(srv.baseUrl, '/api/v1/admin/sources', {
+      method: 'POST',
+      cookie: adm.cookie,
+      body: {
+        academicProgramId: newProgId,
+        sourceName: 'XSS Test',
+        sourceUrl: 'javascript:alert(1)',
+      },
+    });
+    assert.equal(badSrc.status, 400);
+    assert.equal(badSrc.json.error, 'invalid_source_url');
+
+    // Duplicate scanner works
+    const dupScan = await apiReq(srv.baseUrl, '/api/v1/admin/majors/duplicates', { cookie: adm.cookie });
+    assert.equal(dupScan.status, 200);
+    assert.ok((dupScan.json.data as { totalMajorsScanned: number }).totalMajorsScanned > 20);
+
+    // 6. CSV & JSON catalog import creates new program cleanly and skips duplicates
+    const csvPayload = [
+      'university_ar,university_en,region,faculty_ar,faculty_en,department_ar,department_en,major_ar,major_en,degree_code,credits,study_years,source_name,source_url',
+      'الجامعة الإسلامية بغزة,Islamic University of Gaza,gaza,كلية الدراسات البحرية التجريبية,Marine Test Faculty,قسم الملاحة الذكية,Smart Navigation Dept,لوجستيات البحر الذكية,Smart Maritime Logistics,bachelor,134,4,IUG Marine Guide,https://www.iugaza.edu.ps/marine',
+    ].join('\n');
+
+    const csvImport = await apiReq(srv.baseUrl, '/api/v1/admin/catalog/import', {
+      method: 'POST',
+      cookie: adm.cookie,
+      body: { format: 'csv', payload: csvPayload },
+    });
+    assert.equal(csvImport.status, 201);
+    assert.equal((csvImport.json.data as { createdPrograms: number }).createdPrograms, 1);
+
+    const jsonDupImport = await apiReq(srv.baseUrl, '/api/v1/admin/catalog/import', {
+      method: 'POST',
+      cookie: adm.cookie,
+      body: {
+        format: 'json',
+        payload: [
+          {
+            university_ar: 'الجامعة الإسلامية بغزة',
+            university_en: 'Islamic University of Gaza',
+            region: 'gaza',
+            faculty_ar: 'كلية الدراسات البحرية التجريبية',
+            faculty_en: 'Marine Test Faculty',
+            department_ar: 'قسم الملاحة الذكية',
+            department_en: 'Smart Navigation Dept',
+            major_ar: 'لوجستيات البحر الذكية',
+            major_en: 'Smart Maritime Logistics',
+            degree_code: 'bachelor',
+          },
+        ],
+      },
+    });
+    assert.equal(jsonDupImport.status, 201);
+    assert.equal((jsonDupImport.json.data as { skippedDuplicates: number }).skippedDuplicates, 1);
+
+    // Clean up newly created faculty cascade (has no enrolled students)
+    const delFac = await apiReq(srv.baseUrl, `/api/v1/admin/faculties/${newFacId}`, {
+      method: 'DELETE',
+      cookie: adm.cookie,
+    });
+    assert.equal(delFac.status, 200);
+  } finally {
+    await srv.close();
+  }
+});
+
+
+
+

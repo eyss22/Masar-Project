@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { runInTransaction } from './db.ts';
 import { auditLog, decryptSecret, encryptSecret, hashPassword, sha256Hex, validateNewPassword } from './security.ts';
+import { seedPalestinianCatalog, upgradeLegacySyntheticCatalogIfNeeded } from './palestinianCatalog.ts';
 
 export const DEMO_ADMIN_TOTP_SECRET = 'JBSWY3DPEHPK3PXP';
 
@@ -132,6 +133,9 @@ export function ensureDemoSeed(db: DatabaseSync): void {
         );
       }
     }
+    runInTransaction(db, () => {
+      upgradeLegacySyntheticCatalogIfNeeded(db);
+    });
     return;
   }
 
@@ -142,63 +146,13 @@ export function ensureDemoSeed(db: DatabaseSync): void {
   const dateStr = (daysOffset = 0) => new Date(now.getTime() + daysOffset * 24 * 3600 * 1000).toISOString().slice(0, 10);
 
   runInTransaction(db, () => {
-    // 1. Countries & 3 Virtual Universities, 8 Colleges, 8 Programs
-    const countryRes = db.prepare(
-      "INSERT INTO countries (code, name_ar, name_en, status) VALUES ('PS', 'فلسطين', 'Palestine', 'published')"
-    ).run();
-    const countryId = Number(countryRes.lastInsertRowid);
-
-    const uniRows = [
-      { ar: 'جامعة الأفق التقنية (افتراضية)', en: 'Horizon Tech University (Demo)' },
-      { ar: 'جامعة المستقبل الطبية (افتراضية)', en: 'Future Medical University (Demo)' },
-      { ar: 'جامعة الريادة للعلوم الإدارية (افتراضية)', en: 'Pioneer Business & Arts University (Demo)' },
-    ];
-    const uniIds: number[] = [];
-    for (const u of uniRows) {
-      const r = db.prepare(
-        "INSERT INTO universities (country_id, name_ar, name_en, source_note, status) VALUES (?, ?, ?, 'Demo synthetic catalog', 'published')"
-      ).run(countryId, u.ar, u.en);
-      uniIds.push(Number(r.lastInsertRowid));
-    }
-
     const degMap = new Map<string, number>();
     for (const row of db.prepare('SELECT id, code FROM academic_degrees').all() as Array<{ id: number; code: string }>) {
       degMap.set(row.code, row.id);
     }
 
-    const collegeAndProgramDefs = [
-      { uniIdx: 0, colAr: 'كلية تكنولوجيا المعلومات', colEn: 'Faculty of Information Technology', progAr: 'هندسة البرمجيات', progEn: 'Software Engineering', deg: 'bachelor', credits: 140 },
-      { uniIdx: 0, colAr: 'كلية نظم الأعمال الرقمية', colEn: 'Faculty of Digital Business Systems', progAr: 'نظم المعلومات الإدارية', progEn: 'Management Information Systems', deg: 'bachelor', credits: 130 },
-      { uniIdx: 1, colAr: 'كلية الطب البشري', colEn: 'Faculty of Human Medicine', progAr: 'الطب البشري', progEn: 'Human Medicine', deg: 'bachelor', credits: 240 },
-      { uniIdx: 1, colAr: 'كلية التمريض والعلوم الصحية', colEn: 'Faculty of Nursing & Health Sciences', progAr: 'التمريض', progEn: 'Nursing', deg: 'bachelor', credits: 140 },
-      { uniIdx: 2, colAr: 'كلية العلوم المالية والمحاسبية', colEn: 'Faculty of Finance & Accounting', progAr: 'المحاسبة', progEn: 'Accounting', deg: 'bachelor', credits: 130 },
-      { uniIdx: 2, colAr: 'كلية الدراسات العليا في الإدارة', colEn: 'Graduate School of Management', progAr: 'إدارة الأعمال', progEn: 'Business Administration (MBA)', deg: 'master', credits: 36 },
-      { uniIdx: 2, colAr: 'كلية الدبلوم المهني والتسويق', colEn: 'College of Professional Marketing', progAr: 'التسويق الرقمي', progEn: 'Digital Marketing', deg: 'diploma', credits: 66 },
-      { uniIdx: 0, colAr: 'كلية الفنون الرقمية والتصميم', colEn: 'College of Digital Design', progAr: 'التصميم الجرافيكي', progEn: 'Graphic Design', deg: 'diploma', credits: 66 },
-    ];
-
-    const programIds: number[] = [];
-    const refPlanIds: number[] = [];
-
-    for (let i = 0; i < collegeAndProgramDefs.length; i++) {
-      const def = collegeAndProgramDefs[i];
-      const colRes = db.prepare(
-        "INSERT INTO colleges (university_id, name_ar, name_en, status) VALUES (?, ?, ?, 'published')"
-      ).run(uniIds[def.uniIdx], def.colAr, def.colEn);
-      const colId = Number(colRes.lastInsertRowid);
-
-      const progRes = db.prepare(
-        "INSERT INTO programs (college_id, degree_id, name_ar, name_en, status) VALUES (?, ?, ?, ?, 'published')"
-      ).run(colId, degMap.get(def.deg)!, def.progAr, def.progEn);
-      const progId = Number(progRes.lastInsertRowid);
-      programIds.push(progId);
-
-      const planRes = db.prepare(
-        `INSERT INTO reference_plans (program_id, version, effective_year, total_credits, source_note, status, created_at, updated_at)
-         VALUES (?, '2026.1', 2026, ?, 'Demo reference plan', 'published', ?, ?)`
-      ).run(progId, def.credits, nowIso, nowIso);
-      refPlanIds.push(Number(planRes.lastInsertRowid));
-    }
+    // 1. Country (Palestine) + Authentic Palestinian Universities, Colleges & Accredited Programs
+    const { demoProgramIds: programIds, demoRefPlanIds: refPlanIds } = seedPalestinianCatalog(db);
 
     // 2. 60 Courses, 180 Topics (3 per course), 300 Resources
     const courseSeeds: Array<{ code: string; ar: string; en: string; credits: number; progIdx: number }> = [

@@ -74,7 +74,7 @@ export const PasswordStrengthMeter: React.FC<{
   const barColors: Record<number, string> = {
     0: 'bg-[#E2E8F0]',
     1: 'bg-[#DC2626]',
-    2: 'bg-[#D97706]',
+    2: 'bg-[#B45309]',
     3: 'bg-[#0284C7]',
     4: 'bg-[#0F766E]',
   };
@@ -115,7 +115,7 @@ export const PasswordStrengthMeter: React.FC<{
           />
         ))}
       </div>
-      <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
+      <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
         {checks.map((c) => (
           <span
             key={c.label}

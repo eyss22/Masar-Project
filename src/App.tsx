@@ -20,6 +20,7 @@ import {
   ForcePasswordChangeView,
   NotificationsView,
   ProfilePrivacyView,
+  SubscriptionView,
 } from './components/AccountViews';
 import { AdminConsoleView, type AdminTab } from './components/AdminConsoleView';
 
@@ -243,6 +244,8 @@ export default function App() {
         return <GuidanceView locale={locale} />;
       case 'notifications':
         return <NotificationsView locale={locale} onRefreshMe={refreshMe} />;
+      case 'subscription':
+        return <SubscriptionView locale={locale} onRefreshMe={refreshMe} />;
       case 'profile':
         return (
           <ProfilePrivacyView

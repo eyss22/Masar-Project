@@ -62,9 +62,14 @@ $navUrl = static fn(string $r): string => Security::e($baseUrl . '/index.php?rou
             <?php endif; ?>
           </a>
         <?php endif; ?>
-        <a href="<?= Security::e($baseUrl . '/index.php?route=lang&to=' . $nextLang . '&back=' . urlencode($route)) ?>" class="btn btn-outline-secondary btn-sm">
-          <?= Security::e($switchLabel) ?>
-        </a>
+        <form method="post" action="<?= $navUrl('lang') ?>" class="d-inline">
+          <input type="hidden" name="_csrf" value="<?= Security::e($csrf) ?>">
+          <input type="hidden" name="to" value="<?= Security::e($nextLang) ?>">
+          <input type="hidden" name="back" value="<?= Security::e($route) ?>">
+          <button type="submit" class="btn btn-outline-secondary btn-sm">
+            <?= Security::e($switchLabel) ?>
+          </button>
+        </form>
         <?php if (empty($user)): ?>
           <a href="<?= $navUrl('auth') ?>" class="btn btn-masar-primary btn-sm px-3"><?= Security::e(I18n::t('login', $locale)) ?></a>
         <?php endif; ?>

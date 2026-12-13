@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Calculator, Plus, Save, Trash2 } from 'lucide-react';
+import { Calculator, Loader2, Plus, Save, Trash2 } from 'lucide-react';
 import type { Locale } from '../types/masar';
 import { calculateGpa, type GradingScale } from '../shared/academicMath';
 import { apiFetch, ApiError } from '../utils/api';
@@ -41,6 +41,7 @@ export const GpaCalculatorView: React.FC<{ locale: Locale }> = ({ locale }) => {
   const [terms, setTerms] = useState<Array<{ id: number; academic_year: number; term_code: string }>>([]);
   const [applyToTermId, setApplyToTermId] = useState('');
   const [loadingHistory, setLoadingHistory] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
@@ -81,6 +82,7 @@ export const GpaCalculatorView: React.FC<{ locale: Locale }> = ({ locale }) => {
   const handleSave = async (applyTerm: boolean) => {
     setError(null);
     setSavedNotice(null);
+    setSaving(true);
     try {
       await apiFetch('/api/gpa/calculate', {
         method: 'POST',
@@ -111,6 +113,46 @@ export const GpaCalculatorView: React.FC<{ locale: Locale }> = ({ locale }) => {
       await loadData();
     } catch (err) {
       setError(err instanceof ApiError ? translateError(locale, err.code) : String(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleScaleChange = (nextScale: GradingScale) => {
+    setScale(nextScale);
+    setError(null);
+    const maxGrade = nextScale === 'gpa4' ? 4 : 100;
+    let cleared = false;
+    if (previousGpa !== '' && (Number(previousGpa) < 0 || Number(previousGpa) > maxGrade || !Number.isFinite(Number(previousGpa)))) {
+      setPreviousGpa('');
+      cleared = true;
+    }
+    setRows((prev) =>
+      prev.map((r) => {
+        if (r.grade !== '' && (Number(r.grade) < 0 || Number(r.grade) > maxGrade || !Number.isFinite(Number(r.grade)))) {
+          cleared = true;
+          return { ...r, grade: '' };
+        }
+        return r;
+      })
+    );
+    if (cleared) {
+      setSavedNotice(
+        isAr
+          ? 'تم تفريغ الدرجات خارج نطاق المقياس الجديد لتبقى تقديرية حتى إدخالها.'
+          : 'Grades outside the new scale range were cleared as unknown.'
+      );
+    }
+  };
+
+  const handleDeleteHistory = async (calcId: number) => {
+    setError(null);
+    setSavedNotice(null);
+    try {
+      await apiFetch(`/api/gpa/history/${calcId}`, { method: 'DELETE' });
+      await loadData();
+    } catch (err) {
+      setError(err instanceof ApiError ? translateError(locale, err.code) : String(err));
     }
   };
 
@@ -126,7 +168,7 @@ export const GpaCalculatorView: React.FC<{ locale: Locale }> = ({ locale }) => {
         action={
           <SegmentedControl
             value={scale}
-            onChange={(val) => setScale(val as GradingScale)}
+            onChange={(val) => handleScaleChange(val as GradingScale)}
             ariaLabel={isAr ? 'مقياس المعدل' : 'Grading Scale'}
             options={[
               { id: 'percentage', label: isAr ? 'مئوي (100%)' : 'Percentage (100)' },
@@ -259,7 +301,7 @@ export const GpaCalculatorView: React.FC<{ locale: Locale }> = ({ locale }) => {
                     onClick={() => setRows(rows.filter((_, i) => i !== idx))}
                     disabled={rows.length <= 1}
                     aria-label={isAr ? `حذف الصف ${idx + 1}` : `Remove row ${idx + 1}`}
-                    className="p-2 rounded-xl text-[#B91C1C] hover:bg-red-50 disabled:opacity-30 min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-[38px] inline-flex items-center justify-center"
+                    className="p-2 rounded-xl text-[#B91C1C] hover:bg-red-50 disabled:text-slate-400 disabled:hover:bg-transparent disabled:cursor-not-allowed min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-[38px] inline-flex items-center justify-center"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -272,9 +314,9 @@ export const GpaCalculatorView: React.FC<{ locale: Locale }> = ({ locale }) => {
               onClick={() =>
                 setRows([...rows, { courseName: isAr ? `مقرر ${rows.length + 1}` : `Course ${rows.length + 1}`, credits: '3', grade: '' }])
               }
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1E3A5F] hover:underline pt-2"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1D4ED8] hover:underline pt-2 min-h-[44px] sm:min-h-[36px]"
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-4 h-4" aria-hidden="true" />
               <span>{isAr ? 'إضافة مقرر' : 'Add Course Row'}</span>
             </button>
           </div>
@@ -283,7 +325,7 @@ export const GpaCalculatorView: React.FC<{ locale: Locale }> = ({ locale }) => {
         {/* Sticky Live Output Panel */}
         <Surface padding="md" className="lg:col-span-4 lg:sticky lg:top-20 space-y-5">
           <div className="flex items-center gap-2 text-sm font-bold text-[#0F172A] border-b border-[#F1F5F9] pb-3">
-            <Calculator className="w-4 h-4 text-[#1E3A5F]" />
+            <Calculator className="w-4 h-4 text-[#1D4ED8]" aria-hidden="true" />
             <span>{isAr ? 'النتيجة المباشرة' : 'Live Weighted Result'}</span>
           </div>
 
@@ -292,7 +334,7 @@ export const GpaCalculatorView: React.FC<{ locale: Locale }> = ({ locale }) => {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <div className="text-xs text-[#475569]">{isAr ? 'المعدل الفصلي' : 'Semester GPA'}</div>
-                  <div className="text-2xl font-bold font-tabular text-[#1E3A5F] mt-0.5">
+                  <div className="text-2xl font-bold font-tabular text-[#1D4ED8] mt-0.5">
                     {liveResult.semesterGpa?.toFixed(2)}
                     {scale === 'percentage' ? '%' : ''}
                   </div>
@@ -318,10 +360,11 @@ export const GpaCalculatorView: React.FC<{ locale: Locale }> = ({ locale }) => {
 
               <button
                 type="button"
+                disabled={saving}
                 onClick={() => void handleSave(false)}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[42px] rounded-xl bg-[#1E3A5F] text-white text-xs font-semibold hover:bg-[#152A45]"
+                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-xl bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF] disabled:bg-slate-200 disabled:text-slate-600"
               >
-                <Save className="w-3.5 h-3.5" />
+                {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <Save className="w-3.5 h-3.5" aria-hidden="true" />}
                 <span>{isAr ? 'حفظ في السجل' : 'Save Calculation'}</span>
               </button>
 
@@ -334,7 +377,7 @@ export const GpaCalculatorView: React.FC<{ locale: Locale }> = ({ locale }) => {
                     id="apply-term-select"
                     value={applyToTermId}
                     onChange={(e) => setApplyToTermId(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-xs bg-white"
+                    className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-xs bg-white min-h-[42px]"
                   >
                     <option value="">{isAr ? 'اختر فصلًا' : 'Select term'}</option>
                     {terms.map((tm) => (
@@ -345,11 +388,12 @@ export const GpaCalculatorView: React.FC<{ locale: Locale }> = ({ locale }) => {
                   </select>
                   <button
                     type="button"
-                    disabled={!applyToTermId}
+                    disabled={!applyToTermId || saving}
                     onClick={() => void handleSave(true)}
-                    className="w-full px-4 py-2 min-h-[40px] rounded-xl bg-[#0F766E] text-white text-xs font-semibold disabled:opacity-40 hover:bg-[#115E59]"
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 min-h-[44px] rounded-xl bg-[#0F766E] text-white text-xs font-semibold hover:bg-[#115E59] disabled:bg-slate-200 disabled:text-slate-600 disabled:hover:bg-slate-200"
                   >
-                    {isAr ? 'حفظ ونقل للسجل الشخصي' : 'Save & Apply to Term'}
+                    {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
+                    <span>{isAr ? 'حفظ ونقل للسجل الشخصي' : 'Save & Apply to Term'}</span>
                   </button>
                 </div>
               )}
@@ -378,13 +422,23 @@ export const GpaCalculatorView: React.FC<{ locale: Locale }> = ({ locale }) => {
                   <span className="text-[#475569] mx-2">·</span>
                   <span className="font-tabular text-[#475569]">{h.created_at.slice(0, 10)}</span>
                   {Boolean(h.is_estimated) && (
-                    <span className="ms-2 text-[#D97706] font-semibold">({isAr ? 'تقديري' : 'Estimated'})</span>
+                    <span className="ms-2 text-[#B45309] font-semibold">({isAr ? 'تقديري' : 'Estimated'})</span>
                   )}
                 </div>
-                <div className="font-tabular font-semibold text-[#0F172A]">
-                  {isAr ? 'فصلي:' : 'Sem:'} {h.semester_result}
-                  {h.grading_scale === 'percentage' ? '%' : ''} · {isAr ? 'تراكمي:' : 'Cum:'} {h.cumulative_result}
-                  {h.grading_scale === 'percentage' ? '%' : ''}
+                <div className="flex items-center gap-3">
+                  <div className="font-tabular font-semibold text-[#0F172A]">
+                    {isAr ? 'فصلي:' : 'Sem:'} {h.semester_result}
+                    {h.grading_scale === 'percentage' ? '%' : ''} · {isAr ? 'تراكمي:' : 'Cum:'} {h.cumulative_result}
+                    {h.grading_scale === 'percentage' ? '%' : ''}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteHistory(h.id)}
+                    aria-label={`${isAr ? 'حذف' : 'Delete'} ${h.label || (isAr ? 'حساب معدل' : 'GPA Entry')}`}
+                    className="p-1.5 rounded-lg text-[#B91C1C] hover:bg-red-50 min-h-[36px] min-w-[36px] inline-flex items-center justify-center"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               </li>
             ))}

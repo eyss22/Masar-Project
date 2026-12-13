@@ -4,7 +4,6 @@ declare(strict_types=1);
 namespace Masar\Controllers;
 
 use Masar\Core\Controller;
-use Masar\Core\DemoBootstrap;
 use Masar\Core\I18n;
 use Masar\Core\Security;
 use Masar\Models\UserModel;
@@ -86,12 +85,26 @@ final class AuthController extends Controller
             $this->redirect('auth&mode=register');
         }
         $this->verifyPostCsrf();
+        $ipKey = (string)($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1');
+        if (!Security::checkRateLimit($this->pdo, $ipKey, 'register', 10, 15)) {
+            $_SESSION['flash_error'] = I18n::errorText('rate_limited', $this->locale());
+            $this->redirect('auth&mode=register');
+        }
+
         $fullName = trim((string)($_POST['full_name'] ?? ''));
-        $email = trim((string)($_POST['email'] ?? ''));
+        $email = strtolower(trim((string)($_POST['email'] ?? '')));
         $password = (string)($_POST['password'] ?? '');
         $confirm = (string)($_POST['confirm_password'] ?? '');
         $terms = !empty($_POST['accept_terms']);
 
+        if (mb_strlen($fullName, 'UTF-8') < 2 || mb_strlen($fullName, 'UTF-8') > 160) {
+            $_SESSION['flash_error'] = I18n::errorText('invalid_full_name', $this->locale());
+            $this->redirect('auth&mode=register');
+        }
+        if ($email === '' || strlen($email) > 190 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            $_SESSION['flash_error'] = I18n::errorText('invalid_email', $this->locale());
+            $this->redirect('auth&mode=register');
+        }
         if (!$terms) {
             $_SESSION['flash_error'] = I18n::errorText('terms_acceptance_required', $this->locale());
             $this->redirect('auth&mode=register');
@@ -116,15 +129,16 @@ final class AuthController extends Controller
         session_regenerate_id(true);
         $_SESSION['user_id'] = $uid;
         $_SESSION['session_version'] = 1;
-        $_SESSION['mfa_verified'] = 0;
+        $_SESSION['mfa_verified'] = 1;
         $this->redirect('onboarding');
     }
 
     public function logout(): void
     {
-        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            $this->verifyPostCsrf();
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            $this->redirect($this->currentUser() ? 'dashboard' : 'landing');
         }
+        $this->verifyPostCsrf();
         $_SESSION = [];
         session_destroy();
         $this->redirect('landing');

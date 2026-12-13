@@ -9,6 +9,7 @@ import {
   Flame,
   GraduationCap,
   Languages,
+  Loader2,
 } from 'lucide-react';
 import type { Locale } from '../types/masar';
 import { t, translateError } from '../i18n/translations';
@@ -45,6 +46,10 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [screen]);
 
   useEffect(() => {
     let active = true;
@@ -239,7 +244,7 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
     <GraduationCap key="plan" className="w-5 h-5 text-[#1D4ED8]" aria-hidden="true" />,
     <Calculator key="gpa" className="w-5 h-5 text-[#0F766E]" aria-hidden="true" />,
     <Calendar key="cal" className="w-5 h-5 text-[#1D4ED8]" aria-hidden="true" />,
-    <Flame key="daily" className="w-5 h-5 text-[#D97706]" aria-hidden="true" />,
+    <Flame key="daily" className="w-5 h-5 text-[#B45309]" aria-hidden="true" />,
   ];
 
   const capabilityIconBgs = [
@@ -404,7 +409,7 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
                         />
                       </div>
                       <div className="min-w-0">
-                        <div className="text-[11px] font-semibold text-[#1D4ED8]">
+                        <div className="text-xs font-semibold text-[#1D4ED8]">
                           {isAr ? 'رفيق مسار · مساحتك التعليمية' : 'Rafiq MASAR · Learning Hub'}
                         </div>
                         <div className="text-sm font-bold text-[#152033]">
@@ -474,7 +479,7 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
             {/* Serene 2x2 Educational Capabilities Cards */}
             <section aria-labelledby="capabilities-heading" className="space-y-8">
               <div className="max-w-2xl">
-                <h2 id="capabilities-heading" className="text-2xl lg:text-[1.75rem] font-bold text-[#152033] leading-snug">
+                <h2 id="capabilities-heading" className="scroll-mt-20 text-2xl lg:text-[1.75rem] font-bold text-[#152033] leading-snug">
                   {isAr ? 'أدوات مترابطة لرحلتك الجامعية دون تعقيد' : 'Connected academic tools built for student clarity'}
                 </h2>
                 <p className="text-sm text-[#475569] mt-2 leading-relaxed">
@@ -553,7 +558,12 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
                   <p className="text-xs text-[#475569]">{strings.brandFull}</p>
                 </div>
               </div>
-              <MasarCompanion mood={authCompanionMood} size={48} animate={false} />
+              <MasarCompanion
+                mood={authCompanionMood}
+                size={48}
+                animate={false}
+                label={isAr ? 'رفيق مسار' : 'Rafiq MASAR'}
+              />
             </div>
 
             {errorMsg && <div className="mb-4"><SubtleBanner tone="error">{errorMsg}</SubtleBanner></div>}
@@ -602,9 +612,10 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
                 <button
                   type="submit"
                   disabled={busy}
-                  className="w-full py-2.5 min-h-[44px] rounded-xl bg-[#1D4ED8] text-white text-sm font-semibold hover:bg-[#1E40AF] disabled:opacity-50"
+                  className="w-full py-2.5 min-h-[44px] rounded-xl bg-[#1D4ED8] text-white text-sm font-semibold hover:bg-[#1E40AF] disabled:bg-slate-300 disabled:text-slate-600 inline-flex items-center justify-center gap-2"
                 >
-                  {busy ? strings.loading : strings.login}
+                  {busy && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+                  <span>{busy ? strings.loading : strings.login}</span>
                 </button>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-xs">
@@ -689,9 +700,10 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
                 <button
                   type="submit"
                   disabled={busy}
-                  className="w-full py-2.5 min-h-[44px] rounded-xl bg-[#1D4ED8] text-white text-sm font-semibold hover:bg-[#1E40AF] disabled:opacity-50"
+                  className="w-full py-2.5 min-h-[44px] rounded-xl bg-[#1D4ED8] text-white text-sm font-semibold hover:bg-[#1E40AF] disabled:bg-slate-300 disabled:text-slate-600 inline-flex items-center justify-center gap-2"
                 >
-                  {busy ? strings.loading : strings.register}
+                  {busy && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+                  <span>{busy ? strings.loading : strings.register}</span>
                 </button>
                 <div className="text-center text-xs">
                   <button type="button" onClick={() => setScreen('login')} className="text-[#1D4ED8] hover:underline min-h-[40px]">
@@ -719,9 +731,10 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
                 <button
                   type="submit"
                   disabled={busy}
-                  className="w-full py-2.5 min-h-[44px] rounded-xl bg-[#1D4ED8] text-white text-sm font-semibold hover:bg-[#1E40AF]"
+                  className="w-full py-2.5 min-h-[44px] rounded-xl bg-[#1D4ED8] text-white text-sm font-semibold hover:bg-[#1E40AF] disabled:bg-slate-300 disabled:text-slate-600 inline-flex items-center justify-center gap-2"
                 >
-                  {isAr ? 'إرسال رابط الاستعادة' : 'Send Reset Instructions'}
+                  {busy && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+                  <span>{isAr ? 'إرسال رابط الاستعادة' : 'Send Reset Instructions'}</span>
                 </button>
                 <button type="button" onClick={() => setScreen('login')} className="w-full text-xs text-[#1D4ED8] hover:underline min-h-[40px]">
                   {strings.backToLogin}
@@ -763,8 +776,13 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
                   minLength={8}
                   autoComplete="new-password"
                 />
-                <button type="submit" disabled={busy} className="w-full py-2.5 min-h-[44px] rounded-xl bg-[#1D4ED8] text-white text-sm font-semibold hover:bg-[#1E40AF]">
-                  {strings.resetPassword}
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="w-full py-2.5 min-h-[44px] rounded-xl bg-[#1D4ED8] text-white text-sm font-semibold hover:bg-[#1E40AF] disabled:bg-slate-300 disabled:text-slate-600 inline-flex items-center justify-center gap-2"
+                >
+                  {busy && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+                  <span>{strings.resetPassword}</span>
                 </button>
                 <button type="button" onClick={() => setScreen('login')} className="w-full text-xs text-[#1D4ED8] hover:underline min-h-[40px]">
                   {strings.backToLogin}
@@ -787,8 +805,13 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
                     className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm font-code"
                   />
                 </div>
-                <button type="submit" disabled={busy} className="w-full py-2.5 min-h-[44px] rounded-xl bg-[#0F766E] text-white text-sm font-semibold hover:bg-[#0D5D57]">
-                  {strings.verifyEmail}
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="w-full py-2.5 min-h-[44px] rounded-xl bg-[#0F766E] text-white text-sm font-semibold hover:bg-[#0D5D57] disabled:bg-slate-300 disabled:text-slate-600 inline-flex items-center justify-center gap-2"
+                >
+                  {busy && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+                  <span>{strings.verifyEmail}</span>
                 </button>
                 <button type="button" onClick={() => setScreen('login')} className="w-full text-xs text-[#1D4ED8] hover:underline min-h-[40px]">
                   {strings.backToLogin}
@@ -852,9 +875,10 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
                 <button
                   type="submit"
                   disabled={busy}
-                  className="w-full py-2.5 min-h-[44px] rounded-xl bg-[#1D4ED8] text-white text-sm font-semibold hover:bg-[#1E40AF] disabled:opacity-50"
+                  className="w-full py-2.5 min-h-[44px] rounded-xl bg-[#1D4ED8] text-white text-sm font-semibold hover:bg-[#1E40AF] disabled:bg-slate-300 disabled:text-slate-600 inline-flex items-center justify-center gap-2"
                 >
-                  {busy ? strings.loading : isAr ? 'إنشاء حساب المشرف العام' : 'Create Super Admin'}
+                  {busy && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+                  <span>{busy ? strings.loading : isAr ? 'إنشاء حساب المشرف العام' : 'Create Super Admin'}</span>
                 </button>
                 <button type="button" onClick={() => setScreen('login')} className="w-full text-xs text-[#1D4ED8] hover:underline min-h-[40px]">
                   {strings.backToLogin}

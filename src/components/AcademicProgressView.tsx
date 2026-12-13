@@ -69,6 +69,7 @@ export const AcademicProgressView: React.FC<{ locale: Locale }> = ({ locale }) =
   const [compCredits, setCompCredits] = useState('0');
   const [semGpa, setSemGpa] = useState('');
   const [cumGpa, setCumGpa] = useState('');
+  const [compDrafts, setCompDrafts] = useState<Record<number, string>>({});
 
   const loadProgress = async () => {
     setLoading(true);
@@ -76,6 +77,11 @@ export const AcademicProgressView: React.FC<{ locale: Locale }> = ({ locale }) =
     try {
       const res = await apiFetch<ProgressResponse>('/api/progress');
       setData(res);
+      const nextDrafts: Record<number, string> = {};
+      for (const tm of res.terms ?? []) {
+        nextDrafts[tm.id] = tm.completed_credits !== null ? String(tm.completed_credits) : '';
+      }
+      setCompDrafts(nextDrafts);
       if (res.settings) {
         setTargetCredits(res.settings.target_credits !== null ? String(res.settings.target_credits) : '');
         setInitialCompleted(
@@ -158,7 +164,7 @@ export const AcademicProgressView: React.FC<{ locale: Locale }> = ({ locale }) =
     }
   };
 
-  const handleUpdateCompleted = async (termId: number, newComp: number) => {
+  const handleUpdateCompleted = async (termId: number, newComp: number, prevComp: number | null) => {
     setError(null);
     try {
       await apiFetch(`/api/progress/terms/${termId}`, {
@@ -167,6 +173,10 @@ export const AcademicProgressView: React.FC<{ locale: Locale }> = ({ locale }) =
       });
       await loadProgress();
     } catch (err) {
+      setCompDrafts((prev) => ({
+        ...prev,
+        [termId]: prevComp !== null ? String(prevComp) : '',
+      }));
       setError(err instanceof ApiError ? translateError(locale, err.code) : String(err));
     }
   };
@@ -266,7 +276,7 @@ export const AcademicProgressView: React.FC<{ locale: Locale }> = ({ locale }) =
             </div>
             <div>
               <div className="text-xs font-semibold text-[#475569]">{isAr ? 'المتوقع' : 'Projected'}</div>
-              <div className="text-2xl font-bold font-tabular text-[#1E3A5F] mt-1">
+              <div className="text-2xl font-bold font-tabular text-[#1D4ED8] mt-1">
                 {s.projectedCredits}
                 {s.projectedPercent !== null && (
                   <span className="text-xs font-normal text-[#475569] ms-1">({s.projectedPercent}%)</span>
@@ -293,7 +303,7 @@ export const AcademicProgressView: React.FC<{ locale: Locale }> = ({ locale }) =
               <span>{s.visualBarPercent}%</span>
             </div>
             <div className="w-full h-2.5 rounded-full bg-[#E2E8F0] overflow-hidden">
-              <div className="h-full bg-[#1E3A5F] rounded-full transition-[width] duration-200" style={{ width: `${s.visualBarPercent}%` }} />
+              <div className="h-full bg-[#1D4ED8] rounded-full transition-[width] duration-200" style={{ width: `${s.visualBarPercent}%` }} />
             </div>
             {s.actualPercent !== null && s.actualPercent >= 100 && (
               <div className="mt-3 flex items-center gap-1.5 text-xs text-[#0F766E] font-medium">
@@ -378,7 +388,7 @@ export const AcademicProgressView: React.FC<{ locale: Locale }> = ({ locale }) =
             </div>
             <button
               type="submit"
-              className="px-4 py-2 min-h-[40px] rounded-xl bg-[#1E3A5F] text-white text-xs font-semibold hover:bg-[#152A45]"
+              className="px-4 py-2 min-h-[44px] sm:min-h-[40px] rounded-xl bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF]"
             >
               {isAr ? 'حفظ الإعدادات' : 'Save Settings'}
             </button>
@@ -463,7 +473,7 @@ export const AcademicProgressView: React.FC<{ locale: Locale }> = ({ locale }) =
             </div>
             <button
               type="submit"
-              className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-xl bg-[#0F766E] text-white text-xs font-semibold hover:bg-[#115E59]"
+              className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[44px] sm:min-h-[40px] rounded-xl bg-[#0F766E] text-white text-xs font-semibold hover:bg-[#115E59]"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>{isAr ? 'إضافة الفصل للسجل' : 'Add Term Record'}</span>
@@ -499,7 +509,7 @@ export const AcademicProgressView: React.FC<{ locale: Locale }> = ({ locale }) =
                     <button
                       type="button"
                       onClick={() => void handleToggleTermState(tm.id, tm.tracking_state)}
-                      className="text-xs font-semibold text-[#1E3A5F] hover:underline"
+                      className="text-xs font-semibold text-[#1D4ED8] hover:underline min-h-[44px] sm:min-h-[32px] inline-flex items-center"
                     >
                       {tm.tracking_state === 'open'
                         ? isAr
@@ -518,10 +528,12 @@ export const AcademicProgressView: React.FC<{ locale: Locale }> = ({ locale }) =
                       min={0}
                       max={tm.registered_credits ?? 40}
                       aria-label={isAr ? `الساعات المنجزة ${tm.academic_year}` : `Completed credits ${tm.academic_year}`}
-                      defaultValue={tm.completed_credits ?? ''}
+                      value={compDrafts[tm.id] ?? (tm.completed_credits !== null ? String(tm.completed_credits) : '')}
+                      onChange={(e) => setCompDrafts((prev) => ({ ...prev, [tm.id]: e.target.value }))}
                       onBlur={(e) => {
-                        if (e.target.value !== '' && Number(e.target.value) !== tm.completed_credits) {
-                          void handleUpdateCompleted(tm.id, Number(e.target.value));
+                        const raw = e.target.value.trim();
+                        if (raw !== '' && Number(raw) !== tm.completed_credits) {
+                          void handleUpdateCompleted(tm.id, Number(raw), tm.completed_credits);
                         }
                       }}
                       className="w-20 px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] text-xs font-tabular"

@@ -138,7 +138,7 @@ export const GuidanceView: React.FC<{ locale: Locale }> = ({ locale }) => {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {filteredGuides.map((g) => (
               <Surface key={g.id}>
-                <div className="text-xs font-semibold text-[#1E3A5F] mb-1.5">
+                <div className="text-xs font-semibold text-[#1D4ED8] mb-1.5">
                   {translateEnum('guidanceType', g.guidance_type, locale)}
                 </div>
                 <h2 className="text-base font-bold text-[#0F172A]">{isAr ? g.title_ar : g.title_en}</h2>

@@ -264,7 +264,7 @@ export const CompanionBanner: React.FC<CompanionCalloutProps> = ({
           />
         </div>
         <div className="min-w-0">
-          {eyebrow && <div className={`text-[11px] font-semibold mb-0.5 ${eyebrowClass}`}>{eyebrow}</div>}
+          {eyebrow && <div className={`text-xs font-semibold mb-0.5 ${eyebrowClass}`}>{eyebrow}</div>}
           <h2 className="text-sm font-bold text-[#0F172A] leading-snug">{title}</h2>
           <p className="text-xs text-[#475569] mt-0.5 leading-relaxed">{message}</p>
         </div>

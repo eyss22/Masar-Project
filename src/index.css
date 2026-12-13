@@ -15,8 +15,8 @@
 
     --masar-primary: #1d4ed8;
     --masar-primary-hover: #1e40af;
-    --masar-secondary: #0d9488;
-    --masar-accent: #d97706;
+    --masar-secondary: #0f766e;
+    --masar-accent: #b45309;
     --masar-danger: #b91c1c;
     --masar-ring: #1d4ed8;
     --masar-ring-dark: #38bdf8;
@@ -29,6 +29,10 @@
     /* Motion Tokens */
     --masar-ease: cubic-bezier(0.16, 1, 0.3, 1);
     --masar-duration: 160ms;
+  }
+
+  html {
+    scroll-behavior: smooth;
   }
 
   html[dir="rtl"] body {

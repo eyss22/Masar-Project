@@ -1,9 +1,15 @@
 <?php
 declare(strict_types=1);
 
+$appEnv = getenv('APP_ENV') ?: 'development';
+$appKey = getenv('MASAR_APP_KEY') ?: '';
+if ($appEnv === 'production' && $appKey === '') {
+    throw new \RuntimeException('MASAR_APP_KEY environment variable must be configured in production.');
+}
+
 return [
     'app_name' => 'MASAR | مسار',
-    'app_env' => getenv('APP_ENV') ?: 'development',
+    'app_env' => $appEnv,
     'base_url' => rtrim((string)(getenv('MASAR_BASE_URL') ?: '/masar/public'), '/'),
     'db' => [
         'host' => getenv('DB_HOST') ?: '127.0.0.1',
@@ -14,7 +20,7 @@ return [
         'charset' => 'utf8mb4',
     ],
     'security' => [
-        'app_key' => getenv('MASAR_APP_KEY') ?: 'masar-local-xampp-dev-secret-key-2026',
+        'app_key' => $appKey !== '' ? $appKey : 'masar-local-xampp-dev-secret-key-2026',
         'session_cookie_name' => 'masar_php_sid',
         'session_ttl_days' => 14,
     ],

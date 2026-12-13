@@ -11,7 +11,7 @@ import {
 import { awardXpActivity, getCurrentAcademicProfile } from '../services/activityService.ts';
 import { isBookEligibleForStudent, isBookRelevantToStudent } from '../../src/shared/academicMath.ts';
 
-function getResourceTargetProgramsMap(db: DatabaseSync, resourceIds: number[]): Map<number, number[]> {
+export function getResourceTargetProgramsMap(db: DatabaseSync, resourceIds: number[]): Map<number, number[]> {
   const map = new Map<number, number[]>();
   if (resourceIds.length === 0) return map;
   const placeholders = resourceIds.map(() => '?').join(',');
@@ -26,7 +26,7 @@ function getResourceTargetProgramsMap(db: DatabaseSync, resourceIds: number[]): 
   return map;
 }
 
-function getResourceTargetCollegesMap(db: DatabaseSync, resourceIds: number[]): Map<number, number[]> {
+export function getResourceTargetCollegesMap(db: DatabaseSync, resourceIds: number[]): Map<number, number[]> {
   const map = new Map<number, number[]>();
   if (resourceIds.length === 0) return map;
   const placeholders = resourceIds.map(() => '?').join(',');
@@ -41,7 +41,7 @@ function getResourceTargetCollegesMap(db: DatabaseSync, resourceIds: number[]): 
   return map;
 }
 
-function getStudentInterests(db: DatabaseSync, userId: number): string[] {
+export function getStudentInterests(db: DatabaseSync, userId: number): string[] {
   const row = db
     .prepare('SELECT interests_json FROM user_preferences WHERE user_id = ?')
     .get(userId) as { interests_json: string | null } | undefined;

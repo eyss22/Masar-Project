@@ -692,11 +692,96 @@ export function initSchema(db: DatabaseSync): void {
       PRIMARY KEY (resource_id, college_id)
     );
     CREATE INDEX IF NOT EXISTS idx_rtc_college ON resource_target_colleges(college_id);
+    CREATE TABLE IF NOT EXISTS faculties (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      university_id INTEGER NOT NULL REFERENCES universities(id) ON DELETE RESTRICT,
+      legacy_college_id INTEGER NULL REFERENCES colleges(id) ON DELETE SET NULL,
+      name_ar TEXT NOT NULL,
+      name_en TEXT NOT NULL,
+      slug TEXT NULL,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      status TEXT NOT NULL DEFAULT 'published' CHECK (status IN ('draft', 'published', 'archived')),
+      created_at TEXT NULL,
+      updated_at TEXT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_faculties_uni ON faculties(university_id, status, is_active);
+
+    CREATE TABLE IF NOT EXISTS departments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      faculty_id INTEGER NOT NULL REFERENCES faculties(id) ON DELETE CASCADE,
+      name_ar TEXT NOT NULL,
+      name_en TEXT NOT NULL,
+      slug TEXT NULL,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      status TEXT NOT NULL DEFAULT 'published' CHECK (status IN ('draft', 'published', 'archived')),
+      created_at TEXT NULL,
+      updated_at TEXT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_departments_faculty ON departments(faculty_id, status, is_active);
+
+    CREATE TABLE IF NOT EXISTS majors (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      department_id INTEGER NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
+      name_ar TEXT NOT NULL,
+      name_en TEXT NOT NULL,
+      slug TEXT NULL,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      status TEXT NOT NULL DEFAULT 'published' CHECK (status IN ('draft', 'published', 'archived')),
+      created_at TEXT NULL,
+      updated_at TEXT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_majors_dept ON majors(department_id, status, is_active);
+
+    CREATE TABLE IF NOT EXISTS academic_programs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      university_id INTEGER NOT NULL REFERENCES universities(id) ON DELETE RESTRICT,
+      major_id INTEGER NOT NULL REFERENCES majors(id) ON DELETE CASCADE,
+      academic_degree_id INTEGER NOT NULL REFERENCES academic_degrees(id) ON DELETE RESTRICT,
+      legacy_program_id INTEGER NULL REFERENCES programs(id) ON DELETE SET NULL,
+      total_credits REAL NULL,
+      study_years INTEGER NULL,
+      language TEXT NOT NULL DEFAULT 'ar',
+      is_active INTEGER NOT NULL DEFAULT 1,
+      status TEXT NOT NULL DEFAULT 'published' CHECK (status IN ('draft', 'published', 'archived')),
+      created_at TEXT NULL,
+      updated_at TEXT NULL,
+      UNIQUE (university_id, major_id, academic_degree_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_acad_programs_uni_major ON academic_programs(university_id, major_id, academic_degree_id, is_active);
+
+    CREATE TABLE IF NOT EXISTS academic_program_sources (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      academic_program_id INTEGER NOT NULL REFERENCES academic_programs(id) ON DELETE CASCADE,
+      source_name TEXT NOT NULL,
+      source_url TEXT NOT NULL,
+      source_type TEXT NOT NULL DEFAULT 'official_catalog',
+      verification_status TEXT NOT NULL DEFAULT 'verified' CHECK (verification_status IN ('verified', 'pending_review', 'needs_update')),
+      verified_at TEXT NULL,
+      notes TEXT NULL,
+      created_at TEXT NULL,
+      updated_at TEXT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_prog_sources_prog ON academic_program_sources(academic_program_id, verification_status);
   `);
 
   ensureColumn(db, 'users', 'must_change_password', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn(db, 'users', 'password_changed_at', 'TEXT NULL');
   ensureColumn(db, 'users', 'password_reset_by', 'INTEGER NULL REFERENCES users(id) ON DELETE SET NULL');
+
+  ensureColumn(db, 'universities', 'slug', 'TEXT NULL');
+  ensureColumn(db, 'universities', 'region', "TEXT NOT NULL DEFAULT 'west_bank'");
+  ensureColumn(db, 'universities', 'city', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn(db, 'universities', 'official_website', 'TEXT NULL');
+  ensureColumn(db, 'universities', 'is_active', 'INTEGER NOT NULL DEFAULT 1');
+
+  ensureColumn(db, 'academic_degrees', 'sort_order', 'INTEGER NOT NULL DEFAULT 1');
+  ensureColumn(db, 'academic_degrees', 'is_active', 'INTEGER NOT NULL DEFAULT 1');
+
+  ensureColumn(db, 'academic_profiles', 'university_id', 'INTEGER NULL REFERENCES universities(id) ON DELETE SET NULL');
+  ensureColumn(db, 'academic_profiles', 'faculty_id', 'INTEGER NULL REFERENCES faculties(id) ON DELETE SET NULL');
+  ensureColumn(db, 'academic_profiles', 'department_id', 'INTEGER NULL REFERENCES departments(id) ON DELETE SET NULL');
+  ensureColumn(db, 'academic_profiles', 'major_id', 'INTEGER NULL REFERENCES majors(id) ON DELETE SET NULL');
+  ensureColumn(db, 'academic_profiles', 'academic_program_id', 'INTEGER NULL REFERENCES academic_programs(id) ON DELETE SET NULL');
 
   ensureColumn(db, 'resources', 'description_ar', "TEXT NOT NULL DEFAULT ''");
   ensureColumn(db, 'resources', 'description_en', "TEXT NOT NULL DEFAULT ''");

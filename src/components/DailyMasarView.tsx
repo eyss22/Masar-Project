@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Flame, Trophy } from 'lucide-react';
+import { Flame, Loader2, Trophy } from 'lucide-react';
 import type { Locale } from '../types/masar';
 import { translateEnum, translateError } from '../i18n/translations';
 import { apiFetch, ApiError } from '../utils/api';
@@ -167,7 +167,7 @@ export const DailyMasarView: React.FC<{ locale: Locale }> = ({ locale }) => {
 
         <div className="p-5">
           <div className="text-xs font-semibold text-[#475569]">{isAr ? 'إجمالي النقاط' : 'Total XP'}</div>
-          <div dir="ltr" className="text-3xl font-bold font-tabular text-[#1E3A5F] mt-1 w-fit">{data.summary.totalXp} XP</div>
+          <div dir="ltr" className="text-3xl font-bold font-tabular text-[#1D4ED8] mt-1 w-fit">{data.summary.totalXp} XP</div>
           <div className="text-xs text-[#475569] font-tabular mt-1">
             {isAr ? `نقاط اليوم: ${data.summary.todayXp} XP` : `Earned today: ${data.summary.todayXp} XP`}
           </div>
@@ -176,7 +176,7 @@ export const DailyMasarView: React.FC<{ locale: Locale }> = ({ locale }) => {
         <div className="p-5">
           <div className="text-xs font-semibold text-[#475569]">{isAr ? 'أيام الاستمرارية' : 'Day Streak'}</div>
           <div className="text-3xl font-bold font-tabular text-[#0F766E] flex items-center gap-2 mt-1">
-            <Flame className="w-5 h-5 text-[#D97706]" aria-hidden="true" />
+            <Flame className="w-5 h-5 text-[#B45309]" aria-hidden="true" />
             <span>{data.summary.currentStreak}</span>
           </div>
           <div className="text-xs text-[#475569] mt-1">
@@ -221,9 +221,10 @@ export const DailyMasarView: React.FC<{ locale: Locale }> = ({ locale }) => {
               <button
                 type="submit"
                 disabled={savingGoal}
-                className="px-4 py-2 rounded-lg bg-[#1E3A5F] text-white text-xs font-semibold hover:bg-[#152A45] disabled:opacity-60 min-h-[44px] sm:min-h-[40px] whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF] disabled:bg-slate-300 disabled:text-slate-600 min-h-[44px] sm:min-h-[40px] whitespace-nowrap"
               >
-                {isAr ? 'تحديث الهدف' : 'Update Goal'}
+                {savingGoal && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
+                <span>{isAr ? 'تحديث الهدف' : 'Update Goal'}</span>
               </button>
             </div>
           </form>
@@ -242,7 +243,7 @@ export const DailyMasarView: React.FC<{ locale: Locale }> = ({ locale }) => {
 
         <Surface className="lg:col-span-5">
           <h2 className="text-base font-bold text-[#0F172A] flex items-center gap-2 pb-3 border-b border-[#F1F5F9] mb-2">
-            <Trophy className="w-4 h-4 text-[#D97706]" aria-hidden="true" />
+            <Trophy className="w-4 h-4 text-[#B45309]" aria-hidden="true" />
             <span>{isAr ? 'سجل الإنجازات والنقاط' : 'XP Achievement Log'}</span>
           </h2>
           {data.recentActivity.length === 0 ? (

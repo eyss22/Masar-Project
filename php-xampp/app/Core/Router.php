@@ -19,21 +19,28 @@ final class Router
             $route = !empty($_SESSION['user_id']) ? 'dashboard' : 'landing';
         }
 
-        // Toggle language quickly via GET or POST
+        // Switch language strictly via CSRF-protected POST
         if ($route === 'lang') {
-            $next = ($_GET['to'] ?? 'ar') === 'en' ? 'en' : 'ar';
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !Security::verifyCsrf($_POST['_csrf'] ?? null)) {
+                $_SESSION['flash_error'] = I18n::errorText('csrf_invalid', I18n::getLocale());
+                header('Location: ' . $this->config['base_url'] . '/index.php?route=' . (!empty($_SESSION['user_id']) ? 'dashboard' : 'landing'));
+                exit;
+            }
+            $next = ($_POST['to'] ?? 'ar') === 'en' ? 'en' : 'ar';
             $_SESSION['locale'] = $next;
             setcookie('masar_locale', $next, [
                 'expires' => time() + 86400 * 365,
                 'path' => '/',
-                'httponly' => false,
+                'httponly' => true,
                 'samesite' => 'Lax',
+                'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
             ]);
             if (!empty($_SESSION['user_id'])) {
                 $st = $this->pdo->prepare('UPDATE users SET locale = ?, updated_at = ? WHERE id = ?');
                 $st->execute([$next, Security::utcNow(), (int)$_SESSION['user_id']]);
             }
-            $back = (string)($_GET['back'] ?? 'dashboard');
+            $rawBack = trim((string)($_POST['back'] ?? ''), '/');
+            $back = preg_match('/^[a-z0-9_\/-]+$/i', $rawBack) ? $rawBack : (!empty($_SESSION['user_id']) ? 'dashboard' : 'landing');
             header('Location: ' . $this->config['base_url'] . '/index.php?route=' . urlencode($back));
             exit;
         }

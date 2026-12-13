@@ -144,8 +144,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     },
   };
 
-  const effectiveMood = data.mascotMood === 'trial_ending' ? 'welcome' : data.mascotMood;
-  const activeCompanion = companionConfig[effectiveMood];
+  const activeCompanion = companionConfig[data.mascotMood];
 
   const contextLabel = data.profile
     ? isAr
@@ -185,6 +184,26 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         )}
       </header>
 
+      {data.subscription?.accessState === 'expired' && (
+        <CompanionBanner
+          locale={locale}
+          mood="resting"
+          tone="warning"
+          eyebrow={strings.expiredLabel}
+          title={isAr ? 'بياناتك محفوظة بأمان ويمكنك تجديد الاشتراك في أي وقت' : 'Your academic records are safely preserved'}
+          message={strings.expiredBannerText}
+          action={
+            <button
+              type="button"
+              onClick={() => onNavigate('subscription')}
+              className="px-3.5 py-2 rounded-lg bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF] whitespace-nowrap min-h-[44px] sm:min-h-[36px]"
+            >
+              {strings.renewNow}
+            </button>
+          }
+        />
+      )}
+
       {/* «رفيق مسار» Dynamic Companion Strip */}
       <CompanionBanner
         locale={locale}
@@ -194,11 +213,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         title={isAr ? activeCompanion.titleAr : activeCompanion.titleEn}
         message={isAr ? activeCompanion.bodyAr : activeCompanion.bodyEn}
         action={
-          data.mascotMood === 'exam_soon' ? (
+          data.mascotMood === 'trial_ending' ? (
+            <button
+              type="button"
+              onClick={() => onNavigate('subscription')}
+              className="px-3.5 py-2 rounded-lg bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF] whitespace-nowrap min-h-[44px] sm:min-h-[36px]"
+            >
+              {strings.renewNow}
+            </button>
+          ) : data.mascotMood === 'exam_soon' ? (
             <button
               type="button"
               onClick={() => onNavigate('intelligence')}
-              className="px-3.5 py-2 rounded-lg bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#152A45] whitespace-nowrap min-h-[44px] sm:min-h-[36px]"
+              className="px-3.5 py-2 rounded-lg bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF] whitespace-nowrap min-h-[44px] sm:min-h-[36px]"
             >
               {isAr ? 'تنظيم المراجعة' : 'Plan Review'}
             </button>
@@ -253,9 +280,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <>
                 <div dir="ltr" className="text-3xl font-bold font-tabular text-[#0F172A] inline-block">
                   {data.lastReliableGpa.value}
-                  <span className="text-sm font-normal text-[#475569] ms-1">
-                    {data.lastReliableGpa.scale === 'percentage' ? '%' : '/ 4.00'}
-                  </span>
+                  {data.lastReliableGpa.scale === 'percentage' ? (
+                    <span>%</span>
+                  ) : (
+                    <span className="text-sm font-normal text-[#475569] ms-1">/ 4.00</span>
+                  )}
                 </div>
                 <div className="text-xs text-[#475569] mt-2.5 leading-relaxed">
                   {strings.studentEnteredNote} ·{' '}
@@ -296,7 +325,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div>
             <div className="flex items-center justify-between gap-2 mb-2.5">
               <span className="text-xs font-semibold text-[#475569]">{strings.navDaily}</span>
-              <span className="inline-flex items-center gap-1 text-xs font-tabular font-semibold text-[#D97706]">
+              <span className="inline-flex items-center gap-1 text-xs font-tabular font-semibold text-[#B45309]">
                 <Flame className="w-3.5 h-3.5" aria-hidden="true" />
                 {data.dailySummary.currentStreak} {isAr ? 'يوم' : 'd'}
               </span>
@@ -312,7 +341,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <div className="w-full h-2 rounded-full bg-[#E2E8F0] mt-3.5 overflow-hidden">
               <div className="h-full bg-[#0F766E] rounded-full" style={{ width: `${dailyPct}%` }} />
             </div>
-            <div className="text-[11px] text-[#475569] mt-2 font-tabular">
+            <div className="text-xs text-[#475569] mt-2 font-tabular">
               {isAr ? `نقاط اليوم المكتسبة: ${data.dailySummary.todayXp} XP` : `Earned today: ${data.dailySummary.todayXp} XP`}
             </div>
           </div>
