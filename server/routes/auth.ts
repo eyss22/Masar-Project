@@ -22,16 +22,17 @@ export function createAuthRouter(): Router {
 
   router.post('/register', async (req, res) => {
     const db = (req as AuthenticatedRequest).db;
-    const { fullName, email, password, confirmPassword, locale } = req.body ?? {};
+    const { fullName, email, password, confirmPassword, locale, skipEmail } = req.body ?? {};
     const cleanName = String(fullName ?? '').trim();
-    const cleanEmail = String(email ?? '').trim().toLowerCase();
+    const rawEmail = String(email ?? '').trim().toLowerCase();
+    const emailSkipped = Boolean(skipEmail) || rawEmail === '';
     const cleanLocale = locale === 'en' ? 'en' : 'ar';
 
     if (!cleanName || cleanName.length < 2 || cleanName.length > 150) {
       res.status(400).json({ error: 'invalid_full_name' });
       return;
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) || cleanEmail.length > 254) {
+    if (!emailSkipped && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail) || rawEmail.length > 254)) {
       res.status(400).json({ error: 'invalid_email' });
       return;
     }
@@ -45,32 +46,38 @@ export function createAuthRouter(): Router {
       return;
     }
 
-    const rl = checkRateLimit(db, `${req.ip}:${cleanEmail}`, 'register', 10, 300);
+    const rl = checkRateLimit(db, `${req.ip}:${emailSkipped ? 'skip-email' : rawEmail}`, 'register', 10, 300);
     if (!rl.allowed) {
       res.status(429).json({ error: 'rate_limited', retryAfterSec: rl.retryAfterSec });
       return;
     }
 
-    const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(cleanEmail);
-    if (existing) {
-      res.status(409).json({ error: 'email_already_exists' });
-      return;
+    let cleanEmail = rawEmail;
+    if (emailSkipped) {
+      do {
+        cleanEmail = `student-${crypto.randomBytes(4).toString('hex')}@masar.local`;
+      } while (db.prepare('SELECT id FROM users WHERE email = ?').get(cleanEmail));
+    } else {
+      const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(cleanEmail);
+      if (existing) {
+        res.status(409).json({ error: 'email_already_exists' });
+        return;
+      }
     }
 
     const now = new Date();
     const nowIso = now.toISOString();
     const trialEndsIso = new Date(now.getTime() + 21 * 24 * 3600 * 1000).toISOString();
     const passwordHash = hashPassword(String(password));
-    const rawVerifyToken = crypto.randomBytes(24).toString('hex');
     const rawSessionToken = crypto.randomBytes(32).toString('hex');
 
     const userId = runInTransaction(db, () => {
       const uRes = db
         .prepare(
           `INSERT INTO users (full_name, email, password_hash, role, status, email_verified_at, locale, timezone, session_version, terms_version, terms_accepted_at, created_at, updated_at)
-           VALUES (?, ?, ?, 'student', 'active', NULL, ?, 'Asia/Gaza', 1, '1.0', ?, ?, ?)`
+           VALUES (?, ?, ?, 'student', 'active', ?, ?, 'Asia/Gaza', 1, '1.0', ?, ?, ?)`
         )
-        .run(cleanName, cleanEmail, passwordHash, cleanLocale, nowIso, nowIso, nowIso);
+        .run(cleanName, cleanEmail, passwordHash, nowIso, cleanLocale, nowIso, nowIso, nowIso);
       const newId = Number(uRes.lastInsertRowid);
 
       db.prepare('INSERT INTO user_preferences (user_id, updated_at) VALUES (?, ?)').run(newId, nowIso);
@@ -80,11 +87,6 @@ export function createAuthRouter(): Router {
         `INSERT INTO subscriptions (user_id, trial_started_at, trial_ends_at, paid_until, auto_renew, created_at, updated_at)
          VALUES (?, ?, ?, NULL, 0, ?, ?)`
       ).run(newId, nowIso, trialEndsIso, nowIso, nowIso);
-
-      db.prepare(
-        `INSERT INTO account_tokens (user_id, purpose, token_hash, expires_at, created_at)
-         VALUES (?, 'email_verify', ?, ?, ?)`
-      ).run(newId, sha256Hex(rawVerifyToken), new Date(now.getTime() + 24 * 3600 * 1000).toISOString(), nowIso);
 
       const sessExpires = new Date(now.getTime() + 7 * 24 * 3600 * 1000).toISOString();
       db.prepare(
@@ -97,23 +99,9 @@ export function createAuthRouter(): Router {
          VALUES (?, 'welcome', 'مرحبًا بك في مسار', 'Welcome to MASAR', 'حسابك جاهز الآن. أكمل التخصيص الأكاديمي للانطلاق في تنظيم خطتك ومقرراتك.', 'Your learning workspace is ready. Complete your academic setup to begin.', '/onboarding', ?, ?)`
       ).run(newId, `welcome-${newId}`, nowIso);
 
-      auditLog(db, newId, 'user_registered', 'user', newId, { locale: cleanLocale });
+      auditLog(db, newId, 'user_registered', 'user', newId, { locale: cleanLocale, emailSkipped });
       return newId;
     });
-
-    try {
-      await deliverTransactionalEmail({
-        db,
-        recipientEmail: cleanEmail,
-        recipientName: cleanName,
-        purpose: 'email_verify',
-        subject: 'Verify your MASAR email',
-        bodyText: `Welcome ${cleanName}. Use verification token: ${rawVerifyToken}`,
-        actionToken: rawVerifyToken,
-      });
-    } catch {
-      // Email failure must not roll back committed account creation
-    }
 
     setSessionCookie(req, res, rawSessionToken);
     res.status(201).json({
@@ -124,7 +112,8 @@ export function createAuthRouter(): Router {
         role: 'student',
         locale: cleanLocale,
         timezone: 'Asia/Gaza',
-        emailVerified: false,
+        emailVerified: true,
+        emailSkipped,
       },
       mailConfigured: isMailProviderConfigured(),
     });

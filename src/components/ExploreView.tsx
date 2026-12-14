@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Award, CheckCircle2, Compass, ExternalLink } from 'lucide-react';
+import { CheckCircle2, ExternalLink } from 'lucide-react';
 import type { Locale } from '../types/masar';
 import { translateEnum, translateError } from '../i18n/translations';
 import { apiFetch, ApiError } from '../utils/api';

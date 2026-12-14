@@ -36,6 +36,7 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
   const [screen, setScreen] = useState<AuthScreen>('welcome');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
+  const [skipEmail, setSkipEmail] = useState(false);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
@@ -91,7 +92,7 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
     try {
       await apiFetch('/api/auth/register', {
         method: 'POST',
-        body: { fullName, email, password, confirmPassword, locale },
+        body: { fullName, email: skipEmail ? '' : email, skipEmail, password, confirmPassword, locale },
       });
       await onAuthSuccess();
     } catch (err) {
@@ -622,9 +623,6 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
                   <button type="button" onClick={() => setScreen('forgot')} className="text-[#1D4ED8] hover:underline min-h-[40px]">
                     {strings.forgotPassword}
                   </button>
-                  <button type="button" onClick={() => setScreen('verify')} className="text-[#0F766E] hover:underline min-h-[40px]">
-                    {strings.verifyEmail}
-                  </button>
                   <button type="button" onClick={() => setScreen('register')} className="text-[#152033] font-semibold hover:underline min-h-[40px]">
                     {strings.register}
                   </button>
@@ -665,17 +663,49 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
                   />
                 </div>
                 <div>
-                  <label htmlFor="reg-email" className="block text-sm font-semibold mb-1.5 text-[#152033]">
-                    {strings.email}
-                  </label>
-                  <input
-                    id="reg-email"
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm"
-                  />
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <label htmlFor="reg-email" className="text-sm font-semibold text-[#152033]">
+                      {strings.email}{' '}
+                      <span className="text-xs font-normal text-[#64748B]">
+                        ({isAr ? 'اختياري' : 'Optional'})
+                      </span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = !skipEmail;
+                        setSkipEmail(next);
+                        if (next) setEmail('');
+                      }}
+                      className="text-xs font-semibold text-[#1D4ED8] hover:underline"
+                    >
+                      {skipEmail
+                        ? isAr
+                          ? 'إدخال بريد إلكتروني'
+                          : 'Enter email instead'
+                        : isAr
+                        ? 'تخطي البريد الإلكتروني'
+                        : 'Skip email step'}
+                    </button>
+                  </div>
+                  {skipEmail ? (
+                    <SubtleBanner tone="info">
+                      {isAr
+                        ? 'تم تخطي خطوة البريد الإلكتروني — سيتم إنشاء معرّف دخول تلقائي لحسابك فور التسجيل.'
+                        : 'Email step skipped — a login ID will be generated automatically for your account.'}
+                    </SubtleBanner>
+                  ) : (
+                    <>
+                      <input
+                        id="reg-email"
+                        type="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder={isAr ? 'اختياري — اتركه فارغًا للتخطي' : 'Optional — leave blank to skip'}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm"
+                      />
+                    </>
+                  )}
                 </div>
                 <PasswordInputWithToggle
                   id="reg-password"

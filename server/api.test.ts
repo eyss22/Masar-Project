@@ -1765,6 +1765,103 @@ test('Versioned /api/v1 Palestinian Academic Hierarchy: Gaza Strip cascade, stud
   }
 });
 
+test('Registration allows skipping email step, assigns automatic login identifier, and skips email verification gate', async () => {
+  const srv = await createTestServer();
+  try {
+    // 1. Register with skipEmail: true (empty email)
+    const skipReg = await apiReq(srv.baseUrl, '/api/auth/register', {
+      method: 'POST',
+      body: {
+        fullName: 'طالب بدون بريد',
+        email: '',
+        skipEmail: true,
+        password: 'Masar@Student2026!',
+        confirmPassword: 'Masar@Student2026!',
+      },
+    });
+    assert.equal(skipReg.status, 201);
+    const createdUser = skipReg.json.user as { email: string; emailVerified: boolean; emailSkipped: boolean };
+    assert.equal(createdUser.emailVerified, true);
+    assert.equal(createdUser.emailSkipped, true);
+    assert.ok(createdUser.email.endsWith('@masar.local'));
 
+    // Immediately authenticated for academic catalog / onboarding
+    const unisRes = await apiReq(srv.baseUrl, '/api/v1/universities?region=gaza', { cookie: skipReg.cookie });
+    assert.equal(unisRes.status, 200);
 
+    // Can also log back in using generated login alias
+    const relogin = await apiReq(srv.baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: { email: createdUser.email, password: 'Masar@Student2026!' },
+    });
+    assert.equal(relogin.status, 200);
 
+    // 2. Malformed non-empty email still returns 400 invalid_email
+    const badReg = await apiReq(srv.baseUrl, '/api/auth/register', {
+      method: 'POST',
+      body: {
+        fullName: 'Bad Email Format',
+        email: 'not-an-email',
+        password: 'Masar@Student2026!',
+        confirmPassword: 'Masar@Student2026!',
+      },
+    });
+    assert.equal(badReg.status, 400);
+    assert.equal(badReg.json.error, 'invalid_email');
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Dashboard quick analytics summary returns historical GPA trend and current term credit load distribution', async () => {
+  const srv = await createTestServer();
+  try {
+    const loginRes = await apiReq(srv.baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: { email: 'student1@masar.test', password: 'Masar@Student2026!' },
+    });
+    assert.equal(loginRes.status, 200);
+
+    const dashRes = await apiReq(srv.baseUrl, '/api/dashboard', { cookie: loginRes.cookie });
+    assert.equal(dashRes.status, 200);
+
+    const progressSummary = dashRes.json.progressSummary as { actualCompletedCredits: number };
+    assert.equal(progressSummary.actualCompletedCredits, 65);
+
+    const lastReliableGpa = dashRes.json.lastReliableGpa as { value: number };
+    assert.equal(lastReliableGpa.value, 85.2);
+
+    const gpaTrend = dashRes.json.gpaTrend as {
+      scale: string;
+      points: Array<{ value: number }>;
+      latestGpa: number;
+      delta: number;
+      direction: string;
+    };
+    assert.equal(gpaTrend.scale, 'percentage');
+    assert.equal(gpaTrend.points.length, 3);
+    assert.equal(gpaTrend.latestGpa, 85.2);
+    assert.ok(gpaTrend.delta > 0);
+    assert.equal(gpaTrend.direction, 'up');
+
+    const currentTermLoad = dashRes.json.currentTermLoad as {
+      totalCourseCredits: number;
+      courseCount: number;
+      items: Array<{ credits: number; sharePercent: number }>;
+      registeredCredits: number;
+      completedCredits: number;
+      inProgressCredits: number;
+      loadBand: string;
+    };
+    assert.ok(currentTermLoad.courseCount >= 1);
+    assert.ok(currentTermLoad.totalCourseCredits > 0);
+    assert.equal(currentTermLoad.registeredCredits, 15);
+    assert.equal(currentTermLoad.completedCredits, 12);
+    assert.equal(currentTermLoad.inProgressCredits, 3);
+    assert.equal(currentTermLoad.loadBand, 'balanced');
+    const shareSum = currentTermLoad.items.reduce((acc, i) => acc + i.sharePercent, 0);
+    assert.ok(Math.abs(shareSum - 100) <= 0.5);
+  } finally {
+    await srv.close();
+  }
+});

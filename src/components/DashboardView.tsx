@@ -3,18 +3,21 @@ import {
   ArrowUpLeft,
   ArrowUpRight,
   BookOpen,
-  Calculator,
   Calendar,
   Compass,
   Flame,
   GraduationCap,
+  Minus,
+  TrendingDown,
+  TrendingUp,
 } from 'lucide-react';
 import type { AcademicProfile, AuthUser, Locale, NavSection, SubscriptionSummary } from '../types/masar';
+import type { CurrentTermCreditDistribution, GpaTrendSummary } from '../shared/academicMath';
 import { t, translateEnum, translateError } from '../i18n/translations';
 import { ApiError, apiFetch } from '../utils/api';
 import { EmptyState, ErrorState, LoadingSkeleton, Surface } from './ui/DesignSystem';
 import { CompanionBanner, type CompanionMood } from './ui/MasarCompanion';
-import { CreditProgressDonut } from './ui/AcademicCharts';
+import { CreditProgressDonut, CurrentTermLoadChart, GpaTrendChart } from './ui/AcademicCharts';
 
 interface DashboardData {
   profile: AcademicProfile | null;
@@ -34,6 +37,8 @@ interface DashboardData {
     scale: 'percentage' | 'gpa4';
     sourceLabel: string;
   } | null;
+  gpaTrend: GpaTrendSummary;
+  currentTermLoad: CurrentTermCreditDistribution;
   upcomingEvents: Array<{
     id: number;
     title: string;
@@ -353,6 +358,188 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <span>{isAr ? 'متابعة النشاط اليومي' : 'Open Daily MASAR'}</span>
             <ArrowIcon className="w-3.5 h-3.5" />
           </button>
+        </div>
+      </section>
+
+      {/* Quick Analytics Summary: Historical GPA Trend + Current Term Credit Load */}
+      <section
+        aria-label={isAr ? 'ملخص التحليلات السريع' : 'Quick Analytics Summary'}
+        className="bg-white border border-[#E2E8F0] rounded-xl grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x rtl:lg:divide-x-reverse divide-[#E2E8F0]"
+      >
+        {/* Historical GPA Trend (7 cols) */}
+        <div className="lg:col-span-7 p-5 lg:p-6 flex flex-col justify-between gap-4">
+          <div className="flex items-start justify-between gap-2 pb-3 border-b border-[#F1F5F9]">
+            <div className="min-w-0">
+              <h2 className="text-base font-bold text-[#0F172A]">
+                {isAr ? 'ملخص التحليلات: مسار المعدل التاريخي' : 'Quick Analytics: Historical GPA Trend'}
+              </h2>
+              <div className="text-xs text-[#475569] mt-1 flex flex-wrap items-center gap-2">
+                {data.gpaTrend.delta !== null ? (
+                  <>
+                    <span
+                      className={`inline-flex items-center gap-1 font-semibold ${
+                        data.gpaTrend.direction === 'up'
+                          ? 'text-[#0F766E]'
+                          : data.gpaTrend.direction === 'down'
+                          ? 'text-[#B91C1C]'
+                          : 'text-[#475569]'
+                      }`}
+                    >
+                      {data.gpaTrend.direction === 'up' ? (
+                        <TrendingUp className="w-3.5 h-3.5" aria-hidden="true" />
+                      ) : data.gpaTrend.direction === 'down' ? (
+                        <TrendingDown className="w-3.5 h-3.5" aria-hidden="true" />
+                      ) : (
+                        <Minus className="w-3.5 h-3.5" aria-hidden="true" />
+                      )}
+                      <span dir="ltr" className="font-tabular">
+                        {data.gpaTrend.delta > 0 ? `+${data.gpaTrend.delta}` : data.gpaTrend.delta}
+                        {data.gpaTrend.scale === 'percentage' ? '%' : ''}
+                      </span>
+                      <span>
+                        {data.gpaTrend.direction === 'up'
+                          ? isAr
+                            ? 'تحسن'
+                            : 'up'
+                          : data.gpaTrend.direction === 'down'
+                          ? isAr
+                            ? 'تراجع'
+                            : 'down'
+                          : isAr
+                          ? 'مستقر'
+                          : 'steady'}
+                      </span>
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>{isAr ? 'مقارنة بالسجل السابق' : 'vs previous record'}</span>
+                  </>
+                ) : data.gpaTrend.points.length === 1 ? (
+                  <span>
+                    {isAr
+                      ? 'سجل واحد حتى الآن · أضف فصلاً جديداً لإظهار المسار'
+                      : 'Single record logged · add another term to plot change'}
+                  </span>
+                ) : (
+                  <span>{isAr ? 'لا توجد سجلات معدل مدخلة بعد' : 'No student-entered GPA history yet'}</span>
+                )}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('gpa')}
+              className="text-xs font-semibold text-[#1D4ED8] hover:underline whitespace-nowrap shrink-0 inline-flex items-center gap-1 min-h-[40px] sm:min-h-[36px] px-1"
+            >
+              <span>{isAr ? 'حاسبة المعدل' : 'GPA Calculator'}</span>
+              <ArrowIcon className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          </div>
+
+          {data.gpaTrend.points.length > 0 ? (
+            <GpaTrendChart summary={data.gpaTrend} locale={locale} />
+          ) : (
+            <EmptyState
+              companionMood="motivating"
+              title={isAr ? 'ابدأ بتوثيق مسار معدلك' : 'Start tracking your GPA history'}
+              description={
+                isAr
+                  ? 'أدخل معدلك المبدئي أو احسب درجات فصلك لتظهر لك نقطة البداية والمسار عبر الفصول.'
+                  : 'Enter your baseline GPA or save a semester calculation to track your trend over time.'
+              }
+              action={
+                <button
+                  type="button"
+                  onClick={() => onNavigate('gpa')}
+                  className="px-4 py-2 min-h-[44px] sm:min-h-[38px] rounded-lg border border-[#E2E8F0] text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+                >
+                  {isAr ? 'تسجيل أو حساب المعدل' : 'Record or Calculate GPA'}
+                </button>
+              }
+            />
+          )}
+        </div>
+
+        {/* Current Term Credit Load Distribution (5 cols) */}
+        <div className="lg:col-span-5 p-5 lg:p-6 flex flex-col justify-between gap-4">
+          <div className="flex items-start justify-between gap-2 pb-3 border-b border-[#F1F5F9]">
+            <div className="min-w-0">
+              <h2 className="text-base font-bold text-[#0F172A]">
+                {isAr ? 'توزيع عبء الفصل الحالي' : 'Current Term Credit Load'}
+              </h2>
+              <div className="text-xs text-[#475569] mt-1 flex flex-wrap items-center gap-1.5">
+                <span>
+                  {data.currentTermLoad.termLabel ||
+                    (data.currentTermLoad.yearNumber && data.currentTermLoad.termNumber
+                      ? isAr
+                        ? `السنة ${data.currentTermLoad.yearNumber} · الفصل ${data.currentTermLoad.termNumber}`
+                        : `Year ${data.currentTermLoad.yearNumber} · Term ${data.currentTermLoad.termNumber}`
+                      : isAr
+                      ? 'الفصل الحالي'
+                      : 'Current Term')}
+                </span>
+                {data.currentTermLoad.effectiveLoadCredits > 0 && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-tabular font-semibold text-[#152033]">
+                      {data.currentTermLoad.effectiveLoadCredits} {isAr ? 'ساعة' : 'cr'}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span
+                      className={`font-semibold ${
+                        data.currentTermLoad.loadBand === 'heavy'
+                          ? 'text-[#B45309]'
+                          : data.currentTermLoad.loadBand === 'balanced'
+                          ? 'text-[#0F766E]'
+                          : 'text-[#475569]'
+                      }`}
+                    >
+                      {data.currentTermLoad.loadBand === 'heavy'
+                        ? isAr
+                          ? 'عبء مكثف'
+                          : 'Heavy load'
+                        : data.currentTermLoad.loadBand === 'balanced'
+                        ? isAr
+                          ? 'عبء متوازن'
+                          : 'Balanced load'
+                        : isAr
+                        ? 'عبء خفيف'
+                        : 'Light load'}
+                    </span>
+                  </>
+                )}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('plan')}
+              className="text-xs font-semibold text-[#0F766E] hover:underline whitespace-nowrap shrink-0 inline-flex items-center gap-1 min-h-[40px] sm:min-h-[36px] px-1"
+            >
+              <span>{isAr ? 'تعديل الخطة' : 'Edit Plan'}</span>
+              <ArrowIcon className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          </div>
+
+          {data.currentTermLoad.effectiveLoadCredits > 0 ? (
+            <CurrentTermLoadChart distribution={data.currentTermLoad} locale={locale} />
+          ) : (
+            <EmptyState
+              companionMood="resting"
+              title={isAr ? 'لا توجد مقررات مضافة للفصل الحالي' : 'No current term courses yet'}
+              description={
+                isAr
+                  ? 'أضف مقرراتك وساعاتها في خطتي الدراسية لعرض توزيع العبء الفصلي هنا.'
+                  : 'Add courses and credits in My Study Plan to visualize your term credit load.'
+              }
+              action={
+                <button
+                  type="button"
+                  onClick={() => onNavigate('plan')}
+                  className="px-4 py-2 min-h-[44px] sm:min-h-[38px] rounded-lg border border-[#E2E8F0] text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+                >
+                  {isAr ? 'إضافة مقررات الفصل' : 'Add Term Courses'}
+                </button>
+              }
+            />
+          )}
         </div>
       </section>
 

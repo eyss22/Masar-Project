@@ -610,12 +610,22 @@ export function ensureDemoSeed(db: DatabaseSync): void {
         ).run(userId, programIds[st.progIdx], degMap.get(st.deg)!, nowIso, nowIso);
         const profileId = Number(profRes.lastInsertRowid);
 
-        // Progress settings: baseline completed = st.completed - 12, and 1 open term with 15 registered & 12 completed => Actual = st.completed!
-        const baseline = Math.max(0, st.completed - 12);
+        // Progress settings: baseline + closed 2025 fall + open 2026 fall (15 registered, 12 completed) => Actual = st.completed!
+        const priorTermCredits = st.completed >= 30 ? 15 : 12;
+        const baseline = Math.max(0, st.completed - 12 - priorTermCredits);
+        const baselineGpa = Math.max(60, Number((st.gpa - 2.1).toFixed(1)));
+        const priorSemGpa = Math.max(60, Number((st.gpa - 0.8).toFixed(1)));
+        const priorCumGpa = Math.max(60, Number((st.gpa - 1.1).toFixed(1)));
+
         db.prepare(
           `INSERT INTO academic_progress_settings (academic_profile_id, target_credits, initial_completed_credits, initial_gpa, initial_gpa_credits, grading_scale, baseline_year, baseline_term, updated_at)
            VALUES (?, ?, ?, ?, ?, 'percentage', 2025, 'spring', ?)`
-        ).run(profileId, st.target, baseline, st.gpa, Math.max(12, baseline), nowIso);
+        ).run(profileId, st.target, baseline, baselineGpa, Math.max(12, baseline), nowIso);
+
+        db.prepare(
+          `INSERT INTO academic_terms (academic_profile_id, academic_year, term_code, tracking_state, registered_credits, completed_credits, semester_gpa, cumulative_gpa, gpa_credits, grading_scale, created_at, updated_at)
+           VALUES (?, 2025, 'fall', 'closed', ?, ?, ?, ?, ?, 'percentage', ?, ?)`
+        ).run(profileId, priorTermCredits, priorTermCredits, priorSemGpa, priorCumGpa, priorTermCredits, nowIso, nowIso);
 
         db.prepare(
           `INSERT INTO academic_terms (academic_profile_id, academic_year, term_code, tracking_state, registered_credits, completed_credits, semester_gpa, cumulative_gpa, gpa_credits, grading_scale, created_at, updated_at)

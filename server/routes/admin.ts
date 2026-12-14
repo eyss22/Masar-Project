@@ -17,10 +17,7 @@ import {
   type AuthenticatedRequest,
 } from '../security.ts';
 import { seedPalestinianCatalog } from '../palestinianCatalog.ts';
-
-function escapeLikePattern(raw: string): string {
-  return raw.replace(/[\\%_]/g, '\\$&');
-}
+import { escapeLikePattern } from '../utils/catalogHelpers.ts';
 
 function normalizeBookScope(
   raw: unknown

@@ -11,7 +11,16 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import type { Locale } from '../types/masar';
+import type {
+  Locale,
+  V1AcademicProgram,
+  V1Degree,
+  V1Department,
+  V1Faculty,
+  V1Major,
+  V1SourceRow,
+  V1University,
+} from '../types/masar';
 import { apiFetch, ApiError } from '../utils/api';
 import { translateError } from '../i18n/translations';
 import { SegmentedControl, SubtleBanner, Surface } from './ui/DesignSystem';
@@ -26,87 +35,6 @@ interface OverviewCounts {
   activeAcademicPrograms: number;
   sources: number;
   verifiedSources: number;
-}
-
-interface V1University {
-  id: number;
-  name_ar: string;
-  name_en: string;
-  region: 'gaza' | 'west_bank' | 'national';
-  city: string;
-  official_website: string | null;
-  is_active: number;
-  faculties_count: number;
-  programs_count: number;
-}
-
-interface V1Faculty {
-  id: number;
-  university_id: number;
-  name_ar: string;
-  name_en: string;
-  departments_count: number;
-  majors_count: number;
-}
-
-interface V1Department {
-  id: number;
-  faculty_id: number;
-  name_ar: string;
-  name_en: string;
-  majors_count: number;
-}
-
-interface V1Major {
-  id: number;
-  department_id: number;
-  name_ar: string;
-  name_en: string;
-}
-
-interface V1Degree {
-  id: number;
-  code: string;
-  name_ar: string;
-  name_en: string;
-}
-
-interface V1SourceRow {
-  id: number;
-  academic_program_id: number;
-  source_name: string;
-  source_url: string;
-  source_type: string;
-  verification_status: 'verified' | 'pending_review' | 'needs_update';
-  verified_at: string | null;
-  university_name_ar?: string;
-  university_name_en?: string;
-  major_name_ar?: string;
-  major_name_en?: string;
-  degree_code?: string;
-}
-
-interface V1AcademicProgram {
-  id: number;
-  university_id: number;
-  major_id: number;
-  academic_degree_id: number;
-  total_credits: number | null;
-  study_years: number | null;
-  is_active: number;
-  major_name_ar: string;
-  major_name_en: string;
-  department_name_ar: string;
-  department_name_en: string;
-  faculty_name_ar: string;
-  faculty_name_en: string;
-  university_name_ar: string;
-  university_name_en: string;
-  region: string;
-  degree_code: string;
-  degree_name_ar: string;
-  degree_name_en: string;
-  sources: V1SourceRow[];
 }
 
 interface DuplicatesResponse {

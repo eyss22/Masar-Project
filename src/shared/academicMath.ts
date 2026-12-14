@@ -883,3 +883,285 @@ export function evaluatePasswordStrength(password: string): PasswordStrengthResu
   };
 }
 
+export interface GpaTrendPointInput {
+  id: string;
+  labelKind: 'baseline' | 'term' | 'calculation';
+  academicYear: number | null;
+  termCode: string | null;
+  customLabel: string | null;
+  cumulativeGpa: number | null;
+  semesterGpa: number | null;
+  gradingScale: GradingScale;
+  isEstimated?: boolean;
+}
+
+export interface GpaTrendSummary {
+  scale: GradingScale;
+  points: Array<{
+    id: string;
+    labelKind: 'baseline' | 'term' | 'calculation';
+    academicYear: number | null;
+    termCode: string | null;
+    customLabel: string | null;
+    value: number;
+    semesterValue: number | null;
+    isEstimated: boolean;
+  }>;
+  latestGpa: number | null;
+  previousGpa: number | null;
+  delta: number | null;
+  direction: 'up' | 'down' | 'flat' | 'insufficient';
+  minValue: number | null;
+  maxValue: number | null;
+}
+
+export function buildGpaTrendSummary(params: {
+  baseline?: {
+    gpa: number | null;
+    year: number | null;
+    termCode: string | null;
+    scale: GradingScale;
+  } | null;
+  terms: Array<{
+    id: number;
+    academicYear: number;
+    termCode: string;
+    semesterGpa: number | null;
+    cumulativeGpa: number | null;
+    gradingScale: GradingScale;
+  }>;
+  calculations?: Array<{
+    id: number;
+    label: string | null;
+    semesterResult: number;
+    cumulativeResult: number;
+    gradingScale: GradingScale;
+    isEstimated: boolean;
+  }>;
+  maxPoints?: number;
+}): GpaTrendSummary {
+  const maxPoints = Math.max(2, params.maxPoints ?? 8);
+  const termsWithGpa = params.terms.filter(
+    (t) => t.cumulativeGpa !== null || t.semesterGpa !== null
+  );
+
+  const primaryScale: GradingScale =
+    termsWithGpa.length > 0
+      ? termsWithGpa[termsWithGpa.length - 1].gradingScale
+      : params.baseline?.gpa !== null && params.baseline?.gpa !== undefined
+      ? params.baseline.scale
+      : params.calculations && params.calculations.length > 0
+      ? params.calculations[params.calculations.length - 1].gradingScale
+      : 'percentage';
+
+  const rawPoints: GpaTrendPointInput[] = [];
+
+  if (
+    params.baseline &&
+    params.baseline.gpa !== null &&
+    params.baseline.gpa !== undefined &&
+    params.baseline.scale === primaryScale
+  ) {
+    rawPoints.push({
+      id: 'baseline',
+      labelKind: 'baseline',
+      academicYear: params.baseline.year,
+      termCode: params.baseline.termCode,
+      customLabel: null,
+      cumulativeGpa: params.baseline.gpa,
+      semesterGpa: null,
+      gradingScale: primaryScale,
+      isEstimated: false,
+    });
+  }
+
+  for (const tm of termsWithGpa) {
+    if (tm.gradingScale !== primaryScale) continue;
+    rawPoints.push({
+      id: `term-${tm.id}`,
+      labelKind: 'term',
+      academicYear: tm.academicYear,
+      termCode: tm.termCode,
+      customLabel: null,
+      cumulativeGpa: tm.cumulativeGpa ?? tm.semesterGpa,
+      semesterGpa: tm.semesterGpa,
+      gradingScale: tm.gradingScale,
+      isEstimated: false,
+    });
+  }
+
+  if (rawPoints.length < 2 && params.calculations && params.calculations.length > 0) {
+    for (const calc of params.calculations) {
+      if (calc.gradingScale !== primaryScale) continue;
+      rawPoints.push({
+        id: `calc-${calc.id}`,
+        labelKind: 'calculation',
+        academicYear: null,
+        termCode: null,
+        customLabel: calc.label,
+        cumulativeGpa: calc.cumulativeResult,
+        semesterGpa: calc.semesterResult,
+        gradingScale: calc.gradingScale,
+        isEstimated: calc.isEstimated,
+      });
+    }
+  }
+
+  const normalized = rawPoints
+    .filter((p) => p.cumulativeGpa !== null && Number.isFinite(p.cumulativeGpa))
+    .slice(-maxPoints)
+    .map((p) => ({
+      id: p.id,
+      labelKind: p.labelKind,
+      academicYear: p.academicYear,
+      termCode: p.termCode,
+      customLabel: p.customLabel,
+      value: roundToDecimals(p.cumulativeGpa!, 2),
+      semesterValue: p.semesterGpa !== null && Number.isFinite(p.semesterGpa) ? roundToDecimals(p.semesterGpa, 2) : null,
+      isEstimated: Boolean(p.isEstimated),
+    }));
+
+  if (normalized.length === 0) {
+    return {
+      scale: primaryScale,
+      points: [],
+      latestGpa: null,
+      previousGpa: null,
+      delta: null,
+      direction: 'insufficient',
+      minValue: null,
+      maxValue: null,
+    };
+  }
+
+  const latestGpa = normalized[normalized.length - 1].value;
+  const previousGpa = normalized.length >= 2 ? normalized[normalized.length - 2].value : null;
+  const delta = previousGpa !== null ? roundToDecimals(latestGpa - previousGpa, 2) : null;
+  const flatThreshold = primaryScale === 'gpa4' ? 0.01 : 0.05;
+  const direction: GpaTrendSummary['direction'] =
+    delta === null
+      ? 'insufficient'
+      : delta >= flatThreshold
+      ? 'up'
+      : delta <= -flatThreshold
+      ? 'down'
+      : 'flat';
+
+  const values = normalized.map((p) => p.value);
+  return {
+    scale: primaryScale,
+    points: normalized,
+    latestGpa,
+    previousGpa,
+    delta,
+    direction,
+    minValue: Math.min(...values),
+    maxValue: Math.max(...values),
+  };
+}
+
+export interface CurrentTermCourseInput {
+  id: number;
+  courseName: string;
+  credits: number;
+}
+
+export interface CurrentTermCreditItem {
+  id: number;
+  courseName: string;
+  credits: number;
+  sharePercent: number;
+}
+
+export interface CurrentTermCreditDistribution {
+  termLabel: string | null;
+  yearNumber: number | null;
+  termNumber: number | null;
+  trackingState: 'open' | 'closed' | null;
+  totalCourseCredits: number;
+  courseCount: number;
+  zeroCreditCourseCount: number;
+  items: CurrentTermCreditItem[];
+  registeredCredits: number | null;
+  completedCredits: number | null;
+  inProgressCredits: number | null;
+  completionPercent: number | null;
+  effectiveLoadCredits: number;
+  loadBand: 'empty' | 'light' | 'balanced' | 'heavy';
+}
+
+export function buildCurrentTermCreditDistribution(params: {
+  termLabel?: string | null;
+  yearNumber?: number | null;
+  termNumber?: number | null;
+  trackingState?: 'open' | 'closed' | null;
+  registeredCredits?: number | null;
+  completedCredits?: number | null;
+  courses: CurrentTermCourseInput[];
+}): CurrentTermCreditDistribution {
+  const positiveCourses = params.courses
+    .filter((c) => Number.isFinite(c.credits) && c.credits > 0)
+    .sort((a, b) => b.credits - a.credits || a.id - b.id);
+  const zeroCreditCourseCount = params.courses.filter(
+    (c) => Number.isFinite(c.credits) && c.credits === 0
+  ).length;
+
+  const totalCourseCredits = roundToDecimals(
+    positiveCourses.reduce((sum, c) => sum + c.credits, 0),
+    2
+  );
+
+  const items: CurrentTermCreditItem[] = positiveCourses.map((c) => ({
+    id: c.id,
+    courseName: c.courseName,
+    credits: roundToDecimals(c.credits, 2),
+    sharePercent: totalCourseCredits > 0 ? roundToDecimals((c.credits / totalCourseCredits) * 100, 1) : 0,
+  }));
+
+  const reg =
+    params.registeredCredits !== undefined &&
+    params.registeredCredits !== null &&
+    Number.isFinite(params.registeredCredits)
+      ? roundToDecimals(Math.max(0, params.registeredCredits), 2)
+      : null;
+  const comp =
+    params.completedCredits !== undefined &&
+    params.completedCredits !== null &&
+    Number.isFinite(params.completedCredits)
+      ? roundToDecimals(Math.max(0, params.completedCredits), 2)
+      : null;
+
+  const inProgressCredits =
+    reg !== null ? roundToDecimals(Math.max(reg - (comp ?? 0), 0), 2) : null;
+  const completionPercent =
+    reg !== null && reg > 0 && comp !== null
+      ? roundToDecimals(Math.min(100, (comp / reg) * 100), 1)
+      : null;
+
+  const effectiveLoadCredits = totalCourseCredits > 0 ? totalCourseCredits : reg ?? 0;
+  const loadBand: CurrentTermCreditDistribution['loadBand'] =
+    effectiveLoadCredits <= 0
+      ? 'empty'
+      : effectiveLoadCredits < 12
+      ? 'light'
+      : effectiveLoadCredits <= 18
+      ? 'balanced'
+      : 'heavy';
+
+  return {
+    termLabel: params.termLabel ?? null,
+    yearNumber: params.yearNumber ?? null,
+    termNumber: params.termNumber ?? null,
+    trackingState: params.trackingState ?? null,
+    totalCourseCredits,
+    courseCount: params.courses.length,
+    zeroCreditCourseCount,
+    items,
+    registeredCredits: reg,
+    completedCredits: comp,
+    inProgressCredits,
+    completionPercent,
+    effectiveLoadCredits,
+    loadBand,
+  };
+}

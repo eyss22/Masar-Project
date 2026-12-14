@@ -1,69 +1,18 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Building2, GraduationCap } from 'lucide-react';
-import type { AcademicProfile, Locale } from '../types/masar';
+import type {
+  AcademicProfile,
+  Locale,
+  V1Degree,
+  V1Department,
+  V1Faculty,
+  V1Major,
+  V1University,
+} from '../types/masar';
 import { apiFetch, ApiError } from '../utils/api';
 import { translateError } from '../i18n/translations';
 import { ErrorState, LoadingSkeleton, PageHeader, SegmentedControl, SubtleBanner, Surface } from './ui/DesignSystem';
 import { CompanionBanner } from './ui/MasarCompanion';
-
-interface V1University {
-  id: number;
-  country_id: number;
-  name_ar: string;
-  name_en: string;
-  region: 'gaza' | 'west_bank' | 'national';
-  city: string;
-  official_website: string | null;
-  faculties_count: number;
-  programs_count: number;
-}
-
-interface V1Faculty {
-  id: number;
-  university_id: number;
-  legacy_college_id: number | null;
-  name_ar: string;
-  name_en: string;
-  departments_count: number;
-  majors_count: number;
-}
-
-interface V1Department {
-  id: number;
-  faculty_id: number;
-  name_ar: string;
-  name_en: string;
-  majors_count: number;
-}
-
-interface V1Degree {
-  id: number;
-  code: 'diploma' | 'bachelor' | 'master';
-  name_ar: string;
-  name_en: string;
-}
-
-interface V1MajorProgram {
-  id: number;
-  university_id: number;
-  major_id: number;
-  academic_degree_id: number;
-  legacy_program_id: number | null;
-  total_credits: number | null;
-  study_years: number | null;
-  language: string;
-  degree_code: string;
-  degree_name_ar: string;
-  degree_name_en: string;
-}
-
-interface V1Major {
-  id: number;
-  department_id: number;
-  name_ar: string;
-  name_en: string;
-  programs: V1MajorProgram[];
-}
 
 interface OnboardingWizardProps {
   locale: Locale;
@@ -221,7 +170,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
   const filteredMajors = useMemo(() => {
     if (!degreeId) return majors;
-    return majors.filter((m) => m.programs.some((p) => String(p.academic_degree_id) === degreeId));
+    return majors.filter((m) => (m.programs ?? []).some((p) => String(p.academic_degree_id) === degreeId));
   }, [majors, degreeId]);
 
   const selectedMajor = useMemo(() => {
@@ -230,9 +179,10 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
   const availableProgramsForMajor = useMemo(() => {
     if (!selectedMajor) return [];
-    if (!degreeId) return selectedMajor.programs;
-    const matched = selectedMajor.programs.filter((p) => String(p.academic_degree_id) === degreeId);
-    return matched.length > 0 ? matched : selectedMajor.programs;
+    const programs = selectedMajor.programs ?? [];
+    if (!degreeId) return programs;
+    const matched = programs.filter((p) => String(p.academic_degree_id) === degreeId);
+    return matched.length > 0 ? matched : programs;
   }, [selectedMajor, degreeId]);
 
   const selectedProgramObj = useMemo(() => {
@@ -246,14 +196,15 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const handleMajorChange = (nextMajorId: string) => {
     setMajorId(nextMajorId);
     const maj = majors.find((m) => String(m.id) === nextMajorId);
-    if (!maj || maj.programs.length === 0) {
+    const programs = maj?.programs ?? [];
+    if (!maj || programs.length === 0) {
       setAcademicProgramId('');
       return;
     }
     const matchingDeg = degreeId
-      ? maj.programs.find((p) => String(p.academic_degree_id) === degreeId)
-      : maj.programs[0];
-    const picked = matchingDeg ?? maj.programs[0];
+      ? programs.find((p) => String(p.academic_degree_id) === degreeId)
+      : programs[0];
+    const picked = matchingDeg ?? programs[0];
     setAcademicProgramId(String(picked.id));
     setDegreeId(String(picked.academic_degree_id));
   };
@@ -425,7 +376,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                       const nextDeg = e.target.value;
                       setDegreeId(nextDeg);
                       if (selectedMajor && nextDeg) {
-                        const match = selectedMajor.programs.find((p) => String(p.academic_degree_id) === nextDeg);
+                        const match = (selectedMajor.programs ?? []).find((p) => String(p.academic_degree_id) === nextDeg);
                         setAcademicProgramId(match ? String(match.id) : '');
                       }
                     }}

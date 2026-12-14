@@ -134,3 +134,106 @@ export interface MeResponse {
   unreadNotifications?: number;
   featureFlags: Record<string, boolean>;
 }
+
+export interface V1University {
+  id: number;
+  country_id?: number;
+  name_ar: string;
+  name_en: string;
+  region: 'gaza' | 'west_bank' | 'national';
+  city: string;
+  official_website: string | null;
+  is_active?: number;
+  faculties_count: number;
+  programs_count: number;
+}
+
+export interface V1Faculty {
+  id: number;
+  university_id: number;
+  legacy_college_id?: number | null;
+  name_ar: string;
+  name_en: string;
+  departments_count: number;
+  majors_count: number;
+}
+
+export interface V1Department {
+  id: number;
+  faculty_id: number;
+  name_ar: string;
+  name_en: string;
+  majors_count: number;
+}
+
+export interface V1Degree {
+  id: number;
+  code: 'diploma' | 'bachelor' | 'master' | string;
+  name_ar: string;
+  name_en: string;
+}
+
+export interface V1MajorProgram {
+  id: number;
+  university_id: number;
+  major_id: number;
+  academic_degree_id: number;
+  legacy_program_id: number | null;
+  total_credits: number | null;
+  study_years: number | null;
+  language: string;
+  degree_code: string;
+  degree_name_ar: string;
+  degree_name_en: string;
+}
+
+export interface V1Major {
+  id: number;
+  department_id: number;
+  name_ar: string;
+  name_en: string;
+  programs?: V1MajorProgram[];
+}
+
+export interface V1SourceRow {
+  id: number;
+  academic_program_id: number;
+  source_name: string;
+  source_url: string;
+  source_type: string;
+  verification_status: 'verified' | 'pending_review' | 'needs_update';
+  verified_at: string | null;
+  university_name_ar?: string;
+  university_name_en?: string;
+  major_name_ar?: string;
+  major_name_en?: string;
+  degree_code?: string;
+}
+
+export interface V1AcademicProgram {
+  id: number;
+  university_id: number;
+  major_id: number;
+  academic_degree_id: number;
+  total_credits: number | null;
+  study_years: number | null;
+  language: string;
+  is_active: number;
+  status: string;
+  major_name_ar: string;
+  major_name_en: string;
+  department_id: number;
+  department_name_ar: string;
+  department_name_en: string;
+  faculty_id: number;
+  faculty_name_ar: string;
+  faculty_name_en: string;
+  university_name_ar: string;
+  university_name_en: string;
+  region: string;
+  degree_code: string;
+  degree_name_ar: string;
+  degree_name_en: string;
+  sources: V1SourceRow[];
+}
+

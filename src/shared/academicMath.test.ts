@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   analyzeQuizPerformance,
+  buildCurrentTermCreditDistribution,
+  buildGpaTrendSummary,
   calculateAcademicProgress,
   calculateGpa,
   computeLocalRecommendations,
@@ -319,3 +321,59 @@ test('Password strength evaluator enforces 8+ char policy, blocks common passwor
   assert.equal(strongPw.checks.hasDigit, true);
   assert.equal(strongPw.checks.hasSymbol, true);
 });
+
+test('GPA trend summary computes chronological delta, skips unknown GPA, and keeps matching scale', () => {
+  const emptyTrend = buildGpaTrendSummary({ baseline: null, terms: [], calculations: [] });
+  assert.equal(emptyTrend.points.length, 0);
+  assert.equal(emptyTrend.latestGpa, null);
+  assert.equal(emptyTrend.delta, null);
+  assert.equal(emptyTrend.direction, 'insufficient');
+
+  const trend = buildGpaTrendSummary({
+    baseline: { gpa: 83.1, year: 2025, termCode: 'spring', scale: 'percentage' },
+    terms: [
+      { id: 1, academicYear: 2025, termCode: 'fall', semesterGpa: 84.4, cumulativeGpa: 84.1, gradingScale: 'percentage' },
+      { id: 2, academicYear: 2026, termCode: 'spring', semesterGpa: null, cumulativeGpa: null, gradingScale: 'percentage' },
+      { id: 3, academicYear: 2026, termCode: 'fall', semesterGpa: 86.5, cumulativeGpa: 85.2, gradingScale: 'percentage' },
+    ],
+  });
+  assert.equal(trend.scale, 'percentage');
+  assert.equal(trend.points.length, 3);
+  assert.equal(trend.latestGpa, 85.2);
+  assert.equal(trend.previousGpa, 84.1);
+  assert.equal(trend.delta, 1.1);
+  assert.equal(trend.direction, 'up');
+  assert.equal(trend.minValue, 83.1);
+  assert.equal(trend.maxValue, 85.2);
+});
+
+test('Current term credit distribution calculates exact course shares, completion balance, and load band', () => {
+  const dist = buildCurrentTermCreditDistribution({
+    termLabel: 'الفصل الحالي',
+    yearNumber: 3,
+    termNumber: 1,
+    trackingState: 'open',
+    registeredCredits: 15,
+    completedCredits: 12,
+    courses: [
+      { id: 1, courseName: 'Algorithms', credits: 3 },
+      { id: 2, courseName: 'Operating Systems', credits: 4 },
+      { id: 3, courseName: 'Databases', credits: 3 },
+      { id: 4, courseName: 'Technical Writing', credits: 2 },
+      { id: 5, courseName: 'Seminar', credits: 0 },
+    ],
+  });
+  assert.equal(dist.totalCourseCredits, 12);
+  assert.equal(dist.zeroCreditCourseCount, 1);
+  assert.equal(dist.items[0].courseName, 'Operating Systems');
+  assert.equal(dist.items[0].sharePercent, 33.3);
+  assert.equal(dist.items[3].sharePercent, 16.7);
+  assert.equal(dist.inProgressCredits, 3);
+  assert.equal(dist.completionPercent, 80);
+  assert.equal(dist.loadBand, 'balanced');
+
+  const emptyDist = buildCurrentTermCreditDistribution({ courses: [] });
+  assert.equal(emptyDist.loadBand, 'empty');
+  assert.equal(emptyDist.totalCourseCredits, 0);
+});
+

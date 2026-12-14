@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { DatabaseSync } from 'node:sqlite';
 import { getDb, getStorageDir, runInTransaction, closeDb } from '../db.ts';
 
 interface CollegeDef {

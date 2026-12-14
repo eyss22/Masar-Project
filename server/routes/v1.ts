@@ -9,93 +9,16 @@ import {
   type AuthenticatedRequest,
 } from '../security.ts';
 import { slugifyCatalogName } from '../palestinianCatalog.ts';
-
-function escapeLikePattern(raw: string): string {
-  return raw.replace(/[\\%_]/g, '\\$&');
-}
-
-function normalizeAcademicName(raw: string): string {
-  return raw
-    .trim()
-    .toLowerCase()
-    .replace(/[\u064B-\u065F\u0670]/g, '')
-    .replace(/[أإآ]/g, 'ا')
-    .replace(/ة/g, 'ه')
-    .replace(/ى/g, 'ي')
-    .replace(/[^\p{L}\p{N}\s]+/gu, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function parsePagination(query: Record<string, unknown>, defaultPerPage = 50, maxPerPage = 200) {
-  const pageRaw = Number(query.page ?? 1);
-  const perPageRaw = Number(query.perPage ?? query.per_page ?? defaultPerPage);
-  const page = Number.isInteger(pageRaw) && pageRaw >= 1 ? pageRaw : 1;
-  const perPage = Number.isInteger(perPageRaw) && perPageRaw >= 1 ? Math.min(maxPerPage, perPageRaw) : defaultPerPage;
-  return { page, perPage, offset: (page - 1) * perPage };
-}
-
-function parseCsvRows(csvText: string): Array<Record<string, string>> {
-  const cleaned = csvText.replace(/^\uFEFF/, '').trim();
-  if (!cleaned) return [];
-
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let field = '';
-  let inQuotes = false;
-
-  for (let i = 0; i < cleaned.length; i++) {
-    const ch = cleaned[i];
-    const next = cleaned[i + 1];
-
-    if (inQuotes) {
-      if (ch === '"' && next === '"') {
-        field += '"';
-        i++;
-      } else if (ch === '"') {
-        inQuotes = false;
-      } else {
-        field += ch;
-      }
-    } else if (ch === '"') {
-      inQuotes = true;
-    } else if (ch === ',') {
-      row.push(field.trim());
-      field = '';
-    } else if (ch === '\r' && next === '\n') {
-      row.push(field.trim());
-      if (row.some((c) => c !== '')) rows.push(row);
-      row = [];
-      field = '';
-      i++;
-    } else if (ch === '\n' || ch === '\r') {
-      row.push(field.trim());
-      if (row.some((c) => c !== '')) rows.push(row);
-      row = [];
-      field = '';
-    } else {
-      field += ch;
-    }
-  }
-  if (field !== '' || row.length > 0) {
-    row.push(field.trim());
-    if (row.some((c) => c !== '')) rows.push(row);
-  }
-
-  if (rows.length < 2) return [];
-  const headers = rows[0].map((h) => h.trim().toLowerCase());
-  const out: Array<Record<string, string>> = [];
-  for (let r = 1; r < rows.length; r++) {
-    const record: Record<string, string> = {};
-    for (let c = 0; c < headers.length; c++) {
-      if (headers[c]) {
-        record[headers[c]] = rows[r][c] ?? '';
-      }
-    }
-    out.push(record);
-  }
-  return out;
-}
+import {
+  escapeLikePattern,
+  normalizeAcademicName,
+  parseCsvRows,
+  parsePagination,
+} from '../utils/catalogHelpers.ts';
+import {
+  importAcademicCatalogRows,
+  scanMajorDuplicates,
+} from '../services/academicHierarchyService.ts';
 
 function isAdminUser(req: AuthenticatedRequest): boolean {
   return req.authUser?.role === 'super_admin';
@@ -1451,82 +1374,7 @@ export function createV1Router(): Router {
   // --- Duplicate Major Detection ---
   router.get('/admin/majors/duplicates', requireAdmin, (req, res) => {
     const db = (req as AuthenticatedRequest).db;
-    const rows = db
-      .prepare(
-        `SELECT m.id, m.name_ar, m.name_en, d.id AS department_id, d.name_ar AS department_name_ar, d.name_en AS department_name_en,
-                f.id AS faculty_id, f.name_ar AS faculty_name_ar, f.name_en AS faculty_name_en,
-                u.id AS university_id, u.name_ar AS university_name_ar, u.name_en AS university_name_en
-         FROM majors m
-         JOIN departments d ON d.id = m.department_id
-         JOIN faculties f ON f.id = d.faculty_id
-         JOIN universities u ON u.id = f.university_id
-         ORDER BY u.id ASC, m.id ASC`
-      )
-      .all() as Array<{
-      id: number;
-      name_ar: string;
-      name_en: string;
-      department_id: number;
-      department_name_ar: string;
-      department_name_en: string;
-      faculty_id: number;
-      faculty_name_ar: string;
-      faculty_name_en: string;
-      university_id: number;
-      university_name_ar: string;
-      university_name_en: string;
-    }>;
-
-    // Group within the same university (true catalog anomaly) and across universities (shared standard major)
-    const withinUniBuckets = new Map<string, typeof rows>();
-    const globalBuckets = new Map<string, typeof rows>();
-
-    for (const r of rows) {
-      const normEn = normalizeAcademicName(r.name_en);
-      const normAr = normalizeAcademicName(r.name_ar);
-      const uniKey = `${r.university_id}::${normEn || normAr}`;
-      const listU = withinUniBuckets.get(uniKey) ?? [];
-      listU.push(r);
-      withinUniBuckets.set(uniKey, listU);
-
-      const gKey = normEn || normAr;
-      const listG = globalBuckets.get(gKey) ?? [];
-      listG.push(r);
-      globalBuckets.set(gKey, listG);
-    }
-
-    const withinUniversityDuplicates = Array.from(withinUniBuckets.entries())
-      .filter(([, items]) => items.length > 1)
-      .map(([, items]) => ({
-        scope: 'same_university' as const,
-        normalizedName: normalizeAcademicName(items[0].name_en),
-        universityId: items[0].university_id,
-        universityNameAr: items[0].university_name_ar,
-        universityNameEn: items[0].university_name_en,
-        count: items.length,
-        items,
-      }));
-
-    const sharedAcrossUniversities = Array.from(globalBuckets.entries())
-      .filter(([, items]) => new Set(items.map((i) => i.university_id)).size > 1)
-      .map(([, items]) => ({
-        scope: 'cross_university' as const,
-        normalizedName: normalizeAcademicName(items[0].name_en),
-        universityCount: new Set(items.map((i) => i.university_id)).size,
-        count: items.length,
-        sampleNameAr: items[0].name_ar,
-        sampleNameEn: items[0].name_en,
-      }))
-      .sort((a, b) => b.universityCount - a.universityCount)
-      .slice(0, 30);
-
-    res.json({
-      data: {
-        withinUniversityDuplicates,
-        sharedAcrossUniversities,
-        totalMajorsScanned: rows.length,
-      },
-    });
+    res.json({ data: scanMajorDuplicates(db) });
   });
 
   // --- Bulk CSV / JSON Academic Catalog Import ---
@@ -1570,170 +1418,14 @@ export function createV1Router(): Router {
       return;
     }
 
-    const nowIso = new Date().toISOString();
-    const summary = runInTransaction(db, () => {
-      let country = db.prepare("SELECT id FROM countries WHERE code = 'PS' LIMIT 1").get() as { id: number } | undefined;
-      if (!country) {
-        const ci = db.prepare("INSERT INTO countries (code, name_ar, name_en, status) VALUES ('PS', 'فلسطين', 'Palestine', 'published')").run();
-        country = { id: Number(ci.lastInsertRowid) };
-      }
-
-      let createdPrograms = 0;
-      let skippedDuplicates = 0;
-      const errors: Array<{ row: number; reason: string }> = [];
-
-      rows.forEach((raw, idx) => {
-        const uniAr = String(raw.university_ar ?? raw.universityAr ?? '').trim();
-        const uniEn = String(raw.university_en ?? raw.universityEn ?? '').trim();
-        const facAr = String(raw.faculty_ar ?? raw.facultyAr ?? '').trim();
-        const facEn = String(raw.faculty_en ?? raw.facultyEn ?? '').trim();
-        const deptAr = String(raw.department_ar ?? raw.departmentAr ?? '').trim();
-        const deptEn = String(raw.department_en ?? raw.departmentEn ?? '').trim();
-        const majorAr = String(raw.major_ar ?? raw.majorAr ?? '').trim();
-        const majorEn = String(raw.major_en ?? raw.majorEn ?? '').trim();
-        const degCodeRaw = String(raw.degree_code ?? raw.degreeCode ?? 'bachelor').trim().toLowerCase();
-        const degCode = degCodeRaw === 'diploma' || degCodeRaw === 'master' ? degCodeRaw : 'bachelor';
-        const regionRaw = String(raw.region ?? 'gaza').trim().toLowerCase();
-        const region = regionRaw === 'west_bank' || regionRaw === 'national' ? regionRaw : 'gaza';
-        const srcUrl = String(raw.source_url ?? raw.sourceUrl ?? cleanDefaultSourceUrl).trim();
-        const srcName = String(raw.source_name ?? raw.sourceName ?? defaultSourceName ?? 'Official Catalog Import').trim();
-
-        if (!uniAr || !uniEn || !facAr || !facEn || !deptAr || !deptEn || !majorAr || !majorEn) {
-          errors.push({ row: idx + 1, reason: 'missing_required_fields' });
-          return;
-        }
-        if (srcUrl && !isSafeExternalUrl(srcUrl)) {
-          errors.push({ row: idx + 1, reason: 'invalid_source_url' });
-          return;
-        }
-
-        let uni = db
-          .prepare('SELECT id FROM universities WHERE LOWER(TRIM(name_en)) = LOWER(?) OR LOWER(TRIM(name_ar)) = LOWER(?)')
-          .get(uniEn, uniAr) as { id: number } | undefined;
-        if (!uni) {
-          const officialSite = String(raw.official_website ?? raw.officialWebsite ?? '').trim();
-          const uIns = db
-            .prepare(
-              `INSERT INTO universities (country_id, name_ar, name_en, slug, region, city, official_website, source_note, is_active, status)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 'published')`
-            )
-            .run(
-              country!.id,
-              uniAr,
-              uniEn,
-              slugifyCatalogName(uniEn),
-              region,
-              String(raw.city ?? '').trim(),
-              officialSite && isSafeExternalUrl(officialSite) ? officialSite : null,
-              srcName
-            );
-          uni = { id: Number(uIns.lastInsertRowid) };
-        }
-
-        let col = db
-          .prepare('SELECT id FROM colleges WHERE university_id = ? AND (LOWER(TRIM(name_en)) = LOWER(?) OR LOWER(TRIM(name_ar)) = LOWER(?))')
-          .get(uni.id, facEn, facAr) as { id: number } | undefined;
-        if (!col) {
-          const cIns = db
-            .prepare("INSERT INTO colleges (university_id, name_ar, name_en, status) VALUES (?, ?, ?, 'published')")
-            .run(uni.id, facAr, facEn);
-          col = { id: Number(cIns.lastInsertRowid) };
-        }
-
-        let fac = db
-          .prepare('SELECT id FROM faculties WHERE university_id = ? AND (LOWER(TRIM(name_en)) = LOWER(?) OR LOWER(TRIM(name_ar)) = LOWER(?))')
-          .get(uni.id, facEn, facAr) as { id: number } | undefined;
-        if (!fac) {
-          const fIns = db
-            .prepare(
-              `INSERT INTO faculties (university_id, legacy_college_id, name_ar, name_en, slug, is_active, status, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, 1, 'published', ?, ?)`
-            )
-            .run(uni.id, col.id, facAr, facEn, slugifyCatalogName(facEn), nowIso, nowIso);
-          fac = { id: Number(fIns.lastInsertRowid) };
-        }
-
-        let dept = db
-          .prepare('SELECT id FROM departments WHERE faculty_id = ? AND (LOWER(TRIM(name_en)) = LOWER(?) OR LOWER(TRIM(name_ar)) = LOWER(?))')
-          .get(fac.id, deptEn, deptAr) as { id: number } | undefined;
-        if (!dept) {
-          const dIns = db
-            .prepare(
-              `INSERT INTO departments (faculty_id, name_ar, name_en, slug, is_active, status, created_at, updated_at)
-               VALUES (?, ?, ?, ?, 1, 'published', ?, ?)`
-            )
-            .run(fac.id, deptAr, deptEn, slugifyCatalogName(deptEn), nowIso, nowIso);
-          dept = { id: Number(dIns.lastInsertRowid) };
-        }
-
-        let maj = db
-          .prepare('SELECT id FROM majors WHERE department_id = ? AND (LOWER(TRIM(name_en)) = LOWER(?) OR LOWER(TRIM(name_ar)) = LOWER(?))')
-          .get(dept.id, majorEn, majorAr) as { id: number } | undefined;
-        if (!maj) {
-          const mIns = db
-            .prepare(
-              `INSERT INTO majors (department_id, name_ar, name_en, slug, is_active, status, created_at, updated_at)
-               VALUES (?, ?, ?, ?, 1, 'published', ?, ?)`
-            )
-            .run(dept.id, majorAr, majorEn, slugifyCatalogName(majorEn), nowIso, nowIso);
-          maj = { id: Number(mIns.lastInsertRowid) };
-        }
-
-        let deg = db.prepare('SELECT id FROM academic_degrees WHERE code = ?').get(degCode) as { id: number } | undefined;
-        if (!deg) {
-          const degNames: Record<string, [string, string, number]> = {
-            diploma: ['دبلوم متوسط / مهني', 'Diploma', 1],
-            bachelor: ['بكالوريوس', 'Bachelor', 2],
-            master: ['ماجستير', 'Master', 3],
-          };
-          const [dar, den, ord] = degNames[degCode];
-          const di = db
-            .prepare('INSERT INTO academic_degrees (code, name_ar, name_en, sort_order, is_active) VALUES (?, ?, ?, ?, 1)')
-            .run(degCode, dar, den, ord);
-          deg = { id: Number(di.lastInsertRowid) };
-        }
-
-        const existsProg = db
-          .prepare('SELECT id FROM academic_programs WHERE university_id = ? AND major_id = ? AND academic_degree_id = ?')
-          .get(uni.id, maj.id, deg.id);
-        if (existsProg) {
-          skippedDuplicates++;
-          return;
-        }
-
-        const lpIns = db
-          .prepare("INSERT INTO programs (college_id, degree_id, name_ar, name_en, status) VALUES (?, ?, ?, ?, 'published')")
-          .run(col.id, deg.id, majorAr, majorEn);
-        const credits = Number(raw.credits ?? raw.total_credits ?? (degCode === 'diploma' ? 72 : degCode === 'master' ? 36 : 132));
-        const years = Number(raw.study_years ?? raw.studyYears ?? (degCode === 'diploma' ? 2 : degCode === 'master' ? 2 : 4));
-
-        const apIns = db
-          .prepare(
-            `INSERT INTO academic_programs
-             (university_id, major_id, academic_degree_id, legacy_program_id, total_credits, study_years, language, is_active, status, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'published', ?, ?)`
-          )
-          .run(uni.id, maj.id, deg.id, Number(lpIns.lastInsertRowid), credits, years, 'ar', nowIso, nowIso);
-
-        if (srcUrl) {
-          db.prepare(
-            `INSERT INTO academic_program_sources
-             (academic_program_id, source_name, source_url, source_type, verification_status, verified_at, created_at, updated_at)
-             VALUES (?, ?, ?, 'official_catalog', 'verified', ?, ?, ?)`
-          ).run(Number(apIns.lastInsertRowid), srcName.slice(0, 200), srcUrl.slice(0, 500), nowIso, nowIso, nowIso);
-        }
-        createdPrograms++;
-      });
-
-      auditLog(db, authReq.authUser!.id, 'v1_catalog_imported', 'academic_catalog', format, {
-        processed: rows.length,
-        createdPrograms,
-        skippedDuplicates,
-        errorCount: errors.length,
-      });
-
-      return { processed: rows.length, createdPrograms, skippedDuplicates, errors };
-    });
+    const summary = importAcademicCatalogRows(
+      db,
+      authReq.authUser!.id,
+      format,
+      rows,
+      String(defaultSourceName ?? 'Official Catalog Import').trim(),
+      cleanDefaultSourceUrl
+    );
 
     res.status(201).json({ ok: true, data: summary });
   });

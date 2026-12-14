@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Bell,
   CheckCheck,
   CreditCard,
   Download,

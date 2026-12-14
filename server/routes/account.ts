@@ -24,6 +24,8 @@ import {
   getStudentInterests,
 } from './learning.ts';
 import {
+  buildCurrentTermCreditDistribution,
+  buildGpaTrendSummary,
   calculateAcademicProgress,
   isBookEligibleForStudent,
   MONTHLY_PRICE_USD,
@@ -45,33 +47,40 @@ export function createAccountRouter(): Router {
     const profile = getCurrentAcademicProfile(db, user.id);
     const subscription = getUserSubscriptionSummary(db, user.id);
 
-    // Academic Progress & last reliable student-entered GPA
+    // Academic Progress, last reliable GPA, GPA trend & current term credit distribution
     let progressSummary = null;
     let lastReliableGpa: { value: number; scale: GradingScale; sourceLabel: string } | null = null;
-    if (profile) {
-      const settings = db
-        .prepare('SELECT * FROM academic_progress_settings WHERE academic_profile_id = ?')
-        .get(profile.id) as
-        | {
-            target_credits: number | null;
-            initial_completed_credits: number | null;
-            initial_gpa: number | null;
-            grading_scale: GradingScale;
-          }
-        | undefined;
+    let currentTermLoad = buildCurrentTermCreditDistribution({ courses: [] });
+    let settings:
+      | {
+          target_credits: number | null;
+          initial_completed_credits: number | null;
+          initial_gpa: number | null;
+          grading_scale: GradingScale;
+          baseline_year: number | null;
+          baseline_term: string | null;
+        }
+      | undefined;
+    let terms: Array<{
+      id: number;
+      academic_year: number;
+      term_code: string;
+      tracking_state: 'open' | 'closed';
+      registered_credits: number | null;
+      completed_credits: number | null;
+      cumulative_gpa: number | null;
+      semester_gpa: number | null;
+      grading_scale: GradingScale;
+    }> = [];
 
-      const terms = db
-        .prepare('SELECT * FROM academic_terms WHERE academic_profile_id = ? ORDER BY academic_year DESC, id DESC')
-        .all(profile.id) as Array<{
-        academic_year: number;
-        term_code: string;
-        tracking_state: 'open' | 'closed';
-        registered_credits: number | null;
-        completed_credits: number | null;
-        cumulative_gpa: number | null;
-        semester_gpa: number | null;
-        grading_scale: GradingScale;
-      }>;
+    if (profile) {
+      settings = db
+        .prepare('SELECT * FROM academic_progress_settings WHERE academic_profile_id = ?')
+        .get(profile.id) as typeof settings;
+
+      terms = db
+        .prepare('SELECT * FROM academic_terms WHERE academic_profile_id = ? ORDER BY academic_year ASC, id ASC')
+        .all(profile.id) as unknown as typeof terms;
 
       progressSummary = calculateAcademicProgress({
         targetCredits: settings?.target_credits ?? null,
@@ -85,7 +94,8 @@ export function createAccountRouter(): Router {
         })),
       });
 
-      const termWithGpa = terms.find((t) => t.cumulative_gpa !== null || t.semester_gpa !== null);
+      const termsNewestFirst = [...terms].reverse();
+      const termWithGpa = termsNewestFirst.find((t) => t.cumulative_gpa !== null || t.semester_gpa !== null);
       if (termWithGpa) {
         lastReliableGpa = {
           value: (termWithGpa.cumulative_gpa ?? termWithGpa.semester_gpa)!,
@@ -99,7 +109,114 @@ export function createAccountRouter(): Router {
           sourceLabel: 'baseline',
         };
       }
+
+      const activeTermRecord =
+        termsNewestFirst.find((t) => t.tracking_state === 'open') ?? termsNewestFirst[0] ?? null;
+
+      const plan = db
+        .prepare('SELECT id FROM personal_plans WHERE academic_profile_id = ? LIMIT 1')
+        .get(profile.id) as { id: number } | undefined;
+
+      let currentPlanTerm:
+        | { id: number; year_number: number; term_number: number; title: string | null }
+        | undefined;
+      if (plan) {
+        if (profile.currentLevel && profile.currentTerm) {
+          currentPlanTerm = db
+            .prepare(
+              `SELECT id, year_number, term_number, title
+               FROM personal_plan_terms
+               WHERE personal_plan_id = ? AND year_number = ? AND term_number = ?
+               LIMIT 1`
+            )
+            .get(plan.id, profile.currentLevel, profile.currentTerm) as typeof currentPlanTerm;
+        }
+        if (!currentPlanTerm) {
+          currentPlanTerm = db
+            .prepare(
+              `SELECT id, year_number, term_number, title
+               FROM personal_plan_terms
+               WHERE personal_plan_id = ?
+               ORDER BY year_number DESC, term_number DESC, sort_order DESC
+               LIMIT 1`
+            )
+            .get(plan.id) as typeof currentPlanTerm;
+        }
+      }
+
+      const currentTermCourses = currentPlanTerm
+        ? (db
+            .prepare(
+              `SELECT id, course_name, credits
+               FROM personal_courses
+               WHERE personal_plan_term_id = ?
+               ORDER BY sort_order ASC, id ASC`
+            )
+            .all(currentPlanTerm.id) as unknown as Array<{
+            id: number;
+            course_name: string;
+            credits: number;
+          }>)
+        : [];
+
+      currentTermLoad = buildCurrentTermCreditDistribution({
+        termLabel: currentPlanTerm?.title ?? null,
+        yearNumber: currentPlanTerm?.year_number ?? null,
+        termNumber: currentPlanTerm?.term_number ?? null,
+        trackingState: activeTermRecord?.tracking_state ?? null,
+        registeredCredits: activeTermRecord?.registered_credits ?? null,
+        completedCredits: activeTermRecord?.completed_credits ?? null,
+        courses: currentTermCourses.map((c) => ({
+          id: c.id,
+          courseName: c.course_name,
+          credits: c.credits,
+        })),
+      });
     }
+
+    const gpaCalcRows = db
+      .prepare(
+        `SELECT id, label, semester_result, cumulative_result, grading_scale, is_estimated
+         FROM gpa_calculations
+         WHERE user_id = ? AND (? IS NULL OR academic_profile_id IS NULL OR academic_profile_id = ?)
+         ORDER BY created_at ASC, id ASC
+         LIMIT 8`
+      )
+      .all(user.id, profile?.id ?? null, profile?.id ?? null) as unknown as Array<{
+      id: number;
+      label: string | null;
+      semester_result: number;
+      cumulative_result: number;
+      grading_scale: GradingScale;
+      is_estimated: number;
+    }>;
+
+    const gpaTrend = buildGpaTrendSummary({
+      baseline: settings
+        ? {
+            gpa: settings.initial_gpa,
+            year: settings.baseline_year,
+            termCode: settings.baseline_term,
+            scale: settings.grading_scale,
+          }
+        : null,
+      terms: terms.map((t) => ({
+        id: t.id,
+        academicYear: t.academic_year,
+        termCode: t.term_code,
+        semesterGpa: t.semester_gpa,
+        cumulativeGpa: t.cumulative_gpa,
+        gradingScale: t.grading_scale,
+      })),
+      calculations: gpaCalcRows.map((c) => ({
+        id: c.id,
+        label: c.label,
+        semesterResult: c.semester_result,
+        cumulativeResult: c.cumulative_result,
+        gradingScale: c.grading_scale,
+        isEstimated: Boolean(c.is_estimated),
+      })),
+    });
 
     // Upcoming events (next 5 incomplete)
     const upcomingEvents = db
@@ -204,6 +321,8 @@ export function createAccountRouter(): Router {
       subscription,
       progressSummary,
       lastReliableGpa,
+      gpaTrend,
+      currentTermLoad,
       upcomingEvents,
       dailySummary,
       mascotMood,

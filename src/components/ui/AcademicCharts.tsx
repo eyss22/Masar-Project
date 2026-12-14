@@ -1,5 +1,6 @@
 import React from 'react';
 import type { Locale } from '../../types/masar';
+import type { CurrentTermCreditDistribution, GpaTrendSummary } from '../../shared/academicMath';
 import { translateEnum } from '../../i18n/translations';
 
 /**
@@ -377,3 +378,435 @@ export const TopicAccuracyBars: React.FC<{
     </ul>
   );
 };
+
+const SEGMENT_COLORS = ['#1D4ED8', '#0F766E', '#3B82F6', '#14B8A6', '#B45309', '#64748B'] as const;
+
+function formatTrendPointLabel(
+  pt: GpaTrendSummary['points'][number],
+  locale: Locale,
+  short = false
+): string {
+  const isAr = locale === 'ar';
+  if (pt.labelKind === 'baseline') {
+    if (pt.academicYear && pt.termCode) {
+      const shortTermMap: Record<string, string> = isAr
+        ? { fall: 'خريف', spring: 'ربيع', summer: 'صيف' }
+        : { fall: 'Fall', spring: 'Spring', summer: 'Summer' };
+      const termLabel = short ? shortTermMap[pt.termCode] ?? translateEnum('termCode', pt.termCode, locale) : translateEnum('termCode', pt.termCode, locale);
+      return `${pt.academicYear} · ${termLabel}`;
+    }
+    return isAr ? 'المبدئي' : 'Baseline';
+  }
+  if (pt.labelKind === 'calculation') {
+    return pt.customLabel?.trim() || (isAr ? 'حساب محفوظ' : 'Saved Calc');
+  }
+  if (pt.academicYear && pt.termCode) {
+    const shortTermMap: Record<string, string> = isAr
+      ? { fall: 'خريف', spring: 'ربيع', summer: 'صيف' }
+      : { fall: 'Fall', spring: 'Spring', summer: 'Summer' };
+    const termLabel = short ? shortTermMap[pt.termCode] ?? translateEnum('termCode', pt.termCode, locale) : translateEnum('termCode', pt.termCode, locale);
+    return `${pt.academicYear} · ${termLabel}`;
+  }
+  return pt.customLabel ?? '';
+}
+
+/**
+ * Clean SVG Area/Line Chart for Historical GPA Trend across terms.
+ */
+export const GpaTrendChart: React.FC<{
+  summary: GpaTrendSummary;
+  locale: Locale;
+}> = ({ summary, locale }) => {
+  const isAr = locale === 'ar';
+  const points = summary.points;
+
+  if (points.length === 0) {
+    return null;
+  }
+
+  const maxScale = summary.scale === 'gpa4' ? 4 : 100;
+  const rawMin = summary.minValue ?? 0;
+  const rawMax = summary.maxValue ?? maxScale;
+  const minSpread = summary.scale === 'gpa4' ? 0.5 : 5;
+  const pad = Math.max((rawMax - rawMin) * 0.25, summary.scale === 'gpa4' ? 0.25 : 2.5);
+
+  let yMin = Math.max(0, rawMin - pad);
+  let yMax = Math.min(maxScale, rawMax + pad);
+  if (yMax - yMin < minSpread) {
+    const center = (yMin + yMax) / 2;
+    yMin = Math.max(0, center - minSpread / 2);
+    yMax = Math.min(maxScale, yMin + minSpread);
+    yMin = Math.max(0, yMax - minSpread);
+  }
+  const yMid = (yMin + yMax) / 2;
+
+  const width = 460;
+  const height = 172;
+  const padLeft = 52;
+  const padRight = 46;
+  const padTop = 26;
+  const padBottom = 30;
+  const plotW = width - padLeft - padRight;
+  const plotH = height - padTop - padBottom;
+
+  const toX = (idx: number) =>
+    points.length === 1 ? padLeft + plotW / 2 : padLeft + (idx / (points.length - 1)) * plotW;
+  const toY = (val: number) => {
+    const ratio = (val - yMin) / Math.max(0.001, yMax - yMin);
+    return padTop + plotH - Math.max(0, Math.min(1, ratio)) * plotH;
+  };
+
+  const coords = points.map((p, i) => ({
+    x: toX(i),
+    y: toY(p.value),
+    semY: p.semesterValue !== null ? toY(p.semesterValue) : null,
+    point: p,
+  }));
+
+  const linePath = coords
+    .map((c, idx) => `${idx === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`)
+    .join(' ');
+  const areaPath =
+    coords.length >= 2
+      ? `${linePath} L ${coords[coords.length - 1].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} L ${coords[0].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} Z`
+      : '';
+
+  const semCoords = coords.filter((c) => c.semY !== null);
+  const showSemesterLine =
+    semCoords.length >= 2 &&
+    semCoords.some((c) => Math.abs((c.point.semesterValue ?? c.point.value) - c.point.value) >= 0.05);
+  const semPath = showSemesterLine
+    ? semCoords
+        .map((c, idx) => `${idx === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.semY!.toFixed(1)}`)
+        .join(' ')
+    : '';
+
+  const formatTick = (v: number) =>
+    summary.scale === 'gpa4' ? v.toFixed(2) : v.toFixed(0);
+  const formatVal = (v: number) =>
+    summary.scale === 'gpa4' ? v.toFixed(2) : `${v.toFixed(1)}%`;
+
+  return (
+    <div className="space-y-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#475569]">
+        <div className="flex items-center gap-4">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-3 h-0.5 bg-[#1D4ED8] inline-block" aria-hidden="true" />
+            <span>{isAr ? 'المعدل التراكمي' : 'Cumulative GPA'}</span>
+          </span>
+          {showSemesterLine && (
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-3 border-t-2 border-dashed border-[#0F766E] inline-block" aria-hidden="true" />
+              <span>{isAr ? 'المعدل الفصلي' : 'Semester GPA'}</span>
+            </span>
+          )}
+        </div>
+        <span className="font-tabular text-xs text-[#475569]">
+          {isAr ? `عدد النقاط: ${points.length}` : `${points.length} ${points.length === 1 ? 'record' : 'records'}`}
+        </span>
+      </div>
+
+      <div dir="ltr" className="w-full overflow-hidden">
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          className="w-full h-44 select-none"
+          role="img"
+          aria-label={
+            isAr
+              ? `مسار المعدل التراكمي عبر ${points.length} نقاط، آخر معدل ${formatVal(points[points.length - 1].value)}`
+              : `Cumulative GPA trend across ${points.length} records, latest ${formatVal(points[points.length - 1].value)}`
+          }
+        >
+          {/* Horizontal grid lines & Y ticks */}
+          {[yMax, yMid, yMin].map((tickVal, idx) => {
+            const y = toY(tickVal);
+            return (
+              <g key={idx}>
+                <line
+                  x1={padLeft - 8}
+                  y1={y}
+                  x2={width - padRight + 10}
+                  y2={y}
+                  stroke="#E2E8F0"
+                  strokeDasharray="3 3"
+                  strokeWidth="1"
+                />
+                <text
+                  x={padLeft - 14}
+                  y={y + 3.5}
+                  textAnchor="end"
+                  fill="#475569"
+                  fontSize="10.5"
+                  className="font-tabular"
+                >
+                  {formatTick(tickVal)}
+                </text>
+              </g>
+            );
+          })}
+
+          {areaPath && <path d={areaPath} fill="#1D4ED8" fillOpacity="0.08" />}
+
+          {semPath && (
+            <path
+              d={semPath}
+              fill="none"
+              stroke="#0F766E"
+              strokeWidth="1.8"
+              strokeDasharray="4 3"
+              strokeLinecap="round"
+            />
+          )}
+
+          {coords.length >= 2 && (
+            <path
+              d={linePath}
+              fill="none"
+              stroke="#1D4ED8"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          )}
+
+          {coords.map((c, idx) => {
+            const isLast = idx === coords.length - 1;
+            const xLabel = formatTrendPointLabel(c.point, locale, true);
+            const labelText =
+              xLabel.length > 18 ? `${xLabel.slice(0, 17)}…` : xLabel;
+            return (
+              <g key={c.point.id}>
+                {showSemesterLine && c.semY !== null && (
+                  <circle
+                    cx={c.x}
+                    cy={c.semY}
+                    r="3"
+                    fill="#FFFFFF"
+                    stroke="#0F766E"
+                    strokeWidth="1.6"
+                  />
+                )}
+                <circle
+                  cx={c.x}
+                  cy={c.y}
+                  r={isLast ? 4.8 : 3.8}
+                  fill={isLast ? '#0F766E' : '#FFFFFF'}
+                  stroke={isLast ? '#FFFFFF' : '#1D4ED8'}
+                  strokeWidth={isLast ? 2 : 2.2}
+                />
+                {isLast && (
+                  <circle
+                    cx={c.x}
+                    cy={c.y}
+                    r="6.5"
+                    fill="none"
+                    stroke="#0F766E"
+                    strokeOpacity="0.3"
+                    strokeWidth="2"
+                  />
+                )}
+                <text
+                  x={c.x}
+                  y={Math.max(13, c.y - 11)}
+                  textAnchor="middle"
+                  fill={isLast ? '#0F766E' : '#152033'}
+                  stroke="#FFFFFF"
+                  strokeWidth="4"
+                  strokeLinejoin="round"
+                  paintOrder="stroke"
+                  fontSize="11"
+                  fontWeight={isLast ? '700' : '600'}
+                  className="font-tabular"
+                >
+                  {formatVal(c.point.value)}
+                </text>
+                <text
+                  x={c.x}
+                  y={height - 8}
+                  textAnchor="middle"
+                  fill="#475569"
+                  fontSize="10"
+                >
+                  {labelText}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+
+      <table className="sr-only">
+        <caption>{isAr ? 'مسار المعدل التراكمي عبر الفصول' : 'Historical GPA Trend'}</caption>
+        <thead>
+          <tr>
+            <th>{isAr ? 'الفترة' : 'Period'}</th>
+            <th>{isAr ? 'المعدل التراكمي' : 'Cumulative GPA'}</th>
+            <th>{isAr ? 'المعدل الفصلي' : 'Semester GPA'}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {points.map((pt) => (
+            <tr key={pt.id}>
+              <td>{formatTrendPointLabel(pt, locale)}</td>
+              <td>{formatVal(pt.value)}</td>
+              <td>{pt.semesterValue !== null ? formatVal(pt.semesterValue) : '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+};
+
+/**
+ * Stacked Proportional Horizontal Distribution Bar + Breakdown for Current Term Credit Load.
+ */
+export const CurrentTermLoadChart: React.FC<{
+  distribution: CurrentTermCreditDistribution;
+  locale: Locale;
+}> = ({ distribution, locale }) => {
+  const isAr = locale === 'ar';
+  const maxVisibleCourses = 5;
+  const visibleItems = distribution.items.slice(0, maxVisibleCourses);
+  const overflowItems = distribution.items.slice(maxVisibleCourses);
+  const overflowCredits = overflowItems.reduce((s, item) => s + item.credits, 0);
+  const overflowShare = overflowItems.reduce((s, item) => s + item.sharePercent, 0);
+
+  const segments = [
+    ...visibleItems.map((item, idx) => ({
+      key: `course-${item.id}`,
+      label: item.courseName,
+      credits: item.credits,
+      sharePercent: item.sharePercent,
+      color: SEGMENT_COLORS[idx % (SEGMENT_COLORS.length - 1)],
+    })),
+    ...(overflowItems.length > 0
+      ? [
+          {
+            key: 'other-courses',
+            label: isAr
+              ? `مقررات أخرى (${overflowItems.length})`
+              : `Other courses (${overflowItems.length})`,
+            credits: Number(overflowCredits.toFixed(2)),
+            sharePercent: Number(overflowShare.toFixed(1)),
+            color: SEGMENT_COLORS[SEGMENT_COLORS.length - 1],
+          },
+        ]
+      : []),
+  ];
+
+  const hasCourses = segments.length > 0 && distribution.totalCourseCredits > 0;
+  const hasRegisteredOnly =
+    !hasCourses &&
+    distribution.registeredCredits !== null &&
+    distribution.registeredCredits > 0;
+
+  return (
+    <div className="space-y-4">
+      {hasCourses ? (
+        <>
+          {/* Proportional Course Load Bar */}
+          <div>
+            <div
+              className="w-full h-3 rounded-md overflow-hidden bg-[#F1F5F9] flex gap-[2px]"
+              role="img"
+              aria-label={
+                isAr
+                  ? `توزيع ${distribution.totalCourseCredits} ساعة معتمدة على ${distribution.courseCount} مقررات في الفصل الحالي`
+                  : `Distribution of ${distribution.totalCourseCredits} credits across ${distribution.courseCount} courses in current term`
+              }
+            >
+              {segments.map((seg) => (
+                <div
+                  key={seg.key}
+                  style={{ width: `${Math.max(3, seg.sharePercent)}%`, backgroundColor: seg.color }}
+                  className="h-full first:rounded-s-md last:rounded-e-md"
+                  title={`${seg.label}: ${seg.credits} (${seg.sharePercent}%)`}
+                />
+              ))}
+            </div>
+          </div>
+
+          {/* Course Share Rows */}
+          <ul className="divide-y divide-[#F1F5F9]">
+            {segments.map((seg) => (
+              <li key={seg.key} className="py-2 first:pt-0 last:pb-0 flex items-center justify-between gap-3 text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className="w-2.5 h-2.5 rounded-sm shrink-0"
+                    style={{ backgroundColor: seg.color }}
+                    aria-hidden="true"
+                  />
+                  <span className="font-medium text-[#152033] truncate">{seg.label}</span>
+                </div>
+                <div className="flex items-center gap-3 shrink-0 font-tabular">
+                  <span className="text-[#475569]">{seg.sharePercent}%</span>
+                  <span className="font-semibold text-[#0F172A] min-w-[44px] text-end">
+                    {seg.credits} {isAr ? 'س' : 'cr'}
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : hasRegisteredOnly ? (
+        <div className="space-y-2">
+          <div className="w-full h-3 rounded-md overflow-hidden bg-[#E2E8F0] flex">
+            <div
+              className="h-full bg-[#1D4ED8]"
+              style={{ width: `${distribution.completionPercent ?? 0}%` }}
+            />
+          </div>
+          <div className="text-xs text-[#475569]">
+            {isAr
+              ? 'لا توجد مقررات تفصيلية في الخطة لهذا الفصل بعد؛ يُعرض توزيع الساعات المسجلة مقابل المنجزة.'
+              : 'No individual plan courses logged for this term yet; showing registered vs. completed hours.'}
+          </div>
+        </div>
+      ) : null}
+
+      {/* Registered vs Completed Completion Strip */}
+      {distribution.registeredCredits !== null && distribution.registeredCredits > 0 && (
+        <div className="pt-3 border-t border-[#F1F5F9] space-y-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-[#475569] font-medium">
+              {isAr ? 'حالة تسجيل الفصل الحالي' : 'Term Registration Progress'}
+            </span>
+            <span className="font-tabular font-semibold text-[#0F172A]">
+              {isAr
+                ? `${distribution.completedCredits ?? 0} منجزة · ${distribution.inProgressCredits ?? 0} قيد الدراسة / ${distribution.registeredCredits}`
+                : `${distribution.completedCredits ?? 0} done · ${distribution.inProgressCredits ?? 0} in progress / ${distribution.registeredCredits} cr`}
+            </span>
+          </div>
+          <div className="w-full h-1.5 rounded-full bg-[#E2E8F0] overflow-hidden">
+            <div
+              className="h-full bg-[#0F766E] rounded-full"
+              style={{ width: `${Math.min(100, distribution.completionPercent ?? 0)}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      <table className="sr-only">
+        <caption>{isAr ? 'توزيع عبء الساعات للفصل الحالي' : 'Current Term Credit Load Distribution'}</caption>
+        <thead>
+          <tr>
+            <th>{isAr ? 'المقرر' : 'Course'}</th>
+            <th>{isAr ? 'الساعات' : 'Credits'}</th>
+            <th>{isAr ? 'النسبة' : 'Share'}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {distribution.items.map((item) => (
+            <tr key={item.id}>
+              <td>{item.courseName}</td>
+              <td>{item.credits}</td>
+              <td>{item.sharePercent}%</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+};
+
