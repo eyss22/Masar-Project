@@ -54,14 +54,12 @@ export const AcademicProgressView: React.FC<{ locale: Locale }> = ({ locale }) =
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // Settings state
   const [targetCredits, setTargetCredits] = useState('');
   const [initialCompleted, setInitialCompleted] = useState('');
   const [baselineYear, setBaselineYear] = useState('2025');
   const [baselineTerm, setBaselineTerm] = useState('spring');
   const [scale, setScale] = useState<'percentage' | 'gpa4'>('percentage');
 
-  // New Term state
   const [termYear, setTermYear] = useState('2026');
   const [termCode, setTermCode] = useState('spring');
   const [trackingState, setTrackingState] = useState<'open' | 'closed'>('open');
@@ -213,7 +211,7 @@ export const AcademicProgressView: React.FC<{ locale: Locale }> = ({ locale }) =
   const s = data.summary!;
 
   return (
-    <div className="space-y-6">
+    <div className="d-flex flex-column gap-4">
       <PageHeader
         title={isAr ? 'تقدمي الأكاديمي وساعات الخطة' : 'Academic Progress & Credit Tracker'}
         subtitle={
@@ -252,10 +250,10 @@ export const AcademicProgressView: React.FC<{ locale: Locale }> = ({ locale }) =
       {notice && <SubtleBanner tone="success">{notice}</SubtleBanner>}
       {error && <SubtleBanner tone="error">{error}</SubtleBanner>}
 
-      {/* Single-elevation Visual Summary Surface with Ring + KPI Grid + Term Comparison Chart */}
-      <Surface padding="md" className="space-y-6">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-          <div className="lg:col-span-5">
+      {/* Single-elevation Visual Summary Surface */}
+      <Surface padding="md" className="d-flex flex-column gap-4">
+        <div className="row g-4 align-items-center">
+          <div className="col-12 col-lg-5">
             <CreditProgressDonut
               locale={locale}
               actualCredits={s.actualCompletedCredits}
@@ -264,50 +262,52 @@ export const AcademicProgressView: React.FC<{ locale: Locale }> = ({ locale }) =
             />
           </div>
 
-          <div className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-4 gap-4 lg:border-s lg:border-[#E2E8F0] lg:ps-6">
-            <div>
-              <div className="text-xs font-semibold text-[#475569]">{isAr ? 'المنجز الفعلي' : 'Actual Completed'}</div>
-              <div className="text-2xl font-bold font-tabular text-[#0F172A] mt-1">
-                {s.actualCompletedCredits}
-                {s.actualPercent !== null && (
-                  <span className="text-xs font-normal text-[#475569] ms-1">({s.actualPercent}%)</span>
-                )}
+          <div className="col-12 col-lg-7">
+            <div className="row g-3 border-start-lg ps-lg-3">
+              <div className="col-6 col-sm-3">
+                <div className="small fw-semibold" style={{ color: '#475569' }}>{isAr ? 'المنجز الفعلي' : 'Actual Completed'}</div>
+                <div className="fs-4 fw-bold font-tabular mt-1" style={{ color: '#0F172A' }}>
+                  {s.actualCompletedCredits}
+                  {s.actualPercent !== null && (
+                    <span className="small fw-normal ms-1" style={{ color: '#475569' }}>({s.actualPercent}%)</span>
+                  )}
+                </div>
               </div>
-            </div>
-            <div>
-              <div className="text-xs font-semibold text-[#475569]">{isAr ? 'المتوقع' : 'Projected'}</div>
-              <div className="text-2xl font-bold font-tabular text-[#1D4ED8] mt-1">
-                {s.projectedCredits}
-                {s.projectedPercent !== null && (
-                  <span className="text-xs font-normal text-[#475569] ms-1">({s.projectedPercent}%)</span>
-                )}
+              <div className="col-6 col-sm-3">
+                <div className="small fw-semibold" style={{ color: '#475569' }}>{isAr ? 'المتوقع' : 'Projected'}</div>
+                <div className="fs-4 fw-bold font-tabular mt-1" style={{ color: '#1D4ED8' }}>
+                  {s.projectedCredits}
+                  {s.projectedPercent !== null && (
+                    <span className="small fw-normal ms-1" style={{ color: '#475569' }}>({s.projectedPercent}%)</span>
+                  )}
+                </div>
               </div>
-            </div>
-            <div>
-              <div className="text-xs font-semibold text-[#475569]">{isAr ? 'المتبقي للهدف' : 'Remaining'}</div>
-              <div className="text-2xl font-bold font-tabular text-[#0F766E] mt-1">
-                {s.remainingCredits !== null ? s.remainingCredits : isAr ? 'غير محدد' : 'Unset'}
+              <div className="col-6 col-sm-3">
+                <div className="small fw-semibold" style={{ color: '#475569' }}>{isAr ? 'المتبقي للهدف' : 'Remaining'}</div>
+                <div className="fs-4 fw-bold font-tabular mt-1" style={{ color: '#0F766E' }}>
+                  {s.remainingCredits !== null ? s.remainingCredits : isAr ? 'غير محدد' : 'Unset'}
+                </div>
               </div>
-            </div>
-            <div>
-              <div className="text-xs font-semibold text-[#475569]">{isAr ? 'نقطة البداية' : 'Baseline'}</div>
-              <div className="text-2xl font-bold font-tabular text-[#0F172A] mt-1">{s.baselineCompletedCredits}</div>
+              <div className="col-6 col-sm-3">
+                <div className="small fw-semibold" style={{ color: '#475569' }}>{isAr ? 'نقطة البداية' : 'Baseline'}</div>
+                <div className="fs-4 fw-bold font-tabular mt-1" style={{ color: '#0F172A' }}>{s.baselineCompletedCredits}</div>
+              </div>
             </div>
           </div>
         </div>
 
         {s.targetCredits !== null && (
-          <div className="pt-3 border-t border-[#F1F5F9]">
-            <div className="flex justify-between text-xs text-[#475569] font-tabular mb-1.5">
+          <div className="pt-3 border-top" style={{ borderColor: '#F1F5F9' }}>
+            <div className="d-flex justify-content-between small font-tabular mb-2" style={{ color: '#475569' }}>
               <span>{isAr ? 'نسبة الإنجاز البصرية' : 'Completion Meter'}</span>
               <span>{s.visualBarPercent}%</span>
             </div>
-            <div className="w-full h-2.5 rounded-full bg-[#E2E8F0] overflow-hidden">
-              <div className="h-full bg-[#1D4ED8] rounded-full transition-[width] duration-200" style={{ width: `${s.visualBarPercent}%` }} />
+            <div className="progress" style={{ height: 10, backgroundColor: '#E2E8F0' }}>
+              <div className="progress-bar" style={{ width: `${s.visualBarPercent}%`, backgroundColor: '#1D4ED8' }} />
             </div>
             {s.actualPercent !== null && s.actualPercent >= 100 && (
-              <div className="mt-3 flex items-center gap-1.5 text-xs text-[#0F766E] font-medium">
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <div className="mt-3 d-flex align-items-center gap-2 small fw-medium" style={{ color: '#0F766E' }}>
+                <CheckCircle2 size={16} className="flex-shrink-0" />
                 <span>
                   {isAr
                     ? 'بلغت 100% من الساعات المستهدفة للمتابعة الشخصية (يرجى مراجعة جامعتك للاعتماد الرسمي).'
@@ -319,197 +319,200 @@ export const AcademicProgressView: React.FC<{ locale: Locale }> = ({ locale }) =
         )}
 
         {data.terms.length > 0 && (
-          <div className="pt-4 border-t border-[#F1F5F9]">
+          <div className="pt-3 border-top" style={{ borderColor: '#F1F5F9' }}>
             <TermCreditsChart terms={data.terms} locale={locale} />
           </div>
         )}
       </Surface>
 
       {/* Settings & Add Term */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <Surface padding="md">
-          <form onSubmit={handleSaveSettings} className="space-y-4">
-            <h2 className="text-sm font-bold text-[#0F172A]">{isAr ? 'إعدادات الهدف ونقطة البداية' : 'Target & Baseline Settings'}</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="prog-target" className="block text-xs font-semibold mb-1">
-                  {isAr ? 'إجمالي الساعات المستهدفة' : 'Target Credits'}
-                </label>
-                <input
-                  id="prog-target"
-                  type="number"
-                  step="0.5"
-                  min={1}
-                  value={targetCredits}
-                  onChange={(e) => setTargetCredits(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-sm font-tabular"
-                />
+      <div className="row g-4">
+        <div className="col-12 col-lg-6">
+          <Surface padding="md" className="h-100">
+            <form onSubmit={handleSaveSettings} className="d-flex flex-column gap-3">
+              <h2 className="small fw-bold mb-0" style={{ color: '#0F172A' }}>{isAr ? 'إعدادات الهدف ونقطة البداية' : 'Target & Baseline Settings'}</h2>
+              <div className="row g-2">
+                <div className="col-12 col-sm-6">
+                  <label htmlFor="prog-target" className="form-label small fw-semibold mb-1">
+                    {isAr ? 'إجمالي الساعات المستهدفة' : 'Target Credits'}
+                  </label>
+                  <input
+                    id="prog-target"
+                    type="number"
+                    step="0.5"
+                    min={1}
+                    value={targetCredits}
+                    onChange={(e) => setTargetCredits(e.target.value)}
+                    className="masar-input font-tabular"
+                  />
+                </div>
+                <div className="col-12 col-sm-6">
+                  <label htmlFor="prog-baseline" className="form-label small fw-semibold mb-1">
+                    {isAr ? 'الساعات المنجزة قبل البدء (Baseline)' : 'Initial Completed Credits'}
+                  </label>
+                  <input
+                    id="prog-baseline"
+                    type="number"
+                    step="0.5"
+                    min={0}
+                    value={initialCompleted}
+                    onChange={(e) => setInitialCompleted(e.target.value)}
+                    className="masar-input font-tabular"
+                  />
+                </div>
+                <div className="col-12 col-sm-6">
+                  <label htmlFor="prog-base-year" className="form-label small fw-semibold mb-1">
+                    {isAr ? 'سنة الحد الفاصل' : 'Baseline Cutoff Year'}
+                  </label>
+                  <input
+                    id="prog-base-year"
+                    type="number"
+                    value={baselineYear}
+                    onChange={(e) => setBaselineYear(e.target.value)}
+                    className="masar-input font-tabular"
+                  />
+                </div>
+                <div className="col-12 col-sm-6">
+                  <label htmlFor="prog-scale" className="form-label small fw-semibold mb-1">
+                    {isAr ? 'مقياس المعدل' : 'Grading Scale'}
+                  </label>
+                  <select
+                    id="prog-scale"
+                    value={scale}
+                    onChange={(e) => setScale(e.target.value as 'percentage' | 'gpa4')}
+                    className="masar-select"
+                  >
+                    <option value="percentage">{isAr ? 'نسبة مئوية (100%)' : 'Percentage (0-100)'}</option>
+                    <option value="gpa4">{isAr ? 'مقياس 4 نقاط' : '4.0 Scale'}</option>
+                  </select>
+                </div>
               </div>
               <div>
-                <label htmlFor="prog-baseline" className="block text-xs font-semibold mb-1">
-                  {isAr ? 'الساعات المنجزة قبل البدء (Baseline)' : 'Initial Completed Credits'}
-                </label>
-                <input
-                  id="prog-baseline"
-                  type="number"
-                  step="0.5"
-                  min={0}
-                  value={initialCompleted}
-                  onChange={(e) => setInitialCompleted(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-sm font-tabular"
-                />
+                <button type="submit" className="btn-masar-primary masar-touch-btn">
+                  {isAr ? 'حفظ الإعدادات' : 'Save Settings'}
+                </button>
               </div>
-              <div>
-                <label htmlFor="prog-base-year" className="block text-xs font-semibold mb-1">
-                  {isAr ? 'سنة الحد الفاصل' : 'Baseline Cutoff Year'}
-                </label>
-                <input
-                  id="prog-base-year"
-                  type="number"
-                  value={baselineYear}
-                  onChange={(e) => setBaselineYear(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-sm font-tabular"
-                />
-              </div>
-              <div>
-                <label htmlFor="prog-scale" className="block text-xs font-semibold mb-1">
-                  {isAr ? 'مقياس المعدل' : 'Grading Scale'}
-                </label>
-                <select
-                  id="prog-scale"
-                  value={scale}
-                  onChange={(e) => setScale(e.target.value as 'percentage' | 'gpa4')}
-                  className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-sm bg-white"
-                >
-                  <option value="percentage">{isAr ? 'نسبة مئوية (100%)' : 'Percentage (0-100)'}</option>
-                  <option value="gpa4">{isAr ? 'مقياس 4 نقاط' : '4.0 Scale'}</option>
-                </select>
-              </div>
-            </div>
-            <button
-              type="submit"
-              className="px-4 py-2 min-h-[44px] sm:min-h-[40px] rounded-xl bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF]"
-            >
-              {isAr ? 'حفظ الإعدادات' : 'Save Settings'}
-            </button>
-          </form>
-        </Surface>
+            </form>
+          </Surface>
+        </div>
 
-        <Surface padding="md">
-          <form onSubmit={handleAddTerm} className="space-y-4">
-            <h2 className="text-sm font-bold text-[#0F172A]">{isAr ? 'إضافة سجل فصل دراسي' : 'Log Academic Term'}</h2>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-              <div>
-                <label htmlFor="term-year" className="block text-xs font-semibold mb-1">{isAr ? 'السنة' : 'Year'}</label>
-                <input
-                  id="term-year"
-                  type="number"
-                  required
-                  value={termYear}
-                  onChange={(e) => setTermYear(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-sm font-tabular"
-                />
+        <div className="col-12 col-lg-6">
+          <Surface padding="md" className="h-100">
+            <form onSubmit={handleAddTerm} className="d-flex flex-column gap-3">
+              <h2 className="small fw-bold mb-0" style={{ color: '#0F172A' }}>{isAr ? 'إضافة سجل فصل دراسي' : 'Log Academic Term'}</h2>
+              <div className="row g-2">
+                <div className="col-6 col-sm-4">
+                  <label htmlFor="term-year" className="form-label small fw-semibold mb-1">{isAr ? 'السنة' : 'Year'}</label>
+                  <input
+                    id="term-year"
+                    type="number"
+                    required
+                    value={termYear}
+                    onChange={(e) => setTermYear(e.target.value)}
+                    className="masar-input font-tabular"
+                  />
+                </div>
+                <div className="col-6 col-sm-4">
+                  <label htmlFor="term-code" className="form-label small fw-semibold mb-1">{isAr ? 'الفصل' : 'Term'}</label>
+                  <select
+                    id="term-code"
+                    value={termCode}
+                    onChange={(e) => setTermCode(e.target.value)}
+                    className="masar-select"
+                  >
+                    <option value="fall">{isAr ? 'الفصل الأول' : 'Fall'}</option>
+                    <option value="spring">{isAr ? 'الفصل الثاني' : 'Spring'}</option>
+                    <option value="summer">{isAr ? 'الصيفي' : 'Summer'}</option>
+                  </select>
+                </div>
+                <div className="col-6 col-sm-4">
+                  <label htmlFor="term-state" className="form-label small fw-semibold mb-1">{isAr ? 'الحالة' : 'State'}</label>
+                  <select
+                    id="term-state"
+                    value={trackingState}
+                    onChange={(e) => setTrackingState(e.target.value as 'open' | 'closed')}
+                    className="masar-select"
+                  >
+                    <option value="open">{isAr ? 'مفتوح' : 'Open'}</option>
+                    <option value="closed">{isAr ? 'مغلق' : 'Closed'}</option>
+                  </select>
+                </div>
+                <div className="col-6 col-sm-4">
+                  <label htmlFor="term-reg" className="form-label small fw-semibold mb-1">{isAr ? 'المسجلة' : 'Registered'}</label>
+                  <input
+                    id="term-reg"
+                    type="number"
+                    step="0.5"
+                    min={0}
+                    value={regCredits}
+                    onChange={(e) => setRegCredits(e.target.value)}
+                    className="masar-input font-tabular"
+                  />
+                </div>
+                <div className="col-6 col-sm-4">
+                  <label htmlFor="term-comp" className="form-label small fw-semibold mb-1">{isAr ? 'المنجزة فعليًا' : 'Completed'}</label>
+                  <input
+                    id="term-comp"
+                    type="number"
+                    step="0.5"
+                    min={0}
+                    value={compCredits}
+                    onChange={(e) => setCompCredits(e.target.value)}
+                    className="masar-input font-tabular"
+                  />
+                </div>
+                <div className="col-6 col-sm-4">
+                  <label htmlFor="term-cumgpa" className="form-label small fw-semibold mb-1">{isAr ? 'التراكمي (اختياري)' : 'Cum GPA (Opt.)'}</label>
+                  <input
+                    id="term-cumgpa"
+                    type="number"
+                    step="0.01"
+                    value={cumGpa}
+                    onChange={(e) => setCumGpa(e.target.value)}
+                    className="masar-input font-tabular"
+                  />
+                </div>
               </div>
               <div>
-                <label htmlFor="term-code" className="block text-xs font-semibold mb-1">{isAr ? 'الفصل' : 'Term'}</label>
-                <select
-                  id="term-code"
-                  value={termCode}
-                  onChange={(e) => setTermCode(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-sm bg-white"
-                >
-                  <option value="fall">{isAr ? 'الفصل الأول' : 'Fall'}</option>
-                  <option value="spring">{isAr ? 'الفصل الثاني' : 'Spring'}</option>
-                  <option value="summer">{isAr ? 'الصيفي' : 'Summer'}</option>
-                </select>
+                <button type="submit" className="btn-masar-teal masar-touch-btn">
+                  <Plus size={14} />
+                  <span>{isAr ? 'إضافة الفصل للسجل' : 'Add Term Record'}</span>
+                </button>
               </div>
-              <div>
-                <label htmlFor="term-state" className="block text-xs font-semibold mb-1">{isAr ? 'الحالة' : 'State'}</label>
-                <select
-                  id="term-state"
-                  value={trackingState}
-                  onChange={(e) => setTrackingState(e.target.value as 'open' | 'closed')}
-                  className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-sm bg-white"
-                >
-                  <option value="open">{isAr ? 'مفتوح' : 'Open'}</option>
-                  <option value="closed">{isAr ? 'مغلق' : 'Closed'}</option>
-                </select>
-              </div>
-              <div>
-                <label htmlFor="term-reg" className="block text-xs font-semibold mb-1">{isAr ? 'المسجلة' : 'Registered'}</label>
-                <input
-                  id="term-reg"
-                  type="number"
-                  step="0.5"
-                  min={0}
-                  value={regCredits}
-                  onChange={(e) => setRegCredits(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-sm font-tabular"
-                />
-              </div>
-              <div>
-                <label htmlFor="term-comp" className="block text-xs font-semibold mb-1">{isAr ? 'المنجزة فعليًا' : 'Completed'}</label>
-                <input
-                  id="term-comp"
-                  type="number"
-                  step="0.5"
-                  min={0}
-                  value={compCredits}
-                  onChange={(e) => setCompCredits(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-sm font-tabular"
-                />
-              </div>
-              <div>
-                <label htmlFor="term-cumgpa" className="block text-xs font-semibold mb-1">{isAr ? 'التراكمي (اختياري)' : 'Cum GPA (Opt.)'}</label>
-                <input
-                  id="term-cumgpa"
-                  type="number"
-                  step="0.01"
-                  value={cumGpa}
-                  onChange={(e) => setCumGpa(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-sm font-tabular"
-                />
-              </div>
-            </div>
-            <button
-              type="submit"
-              className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[44px] sm:min-h-[40px] rounded-xl bg-[#0F766E] text-white text-xs font-semibold hover:bg-[#115E59]"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>{isAr ? 'إضافة الفصل للسجل' : 'Add Term Record'}</span>
-            </button>
-          </form>
-        </Surface>
+            </form>
+          </Surface>
+        </div>
       </div>
 
       {/* Terms Table */}
-      <Surface padding="md" className="overflow-x-auto">
-        <h2 className="text-sm font-bold text-[#0F172A] mb-3">{isAr ? 'سجل الفصول الشخصية' : 'Personal Academic Terms'}</h2>
+      <Surface padding="md" className="table-responsive">
+        <h2 className="small fw-bold mb-3" style={{ color: '#0F172A' }}>{isAr ? 'سجل الفصول الشخصية' : 'Personal Academic Terms'}</h2>
         {data.terms.length === 0 ? (
           <EmptyState companionMood="motivating" title={isAr ? 'لم يتم تسجيل فصول بعد.' : 'No terms logged yet.'} />
         ) : (
-          <table className="w-full text-sm">
+          <table className="table table-hover align-middle small mb-0">
             <thead>
-              <tr className="border-b border-[#E2E8F0] text-xs text-[#475569]">
-                <th className="py-2.5 text-start">{isAr ? 'السنة والفصل' : 'Year / Term'}</th>
-                <th className="py-2.5 text-start">{isAr ? 'الحالة' : 'State'}</th>
-                <th className="py-2.5 text-start">{isAr ? 'المسجلة' : 'Registered'}</th>
-                <th className="py-2.5 text-start">{isAr ? 'المنجزة' : 'Completed'}</th>
-                <th className="py-2.5 text-start">{isAr ? 'المعدل التراكمي' : 'Cum GPA'}</th>
-                <th className="py-2.5 text-end">{isAr ? 'إجراءات' : 'Actions'}</th>
+              <tr style={{ color: '#475569' }}>
+                <th className="text-start">{isAr ? 'السنة والفصل' : 'Year / Term'}</th>
+                <th className="text-start">{isAr ? 'الحالة' : 'State'}</th>
+                <th className="text-start">{isAr ? 'المسجلة' : 'Registered'}</th>
+                <th className="text-start">{isAr ? 'المنجزة' : 'Completed'}</th>
+                <th className="text-start">{isAr ? 'المعدل التراكمي' : 'Cum GPA'}</th>
+                <th className="text-end">{isAr ? 'إجراءات' : 'Actions'}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#F1F5F9]">
+            <tbody>
               {data.terms.map((tm) => (
-                <tr key={tm.id} className="hover:bg-[#F8FAFC]">
-                  <td className="py-3 font-tabular font-semibold text-[#0F172A]">
+                <tr key={tm.id}>
+                  <td className="font-tabular fw-semibold" style={{ color: '#0F172A' }}>
                     {tm.academic_year} · {translateEnum('termCode', tm.term_code, locale)}
                   </td>
-                  <td className="py-3">
+                  <td>
                     <button
                       type="button"
                       onClick={() => void handleToggleTermState(tm.id, tm.tracking_state)}
-                      className="text-xs font-semibold text-[#1D4ED8] hover:underline min-h-[44px] sm:min-h-[32px] inline-flex items-center"
+                      className="btn btn-link p-0 small fw-semibold text-decoration-none"
+                      style={{ color: '#1D4ED8' }}
                     >
                       {tm.tracking_state === 'open'
                         ? isAr
@@ -520,8 +523,8 @@ export const AcademicProgressView: React.FC<{ locale: Locale }> = ({ locale }) =
                         : 'Closed (Reopen)'}
                     </button>
                   </td>
-                  <td className="py-3 font-tabular">{tm.registered_credits ?? '—'}</td>
-                  <td className="py-3 font-tabular">
+                  <td className="font-tabular">{tm.registered_credits ?? '—'}</td>
+                  <td className="font-tabular">
                     <input
                       type="number"
                       step="0.5"
@@ -536,18 +539,20 @@ export const AcademicProgressView: React.FC<{ locale: Locale }> = ({ locale }) =
                           void handleUpdateCompleted(tm.id, Number(raw), tm.completed_credits);
                         }
                       }}
-                      className="w-20 px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] text-xs font-tabular"
+                      className="masar-input font-tabular"
+                      style={{ width: 84, minHeight: 36 }}
                     />
                   </td>
-                  <td className="py-3 font-tabular">{tm.cumulative_gpa ?? '—'}</td>
-                  <td className="py-3 text-end">
+                  <td className="font-tabular">{tm.cumulative_gpa ?? '—'}</td>
+                  <td className="text-end">
                     <button
                       type="button"
                       onClick={() => void handleDeleteTerm(tm.id)}
                       aria-label={`${isAr ? 'حذف الفصل' : 'Delete term'} ${tm.academic_year}`}
-                      className="p-2 rounded-lg text-[#B91C1C] hover:bg-red-50 min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] inline-flex items-center justify-center"
+                      className="btn-masar-danger-outline p-1"
+                      style={{ minWidth: 36, minHeight: 36 }}
                     >
-                      <Trash2 className="w-4 h-4" />
+                      <Trash2 size={15} />
                     </button>
                   </td>
                 </tr>

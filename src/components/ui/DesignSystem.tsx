@@ -6,7 +6,6 @@ import { MasarCompanion, type CompanionMood } from './MasarCompanion';
 
 /**
  * Architectural geometric monogram for MASAR | مسار.
- * Minimal Oxford-navy crest with clean waypoint line (unified brand emblem).
  */
 export const MasarBrandMark: React.FC<{ size?: number; className?: string }> = ({ size = 32, className = '' }) => (
   <svg
@@ -16,7 +15,7 @@ export const MasarBrandMark: React.FC<{ size?: number; className?: string }> = (
     fill="none"
     xmlns="http://www.w3.org/2000/svg"
     aria-hidden="true"
-    className={`shrink-0 ${className}`}
+    className={`flex-shrink-0 ${className}`}
   >
     <rect width="36" height="36" rx="9" fill="#1D4ED8" />
     <path
@@ -40,13 +39,13 @@ export const PageHeader: React.FC<{
   eyebrow?: string;
   action?: React.ReactNode;
 }> = ({ title, subtitle, eyebrow, action }) => (
-  <header className="pb-5 border-b border-[#DCE6F2] flex flex-wrap items-end justify-between gap-4">
-    <div className="min-w-0 max-w-2xl">
-      {eyebrow && <div className="text-xs font-semibold text-[#0F766E] mb-1">{eyebrow}</div>}
-      <h1 className="text-2xl font-bold tracking-tight text-[#152033]">{title}</h1>
-      {subtitle && <p className="text-sm text-[#475569] mt-1 leading-relaxed">{subtitle}</p>}
+  <header className="masar-page-header d-flex flex-wrap align-items-end justify-content-between gap-3 min-w-0">
+    <div className="min-w-0" style={{ maxWidth: '42rem' }}>
+      {eyebrow && <div className="masar-eyebrow">{eyebrow}</div>}
+      <h1 className="masar-title">{title}</h1>
+      {subtitle && <p className="masar-subtitle">{subtitle}</p>}
     </div>
-    {action && <div className="flex flex-wrap items-center gap-2 shrink-0">{action}</div>}
+    {action && <div className="d-flex flex-wrap align-items-center gap-2 flex-shrink-0">{action}</div>}
   </header>
 );
 
@@ -60,17 +59,11 @@ export const Surface: React.FC<{
 }> = ({ children, className = '', padding = 'md' }) => {
   const padMap = {
     none: '',
-    sm: 'p-4',
-    md: 'p-5 lg:p-6',
-    lg: 'p-6 lg:p-8',
+    sm: 'p-3',
+    md: 'p-3 p-lg-4',
+    lg: 'p-4 p-lg-5',
   };
-  return (
-    <section
-      className={`bg-white border border-[#DCE6F2] rounded-xl ${padMap[padding]} ${className}`}
-    >
-      {children}
-    </section>
-  );
+  return <section className={`masar-surface min-w-0 w-100 ${padMap[padding]} ${className}`}>{children}</section>;
 };
 
 /**
@@ -109,11 +102,7 @@ export const SegmentedControl: React.FC<{
   };
 
   return (
-    <div
-      role="tablist"
-      aria-label={ariaLabel}
-      className="inline-flex max-w-full overflow-x-auto sm:overflow-visible sm:flex-wrap items-center gap-1 p-1 bg-[#F1F5F9] rounded-lg border border-[#E2E8F0]"
-    >
+    <div role="tablist" aria-label={ariaLabel} className="masar-segmented">
       {options.map((opt, idx) => {
         const active = opt.id === value;
         return (
@@ -128,11 +117,7 @@ export const SegmentedControl: React.FC<{
             type="button"
             onClick={() => onChange(opt.id)}
             onKeyDown={(e) => handleKeyDown(idx, e)}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 min-h-[44px] sm:min-h-[38px] ${
-              active
-                ? 'bg-white text-[#0F172A] border border-[#E2E8F0]'
-                : 'text-[#475569] hover:text-[#0F172A] hover:bg-white/60'
-            }`}
+            className={`masar-segmented-btn ${active ? 'is-active' : ''}`}
           >
             {opt.icon}
             <span>{opt.label}</span>
@@ -151,11 +136,11 @@ export const SubtleBanner: React.FC<{
   children: React.ReactNode;
   action?: React.ReactNode;
 }> = ({ tone, children, action }) => {
-  const styles = {
-    info: 'bg-[#F1F5F9] border-[#E2E8F0] text-[#0F172A]',
-    warning: 'bg-amber-50/80 border-amber-300/80 text-amber-950',
-    success: 'bg-teal-50/70 border-teal-300/80 text-[#0F766E]',
-    error: 'bg-red-50/80 border-red-300/80 text-[#991B1B]',
+  const toneClass = {
+    info: 'masar-banner-info',
+    warning: 'masar-banner-warning',
+    success: 'masar-banner-success',
+    error: 'masar-banner-error',
   }[tone];
 
   const Icon = {
@@ -168,13 +153,13 @@ export const SubtleBanner: React.FC<{
   return (
     <div
       role={tone === 'error' ? 'alert' : 'status'}
-      className={`rounded-lg border px-4 py-3 text-xs sm:text-sm flex flex-wrap items-center justify-between gap-3 ${styles}`}
+      className={`masar-banner ${toneClass} d-flex flex-wrap align-items-center justify-content-between gap-3`}
     >
-      <div className="flex items-start gap-2.5 min-w-0 flex-1">
-        <Icon className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-        <div className="leading-relaxed">{children}</div>
+      <div className="d-flex align-items-start gap-2 min-w-0 flex-grow-1">
+        <Icon size={16} className="flex-shrink-0 mt-1" aria-hidden="true" />
+        <div style={{ lineHeight: 1.6 }}>{children}</div>
       </div>
-      {action && <div className="shrink-0">{action}</div>}
+      {action && <div className="flex-shrink-0">{action}</div>}
     </div>
   );
 };
@@ -183,14 +168,16 @@ export const SubtleBanner: React.FC<{
  * Geometry-matched loading skeleton on crisp slate canvas.
  */
 export const LoadingSkeleton: React.FC<{ rows?: number }> = ({ rows = 3 }) => (
-  <div className="space-y-4" aria-busy="true" aria-label="Loading">
-    <div className="h-14 rounded-xl bg-[#E2E8F0]/70 animate-pulse" />
-    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+  <div className="d-flex flex-column gap-3" aria-busy="true" aria-label="Loading">
+    <div className="masar-skeleton-bar" style={{ height: '3.5rem', borderRadius: '0.75rem' }} />
+    <div className="row g-3">
       {Array.from({ length: rows }).map((_, i) => (
-        <div key={i} className="h-28 rounded-xl bg-white border border-[#E2E8F0] p-5 space-y-3">
-          <div className="h-3.5 w-24 bg-[#E2E8F0] rounded animate-pulse" />
-          <div className="h-6 w-32 bg-[#E2E8F0] rounded animate-pulse" />
-          <div className="h-3 w-40 bg-[#F1F5F9] rounded animate-pulse" />
+        <div key={i} className="col-12 col-md-4">
+          <div className="masar-surface p-4 d-flex flex-column gap-2" style={{ minHeight: '7rem' }}>
+            <div className="masar-skeleton-bar" style={{ height: '0.875rem', width: '6rem' }} />
+            <div className="masar-skeleton-bar" style={{ height: '1.5rem', width: '8rem' }} />
+            <div className="masar-skeleton-bar" style={{ height: '0.75rem', width: '10rem', opacity: 0.65 }} />
+          </div>
         </div>
       ))}
     </div>
@@ -207,21 +194,21 @@ export const ErrorState: React.FC<{
 }> = ({ locale, message, onRetry }) => {
   const strings = t(locale);
   return (
-    <Surface className="text-center py-10 max-w-lg mx-auto">
-      <div className="flex justify-center mb-3">
-        <MasarCompanion mood="alert" size={64} animate={false} />
+    <Surface className="text-center py-5 mx-auto" padding="lg">
+      <div className="mx-auto" style={{ maxWidth: '32rem' }}>
+        <div className="d-flex justify-content-center mb-3">
+          <MasarCompanion mood="alert" size={64} animate={false} />
+        </div>
+        <p className="small fw-medium mb-3" style={{ color: '#0F172A' }}>
+          {message}
+        </p>
+        {onRetry && (
+          <button type="button" onClick={onRetry} className="btn-masar-primary masar-touch-btn">
+            <RotateCw size={14} />
+            <span>{strings.retry}</span>
+          </button>
+        )}
       </div>
-      <p className="text-sm font-medium text-[#0F172A] mb-4">{message}</p>
-      {onRetry && (
-        <button
-          type="button"
-          onClick={onRetry}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF] min-h-[44px] sm:min-h-[40px]"
-        >
-          <RotateCw className="w-3.5 h-3.5" />
-          <span>{strings.retry}</span>
-        </button>
-      )}
     </Surface>
   );
 };
@@ -236,16 +223,22 @@ export const EmptyState: React.FC<{
   description?: string;
   action?: React.ReactNode;
 }> = ({ icon, companionMood, title, description, action }) => (
-  <div className="py-10 px-4 text-center max-w-md mx-auto">
+  <div className="py-5 px-3 text-center mx-auto" style={{ maxWidth: '28rem' }}>
     {companionMood ? (
-      <div className="flex justify-center mb-3">
+      <div className="d-flex justify-content-center mb-3">
         <MasarCompanion mood={companionMood} size={68} />
       </div>
     ) : (
-      icon && <div className="text-[#475569] flex justify-center mb-3">{icon}</div>
+      icon && <div className="d-flex justify-content-center mb-3 text-secondary">{icon}</div>
     )}
-    <h3 className="text-sm font-bold text-[#0F172A]">{title}</h3>
-    {description && <p className="text-xs text-[#475569] mt-1.5 leading-relaxed">{description}</p>}
-    {action && <div className="mt-4 flex justify-center">{action}</div>}
+    <h3 className="fs-6 fw-bold mb-1" style={{ color: '#0F172A' }}>
+      {title}
+    </h3>
+    {description && (
+      <p className="small text-secondary mt-1 mb-0" style={{ lineHeight: 1.6 }}>
+        {description}
+      </p>
+    )}
+    {action && <div className="mt-3 d-flex justify-content-center">{action}</div>}
   </div>
 );

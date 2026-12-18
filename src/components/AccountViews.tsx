@@ -83,7 +83,7 @@ export const NotificationsView: React.FC<{
   };
 
   return (
-    <div className="space-y-6">
+    <div className="d-flex flex-column gap-4">
       <PageHeader
         eyebrow={isAr ? 'التنبيهات داخل التطبيق' : 'In-App Alerts'}
         title={isAr ? 'الإشعارات والتنبيهات' : 'Notifications & Alerts'}
@@ -97,9 +97,9 @@ export const NotificationsView: React.FC<{
             <button
               type="button"
               onClick={() => void markAllRead()}
-              className="px-4 py-2 rounded-xl border border-[#CBD5E1] bg-white text-xs font-semibold hover:bg-[#F6F9FC] inline-flex items-center gap-1.5 min-h-[40px]"
+              className="btn-masar-outline masar-touch-btn"
             >
-              <CheckCheck className="w-4 h-4 text-[#0F766E]" aria-hidden="true" />
+              <CheckCheck size={16} style={{ color: '#0F766E' }} aria-hidden="true" />
               <span>{isAr ? 'تحديد الكل كمقروء' : 'Mark All Read'}</span>
             </button>
           ) : undefined
@@ -119,7 +119,7 @@ export const NotificationsView: React.FC<{
           />
         </Surface>
       ) : (
-        <div className="space-y-4">
+        <div className="d-flex flex-column gap-3">
           <CompanionBanner
             locale={locale}
             mood={items.some((i) => !i.read_at) ? 'alert' : 'celebrating'}
@@ -145,33 +145,37 @@ export const NotificationsView: React.FC<{
             }
           />
           <Surface padding="none">
-            <ul className="divide-y divide-[#F1F5F9]">
+            <ul className="list-group list-group-flush rounded-3 overflow-hidden">
               {items.map((n) => (
                 <li
                   key={n.id}
-                  className={`p-5 flex flex-wrap items-start justify-between gap-4 ${
-                    n.read_at ? 'bg-white opacity-85' : 'bg-[#F8FAFC]'
-                  }`}
+                  className="list-group-item p-3 p-sm-4 d-flex flex-wrap align-items-start justify-content-between gap-3"
+                  style={{
+                    backgroundColor: n.read_at ? '#FFFFFF' : '#F8FAFC',
+                    opacity: n.read_at ? 0.85 : 1,
+                  }}
                 >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#475569] mb-1.5">
-                      <span className="font-semibold text-[#1D4ED8]">
+                  <div className="min-w-0 flex-grow-1">
+                    <div className="d-flex flex-wrap align-items-center gap-2 mb-1" style={{ fontSize: '0.75rem', color: '#475569' }}>
+                      <span className="fw-semibold" style={{ color: '#1D4ED8' }}>
                         {translateEnum('notificationType', n.notification_type, locale)}
                       </span>
                       <span>·</span>
                       <span className="font-tabular">{n.created_at.slice(0, 16).replace('T', ' ')}</span>
                       {!n.read_at && (
-                        <span className="text-[#0F766E] font-semibold">· {isAr ? 'جديد' : 'Unread'}</span>
+                        <span className="fw-semibold" style={{ color: '#0F766E' }}>· {isAr ? 'جديد' : 'Unread'}</span>
                       )}
                     </div>
-                    <h2 className="text-sm font-bold text-[#0F172A]">{isAr ? n.title_ar : n.title_en}</h2>
-                    <p className="text-xs text-[#475569] mt-1 leading-relaxed">{isAr ? n.message_ar : n.message_en}</p>
+                    <h2 className="small fw-bold mb-0" style={{ color: '#0F172A' }}>{isAr ? n.title_ar : n.title_en}</h2>
+                    <p className="mt-1 mb-0" style={{ fontSize: '0.75rem', color: '#475569', lineHeight: 1.65 }}>
+                      {isAr ? n.message_ar : n.message_en}
+                    </p>
                   </div>
                   {!n.read_at && (
                     <button
                       type="button"
                       onClick={() => void markRead(n.id)}
-                      className="px-3.5 py-2 rounded-xl border border-[#CBD5E1] bg-white text-xs font-semibold hover:bg-[#F8FAFC] shrink-0 min-h-[44px] sm:min-h-[36px]"
+                      className="btn-masar-outline masar-touch-btn flex-shrink-0"
                     >
                       {isAr ? 'تمت القراءة' : 'Mark Read'}
                     </button>
@@ -340,7 +344,7 @@ export const ProfilePrivacyView: React.FC<{
   };
 
   return (
-    <div className="space-y-6">
+    <div className="d-flex flex-column gap-4">
       <PageHeader
         eyebrow={isAr ? 'إعدادات الحساب والبيانات' : 'Account Settings & Data'}
         title={isAr ? 'الملف الشخصي والإعدادات' : 'Profile & Settings'}
@@ -354,9 +358,9 @@ export const ProfilePrivacyView: React.FC<{
             <button
               type="button"
               onClick={handleExportJson}
-              className="px-4 py-2.5 rounded-xl bg-[#0F766E] text-white text-xs font-semibold hover:bg-[#115E59] inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[40px]"
+              className="btn-masar-teal masar-touch-btn"
             >
-              <Download className="w-4 h-4" aria-hidden="true" />
+              <Download size={16} aria-hidden="true" />
               <span>{isAr ? 'تصدير بياناتي (JSON)' : 'Export My Data (JSON)'}</span>
             </button>
           ) : undefined
@@ -366,122 +370,126 @@ export const ProfilePrivacyView: React.FC<{
       {notice && <SubtleBanner tone="success">{notice}</SubtleBanner>}
       {error && <SubtleBanner tone="error">{error}</SubtleBanner>}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <Surface className="lg:col-span-7">
-          <form onSubmit={handleSaveProfile} className="space-y-4">
-            <h2 className="text-base font-bold text-[#0F172A]">
-              {isAr ? 'البيانات الشخصية والتفضيلات' : 'Personal Info & Preferences'}
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label htmlFor="prof-fullname" className="block text-xs font-semibold text-[#0F172A] mb-1.5">
-                  {isAr ? 'الاسم الكامل' : 'Full Name'}
-                </label>
-                <input
-                  id="prof-fullname"
-                  type="text"
-                  required
-                  minLength={2}
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-[#CBD5E1] text-sm min-h-[42px]"
-                />
-              </div>
-              <div>
-                <label htmlFor="prof-email" className="block text-xs font-semibold text-[#0F172A] mb-1.5">
-                  {isAr ? 'البريد الإلكتروني' : 'Email'}
-                </label>
-                <input
-                  id="prof-email"
-                  type="email"
-                  disabled
-                  value={user.email}
-                  className="w-full px-3 py-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm text-[#475569] min-h-[42px]"
-                />
-              </div>
-              <div>
-                <label htmlFor="prof-locale" className="block text-xs font-semibold text-[#0F172A] mb-1.5">
-                  {isAr ? 'اللغة المفضلة' : 'Preferred Language'}
-                </label>
-                <select
-                  id="prof-locale"
-                  value={prefLocale}
-                  onChange={(e) => setPrefLocale(e.target.value as Locale)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-[#CBD5E1] text-sm bg-white min-h-[42px]"
-                >
-                  <option value="ar">العربية (RTL)</option>
-                  <option value="en">English (LTR)</option>
-                </select>
-              </div>
-              <div>
-                <label htmlFor="prof-tz" className="block text-xs font-semibold text-[#0F172A] mb-1.5">
-                  {isAr ? 'المنطقة الزمنية' : 'Timezone'}
-                </label>
-                <input
-                  id="prof-tz"
-                  type="text"
-                  value={timezone}
-                  onChange={(e) => setTimezone(e.target.value)}
-                  placeholder="Asia/Riyadh"
-                  className="w-full px-3 py-2.5 rounded-xl border border-[#CBD5E1] text-sm font-tabular min-h-[42px]"
-                />
-              </div>
-            </div>
-
-            {isStudent && (
-              <>
-                <div>
-                  <label htmlFor="prof-interests" className="block text-xs font-semibold text-[#0F172A] mb-1.5">
-                    {isAr ? 'اهتماماتك المهارية (مفصولة بفاصلة)' : 'Skill Interests (comma-separated)'}
+      <div className="row g-4">
+        <div className="col-12 col-lg-7">
+          <Surface>
+            <form onSubmit={handleSaveProfile} className="d-flex flex-column gap-3">
+              <h2 className="fs-6 fw-bold mb-0" style={{ color: '#0F172A' }}>
+                {isAr ? 'البيانات الشخصية والتفضيلات' : 'Personal Info & Preferences'}
+              </h2>
+              <div className="row g-3">
+                <div className="col-12 col-sm-6">
+                  <label htmlFor="prof-fullname" className="form-label fw-semibold mb-1" style={{ fontSize: '0.75rem', color: '#0F172A' }}>
+                    {isAr ? 'الاسم الكامل' : 'Full Name'}
                   </label>
                   <input
-                    id="prof-interests"
+                    id="prof-fullname"
                     type="text"
-                    value={interestsText}
-                    onChange={(e) => setInterestsText(e.target.value)}
-                    placeholder="Data Analytics, Cloud, Leadership"
-                    className="w-full px-3 py-2.5 rounded-xl border border-[#CBD5E1] text-sm min-h-[42px]"
+                    required
+                    minLength={2}
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    className="masar-input"
                   />
                 </div>
-
-                <div className="space-y-2.5 pt-3 border-t border-[#F1F5F9] text-xs text-[#152033]">
-                  <label className="flex items-center gap-2.5 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={notifyReminders}
-                      onChange={(e) => setNotifyReminders(e.target.checked)}
-                    />
-                    <span>{isAr ? 'تفعيل تذكيرات المواعيد والاختبارات' : 'Enable calendar & exam reminders'}</span>
+                <div className="col-12 col-sm-6">
+                  <label htmlFor="prof-email" className="form-label fw-semibold mb-1" style={{ fontSize: '0.75rem', color: '#0F172A' }}>
+                    {isAr ? 'البريد الإلكتروني' : 'Email'}
                   </label>
-                  <label className="flex items-center gap-2.5 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={notifyDailyGoal}
-                      onChange={(e) => setNotifyDailyGoal(e.target.checked)}
-                    />
-                    <span>{isAr ? 'إشعارات الهدف اليومي' : 'Daily goal notifications'}</span>
-                  </label>
+                  <input
+                    id="prof-email"
+                    type="email"
+                    disabled
+                    value={user.email}
+                    className="masar-input"
+                    style={{ backgroundColor: '#F8FAFC', color: '#475569' }}
+                  />
                 </div>
-              </>
-            )}
+                <div className="col-12 col-sm-6">
+                  <label htmlFor="prof-locale" className="form-label fw-semibold mb-1" style={{ fontSize: '0.75rem', color: '#0F172A' }}>
+                    {isAr ? 'اللغة المفضلة' : 'Preferred Language'}
+                  </label>
+                  <select
+                    id="prof-locale"
+                    value={prefLocale}
+                    onChange={(e) => setPrefLocale(e.target.value as Locale)}
+                    className="masar-select"
+                  >
+                    <option value="ar">العربية (RTL)</option>
+                    <option value="en">English (LTR)</option>
+                  </select>
+                </div>
+                <div className="col-12 col-sm-6">
+                  <label htmlFor="prof-tz" className="form-label fw-semibold mb-1" style={{ fontSize: '0.75rem', color: '#0F172A' }}>
+                    {isAr ? 'المنطقة الزمنية' : 'Timezone'}
+                  </label>
+                  <input
+                    id="prof-tz"
+                    type="text"
+                    value={timezone}
+                    onChange={(e) => setTimezone(e.target.value)}
+                    placeholder="Asia/Riyadh"
+                    className="masar-input font-tabular"
+                  />
+                </div>
+              </div>
 
-            <button
-              type="submit"
-              className="px-5 py-2.5 rounded-xl bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF] min-h-[42px]"
-            >
-              {isAr ? 'حفظ التغييرات' : 'Save Changes'}
-            </button>
-          </form>
-        </Surface>
+              {isStudent && (
+                <>
+                  <div>
+                    <label htmlFor="prof-interests" className="form-label fw-semibold mb-1" style={{ fontSize: '0.75rem', color: '#0F172A' }}>
+                      {isAr ? 'اهتماماتك المهارية (مفصولة بفاصلة)' : 'Skill Interests (comma-separated)'}
+                    </label>
+                    <input
+                      id="prof-interests"
+                      type="text"
+                      value={interestsText}
+                      onChange={(e) => setInterestsText(e.target.value)}
+                      placeholder="Data Analytics, Cloud, Leadership"
+                      className="masar-input"
+                    />
+                  </div>
 
-        <div className="lg:col-span-5 space-y-6">
+                  <div className="d-flex flex-column gap-2 pt-3 border-top" style={{ fontSize: '0.75rem', color: '#152033' }}>
+                    <label className="d-flex align-items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={notifyReminders}
+                        onChange={(e) => setNotifyReminders(e.target.checked)}
+                        className="form-check-input m-0"
+                      />
+                      <span>{isAr ? 'تفعيل تذكيرات المواعيد والاختبارات' : 'Enable calendar & exam reminders'}</span>
+                    </label>
+                    <label className="d-flex align-items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={notifyDailyGoal}
+                        onChange={(e) => setNotifyDailyGoal(e.target.checked)}
+                        className="form-check-input m-0"
+                      />
+                      <span>{isAr ? 'إشعارات الهدف اليومي' : 'Daily goal notifications'}</span>
+                    </label>
+                  </div>
+                </>
+              )}
+
+              <div>
+                <button type="submit" className="btn-masar-primary masar-touch-btn">
+                  {isAr ? 'حفظ التغييرات' : 'Save Changes'}
+                </button>
+              </div>
+            </form>
+          </Surface>
+        </div>
+
+        <div className="col-12 col-lg-5 d-flex flex-column gap-4">
           {isStudent && (
-            <Surface className="space-y-3">
-              <div className="flex items-center gap-2 text-sm font-bold text-[#152033]">
-                <GraduationCap className="w-4 h-4 text-[#1D4ED8]" aria-hidden="true" />
+            <Surface className="d-flex flex-column gap-3">
+              <div className="d-flex align-items-center gap-2 small fw-bold" style={{ color: '#152033' }}>
+                <GraduationCap size={16} style={{ color: '#1D4ED8' }} aria-hidden="true" />
                 <span>{isAr ? 'السياق الأكاديمي الحالي' : 'Current Academic Context'}</span>
               </div>
-              <p className="text-xs text-[#475569] leading-relaxed">
+              <p className="mb-0" style={{ fontSize: '0.75rem', color: '#475569', lineHeight: 1.65 }}>
                 {academicProfile
                   ? [
                       isAr
@@ -502,18 +510,23 @@ export const ProfilePrivacyView: React.FC<{
                   ? 'لم يتم تحديد سياق أكاديمي بعد.'
                   : 'No academic context configured yet.'}
               </p>
-              <div className="flex flex-wrap gap-2 pt-1">
+              <div className="d-flex flex-wrap gap-2 pt-1">
                 <button
                   type="button"
                   onClick={() => onOpenOnboarding(false)}
-                  className="px-3.5 py-2 rounded-xl border border-[#CBD5E1] text-xs font-semibold hover:bg-[#F6F9FC] min-h-[44px] sm:min-h-[38px]"
+                  className="btn-masar-outline masar-touch-btn"
                 >
                   {isAr ? 'تعديل السياق الحالي' : 'Edit Current Context'}
                 </button>
                 <button
                   type="button"
                   onClick={() => onOpenOnboarding(true)}
-                  className="px-3.5 py-2 rounded-xl bg-[#1D4ED8]/10 text-[#1D4ED8] text-xs font-semibold hover:bg-[#1D4ED8]/15 min-h-[44px] sm:min-h-[38px]"
+                  className="btn-masar-outline masar-touch-btn"
+                  style={{
+                    backgroundColor: 'rgba(29, 78, 216, 0.08)',
+                    borderColor: 'rgba(29, 78, 216, 0.25)',
+                    color: '#1D4ED8',
+                  }}
                 >
                   {isAr ? 'بدء تخصص / سياق جديد' : 'Switch / Archive Context'}
                 </button>
@@ -522,9 +535,9 @@ export const ProfilePrivacyView: React.FC<{
           )}
 
           <Surface>
-            <form onSubmit={handleChangePassword} className="space-y-3.5">
-              <h2 className="text-sm font-bold text-[#0F172A] flex items-center gap-2">
-                <KeyRound className="w-4 h-4 text-[#0F766E]" aria-hidden="true" />
+            <form onSubmit={handleChangePassword} className="d-flex flex-column gap-3">
+              <h2 className="small fw-bold mb-0 d-flex align-items-center gap-2" style={{ color: '#0F172A' }}>
+                <KeyRound size={16} style={{ color: '#0F766E' }} aria-hidden="true" />
                 <span>{isAr ? 'الأمان وتغيير كلمة المرور' : 'Security & Change Password'}</span>
               </h2>
               <PasswordInputWithToggle
@@ -554,105 +567,115 @@ export const ProfilePrivacyView: React.FC<{
                 minLength={8}
                 autoComplete="new-password"
               />
-              <button
-                type="submit"
-                className="px-4 py-2.5 rounded-xl bg-[#0F172A] text-white text-xs font-semibold hover:bg-[#1E293B] min-h-[44px]"
-              >
-                {isAr ? 'تحديث كلمة المرور' : 'Update Password'}
-              </button>
+              <div>
+                <button
+                  type="submit"
+                  className="btn-masar-primary masar-touch-btn"
+                  style={{ backgroundColor: '#0F172A', borderColor: '#0F172A' }}
+                >
+                  {isAr ? 'تحديث كلمة المرور' : 'Update Password'}
+                </button>
+              </div>
             </form>
           </Surface>
         </div>
       </div>
 
       {isStudent && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <Surface className="lg:col-span-5">
-            <form onSubmit={handleSubmitRequest} className="space-y-3">
-              <h2 className="text-base font-bold text-[#0F172A] flex items-center gap-2">
-                <Send className="w-4 h-4 text-[#1D4ED8]" aria-hidden="true" />
-                <span>{isAr ? 'طلب دعم أو إضافة محتوى أو حذف حساب' : 'Support, Content or Deletion Request'}</span>
-              </h2>
-              <div>
-                <label htmlFor="req-type" className="block text-xs font-semibold text-[#0F172A] mb-1">
-                  {isAr ? 'نوع الطلب' : 'Request Type'}
-                </label>
-                <select
-                  id="req-type"
-                  value={reqType}
-                  onChange={(e) => setReqType(e.target.value as typeof reqType)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-sm bg-white min-h-[40px]"
-                >
-                  <option value="support">{isAr ? 'دعم فني / استفسار' : 'General Support'}</option>
-                  <option value="missing_content">{isAr ? 'طلب جامعة أو تخصص أو مقرر مفقود' : 'Request Missing University / Course'}</option>
-                  <option value="data_export">{isAr ? 'طلب نسخة بيانات' : 'Data Export Assistance'}</option>
-                  <option value="account_deletion">{isAr ? 'طلب حذف الحساب نهائيًا' : 'Account Deletion Request'}</option>
-                </select>
-              </div>
-              <div>
-                <label htmlFor="req-subject" className="block text-xs font-semibold text-[#0F172A] mb-1">
-                  {isAr ? 'العنوان' : 'Subject'}
-                </label>
-                <input
-                  id="req-subject"
-                  type="text"
-                  required
-                  value={reqSubject}
-                  onChange={(e) => setReqSubject(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-sm min-h-[40px]"
-                />
-              </div>
-              <div>
-                <label htmlFor="req-desc" className="block text-xs font-semibold text-[#0F172A] mb-1">
-                  {isAr ? 'التفاصيل' : 'Details'}
-                </label>
-                <textarea
-                  id="req-desc"
-                  rows={3}
-                  required
-                  value={reqDesc}
-                  onChange={(e) => setReqDesc(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-sm"
-                />
-              </div>
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-xl bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF] min-h-[44px] sm:min-h-[40px]"
-              >
-                {isAr ? 'إرسال الطلب' : 'Submit Request'}
-              </button>
-            </form>
-          </Surface>
+        <div className="row g-4">
+          <div className="col-12 col-lg-5">
+            <Surface>
+              <form onSubmit={handleSubmitRequest} className="d-flex flex-column gap-3">
+                <h2 className="fs-6 fw-bold mb-0 d-flex align-items-center gap-2" style={{ color: '#0F172A' }}>
+                  <Send size={16} style={{ color: '#1D4ED8' }} aria-hidden="true" />
+                  <span>{isAr ? 'طلب دعم أو إضافة محتوى أو حذف حساب' : 'Support, Content or Deletion Request'}</span>
+                </h2>
+                <div>
+                  <label htmlFor="req-type" className="form-label fw-semibold mb-1" style={{ fontSize: '0.75rem', color: '#0F172A' }}>
+                    {isAr ? 'نوع الطلب' : 'Request Type'}
+                  </label>
+                  <select
+                    id="req-type"
+                    value={reqType}
+                    onChange={(e) => setReqType(e.target.value as typeof reqType)}
+                    className="masar-select"
+                  >
+                    <option value="support">{isAr ? 'دعم فني / استفسار' : 'General Support'}</option>
+                    <option value="missing_content">{isAr ? 'طلب جامعة أو تخصص أو مقرر مفقود' : 'Request Missing University / Course'}</option>
+                    <option value="data_export">{isAr ? 'طلب نسخة بيانات' : 'Data Export Assistance'}</option>
+                    <option value="account_deletion">{isAr ? 'طلب حذف الحساب نهائيًا' : 'Account Deletion Request'}</option>
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="req-subject" className="form-label fw-semibold mb-1" style={{ fontSize: '0.75rem', color: '#0F172A' }}>
+                    {isAr ? 'العنوان' : 'Subject'}
+                  </label>
+                  <input
+                    id="req-subject"
+                    type="text"
+                    required
+                    value={reqSubject}
+                    onChange={(e) => setReqSubject(e.target.value)}
+                    className="masar-input"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="req-desc" className="form-label fw-semibold mb-1" style={{ fontSize: '0.75rem', color: '#0F172A' }}>
+                    {isAr ? 'التفاصيل' : 'Details'}
+                  </label>
+                  <textarea
+                    id="req-desc"
+                    rows={3}
+                    required
+                    value={reqDesc}
+                    onChange={(e) => setReqDesc(e.target.value)}
+                    className="masar-textarea"
+                  />
+                </div>
+                <div>
+                  <button type="submit" className="btn-masar-primary masar-touch-btn">
+                    {isAr ? 'إرسال الطلب' : 'Submit Request'}
+                  </button>
+                </div>
+              </form>
+            </Surface>
+          </div>
 
-          <Surface className="lg:col-span-7">
-            <h2 className="text-base font-bold text-[#0F172A] mb-3">{isAr ? 'سجل طلباتي' : 'My Requests History'}</h2>
-            {requests.length === 0 ? (
-              <EmptyState
-                companionMood="resting"
-                title={isAr ? 'لم ترسل أي طلبات بعد' : 'No requests submitted yet'}
-                description={isAr ? 'يمكنك طلب إضافة جامعة أو مقرر مفقود أو رفع تذكرة دعم فني في أي وقت.' : 'Submit a request if your university, course, or support needs attention.'}
-              />
-            ) : (
-              <ul className="divide-y divide-[#F1F5F9]">
-                {requests.map((r) => (
-                  <li key={r.id} className="py-3.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-sm font-semibold text-[#0F172A]">{r.subject}</span>
-                      <span className="text-xs font-semibold text-[#1D4ED8]">
-                        {translateEnum('requestType', r.request_type, locale)} · {translateEnum('status', r.status, locale)}
-                      </span>
-                    </div>
-                    <div className="text-xs text-[#475569] mt-1 leading-relaxed">{r.description}</div>
-                    {r.resolution_note && (
-                      <div className="text-xs text-[#0F766E] mt-1 font-medium">
-                        {isAr ? 'الرد:' : 'Resolution:'} {r.resolution_note}
+          <div className="col-12 col-lg-7">
+            <Surface>
+              <h2 className="fs-6 fw-bold mb-3" style={{ color: '#0F172A' }}>
+                {isAr ? 'سجل طلباتي' : 'My Requests History'}
+              </h2>
+              {requests.length === 0 ? (
+                <EmptyState
+                  companionMood="resting"
+                  title={isAr ? 'لم ترسل أي طلبات بعد' : 'No requests submitted yet'}
+                  description={isAr ? 'يمكنك طلب إضافة جامعة أو مقرر مفقود أو رفع تذكرة دعم فني في أي وقت.' : 'Submit a request if your university, course, or support needs attention.'}
+                />
+              ) : (
+                <ul className="list-group list-group-flush">
+                  {requests.map((r) => (
+                    <li key={r.id} className="list-group-item px-0 py-3">
+                      <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <span className="small fw-semibold" style={{ color: '#0F172A' }}>{r.subject}</span>
+                        <span className="fw-semibold" style={{ fontSize: '0.75rem', color: '#1D4ED8' }}>
+                          {translateEnum('requestType', r.request_type, locale)} · {translateEnum('status', r.status, locale)}
+                        </span>
                       </div>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Surface>
+                      <div className="mt-1" style={{ fontSize: '0.75rem', color: '#475569', lineHeight: 1.6 }}>
+                        {r.description}
+                      </div>
+                      {r.resolution_note && (
+                        <div className="mt-1 fw-medium" style={{ fontSize: '0.75rem', color: '#0F766E' }}>
+                          {isAr ? 'الرد:' : 'Resolution:'} {r.resolution_note}
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Surface>
+          </div>
         </div>
       )}
     </div>
@@ -766,15 +789,17 @@ export const SubscriptionView: React.FC<{
   const sub = data.subscription;
 
   return (
-    <div className="space-y-6">
+    <div className="d-flex flex-column gap-4">
       <PageHeader
         eyebrow={isAr ? 'نموذج التسعير الواضح' : 'Transparent Trial & Pricing'}
         title={isAr ? 'الاشتراك والتجربة المجانية' : 'Subscription & 21-Day Trial'}
         subtitle={strings.pricingSummary}
         action={
           <div className="text-end font-tabular">
-            <div className="text-2xl font-bold text-[#1D4ED8]">${data.monthlyPriceUsd} USD</div>
-            <div className="text-xs text-[#475569]">{isAr ? 'شهريًا بعد التجربة' : 'per month after trial'}</div>
+            <div className="fs-4 fw-bold" style={{ color: '#1D4ED8' }}>${data.monthlyPriceUsd} USD</div>
+            <div style={{ fontSize: '0.75rem', color: '#475569' }}>
+              {isAr ? 'شهريًا بعد التجربة' : 'per month after trial'}
+            </div>
           </div>
         }
       />
@@ -799,160 +824,176 @@ export const SubscriptionView: React.FC<{
       )}
 
       {sub && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <Surface>
-            <div className="text-xs font-medium text-[#475569]">{isAr ? 'الحالة الحالية' : 'Current Status'}</div>
-            <div className="text-lg font-bold text-[#0F172A] mt-1.5">
-              {sub.accessState === 'active_trial' && strings.trialActiveLabel}
-              {sub.accessState === 'active_paid' && strings.paidActiveLabel}
-              {sub.accessState === 'expired' && strings.expiredLabel}
-            </div>
-          </Surface>
-          <Surface>
-            <div className="text-xs font-medium text-[#475569]">{isAr ? 'الوقت المتبقي' : 'Remaining Time'}</div>
-            <div className="text-lg font-bold font-tabular text-[#0F766E] mt-1.5">
-              {sub.remainingDays} {isAr ? 'يوم' : 'days'} ({sub.remainingHours} {isAr ? 'ساعة' : 'hrs'})
-            </div>
-          </Surface>
-          <Surface>
-            <div className="text-xs font-medium text-[#475569]">{isAr ? 'سارية حتى (UTC)' : 'Active Until (UTC)'}</div>
-            <div className="text-sm font-bold font-tabular text-[#0F172A] mt-2">
-              {sub.activeUntil.slice(0, 19).replace('T', ' ')}
-            </div>
-          </Surface>
+        <div className="row g-3">
+          <div className="col-12 col-md-4">
+            <Surface className="h-100">
+              <div className="fw-medium" style={{ fontSize: '0.75rem', color: '#475569' }}>
+                {isAr ? 'الحالة الحالية' : 'Current Status'}
+              </div>
+              <div className="fs-5 fw-bold mt-1" style={{ color: '#0F172A' }}>
+                {sub.accessState === 'active_trial' && strings.trialActiveLabel}
+                {sub.accessState === 'active_paid' && strings.paidActiveLabel}
+                {sub.accessState === 'expired' && strings.expiredLabel}
+              </div>
+            </Surface>
+          </div>
+          <div className="col-12 col-md-4">
+            <Surface className="h-100">
+              <div className="fw-medium" style={{ fontSize: '0.75rem', color: '#475569' }}>
+                {isAr ? 'الوقت المتبقي' : 'Remaining Time'}
+              </div>
+              <div className="fs-5 fw-bold font-tabular mt-1" style={{ color: '#0F766E' }}>
+                {sub.remainingDays} {isAr ? 'يوم' : 'days'} ({sub.remainingHours} {isAr ? 'ساعة' : 'hrs'})
+              </div>
+            </Surface>
+          </div>
+          <div className="col-12 col-md-4">
+            <Surface className="h-100">
+              <div className="fw-medium" style={{ fontSize: '0.75rem', color: '#475569' }}>
+                {isAr ? 'سارية حتى (UTC)' : 'Active Until (UTC)'}
+              </div>
+              <div className="small fw-bold font-tabular mt-2" style={{ color: '#0F172A' }}>
+                {sub.activeUntil.slice(0, 19).replace('T', ' ')}
+              </div>
+            </Surface>
+          </div>
         </div>
       )}
 
       {notice && <SubtleBanner tone="success">{notice}</SubtleBanner>}
       {error && <SubtleBanner tone="error">{error}</SubtleBanner>}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <Surface className="lg:col-span-5 space-y-4">
-          <div className="flex items-center gap-2 text-sm font-bold text-[#0F172A]">
-            <ShieldAlert className="w-4 h-4 text-[#B45309]" aria-hidden="true" />
-            <span>
-              {isAr ? 'محاكاة الدفع الاختبارية (بيئة تطوير فقط)' : 'Simulated Test Checkout (Dev / Test Only)'}
-            </span>
-          </div>
-          <p className="text-xs text-[#475569] leading-relaxed">
-            {isAr
-              ? 'هذا النموذج لا يجري أي خصم مالي حقيقي ولا يتطلب بطاقة بنكية. يُستخدم فقط لاختبار بوابة الاشتراكات في البيئة المحلية بقيمة 6 USD شهريًا.'
-              : 'No real card or money is charged. This local-only test tool exercises idempotent $6 USD/month subscription renewal and failure paths.'}
-          </p>
+      <div className="row g-4">
+        <div className="col-12 col-lg-5">
+          <Surface className="d-flex flex-column gap-3">
+            <div className="d-flex align-items-center gap-2 small fw-bold" style={{ color: '#0F172A' }}>
+              <ShieldAlert size={16} style={{ color: '#B45309' }} aria-hidden="true" />
+              <span>
+                {isAr ? 'محاكاة الدفع الاختبارية (بيئة تطوير فقط)' : 'Simulated Test Checkout (Dev / Test Only)'}
+              </span>
+            </div>
+            <p className="mb-0" style={{ fontSize: '0.75rem', color: '#475569', lineHeight: 1.65 }}>
+              {isAr
+                ? 'هذا النموذج لا يجري أي خصم مالي حقيقي ولا يتطلب بطاقة بنكية. يُستخدم فقط لاختبار بوابة الاشتراكات في البيئة المحلية بقيمة 6 USD شهريًا.'
+                : 'No real card or money is charged. This local-only test tool exercises idempotent $6 USD/month subscription renewal and failure paths.'}
+            </p>
 
-          {data.simulatedCheckoutAvailable ? (
-            <form onSubmit={handleSimulatedCheckout} className="space-y-3.5">
-              <div>
-                <label htmlFor="sim-outcome" className="block text-xs font-semibold text-[#0F172A] mb-1.5">
-                  {isAr ? 'نتيجة المحاكاة' : 'Simulation Outcome'}
-                </label>
-                <select
-                  id="sim-outcome"
-                  value={simulateOutcome}
-                  onChange={(e) => setSimulateOutcome(e.target.value as 'succeed' | 'fail')}
-                  className="w-full px-3 py-2.5 rounded-xl border border-[#CBD5E1] text-sm bg-white min-h-[42px]"
-                >
-                  <option value="succeed">
-                    {isAr ? 'نجاح الدفع التجريبي (+30 يومًا)' : 'Simulate Successful Charge (+30 days)'}
-                  </option>
-                  <option value="fail">
-                    {isAr ? 'فشل الدفع التجريبي (اختبار HTTP 402)' : 'Simulate Failed Charge (Test HTTP 402)'}
-                  </option>
-                </select>
-              </div>
-
-              <label className="flex items-start gap-2.5 text-xs text-[#0F172A] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={explicitConsent}
-                  onChange={(e) => setExplicitConsent(e.target.checked)}
-                  className="mt-0.5"
-                />
-                <span className="leading-relaxed">
-                  {isAr
-                    ? 'أوافق صراحةً على تنفيذ معاملة اختبارية بقيمة 6 USD/شهر (محاكاة بدون رسوم حقيقية).'
-                    : 'I explicitly confirm this simulated $6 USD/month test transaction (no real charge).'}
-                </span>
-              </label>
-
-              <button
-                type="submit"
-                disabled={busy || !explicitConsent}
-                className="w-full py-2.5 rounded-xl bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF] disabled:bg-slate-200 disabled:text-slate-600 disabled:cursor-not-allowed min-h-[44px] sm:min-h-[42px]"
-              >
-                {busy
-                  ? strings.loading
-                  : isAr
-                  ? 'تنفيذ الدفع التجريبي المحاكى ($6 USD)'
-                  : 'Run Simulated Test Checkout ($6 USD)'}
-              </button>
-            </form>
-          ) : (
-            <div className="space-y-3">
-              <SubtleBanner tone="info">
-                {isAr
-                  ? 'المحاكاة الاختبارية معطلة في بيئة الإنتاج. يتم تفعيل وتمديد الاشتراكات حاليًا من خلال الإدارة.'
-                  : 'Simulated test checkout is disabled in production. Active renewals are processed by MASAR support.'}
-              </SubtleBanner>
-              {sub && (
-                <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#DCE6F2] text-xs space-y-1.5">
-                  <div className="font-semibold text-[#0F172A]">
-                    {isAr ? 'رقم مرجع الاشتراك للمراجعة مع الدعم:' : 'Subscription Reference ID for Support:'}{' '}
-                    <span dir="ltr" className="font-code text-[#1D4ED8]">SUB-{sub.subscriptionId}</span>
-                  </div>
-                  <p className="text-[#475569] leading-relaxed">
-                    {isAr
-                      ? 'لطلب التمديد أو التفعيل الفعلي، أرسل طلب دعم من صفحة الملف الشخصي واذكر رقم المرجع أعلاه.'
-                      : 'To request activation or extension, open Profile & Settings -> Support Requests and reference the ID above.'}
-                  </p>
+            {data.simulatedCheckoutAvailable ? (
+              <form onSubmit={handleSimulatedCheckout} className="d-flex flex-column gap-3">
+                <div>
+                  <label htmlFor="sim-outcome" className="form-label fw-semibold mb-1" style={{ fontSize: '0.75rem', color: '#0F172A' }}>
+                    {isAr ? 'نتيجة المحاكاة' : 'Simulation Outcome'}
+                  </label>
+                  <select
+                    id="sim-outcome"
+                    value={simulateOutcome}
+                    onChange={(e) => setSimulateOutcome(e.target.value as 'succeed' | 'fail')}
+                    className="masar-select"
+                  >
+                    <option value="succeed">
+                      {isAr ? 'نجاح الدفع التجريبي (+30 يومًا)' : 'Simulate Successful Charge (+30 days)'}
+                    </option>
+                    <option value="fail">
+                      {isAr ? 'فشل الدفع التجريبي (اختبار HTTP 402)' : 'Simulate Failed Charge (Test HTTP 402)'}
+                    </option>
+                  </select>
                 </div>
-              )}
-            </div>
-          )}
-        </Surface>
 
-        <Surface className="lg:col-span-7">
-          <h2 className="text-base font-bold text-[#0F172A] mb-4 flex items-center gap-2">
-            <CreditCard className="w-4 h-4 text-[#1D4ED8]" aria-hidden="true" />
-            <span>{isAr ? 'سجل المعاملات الاختبارية' : 'Subscription Transactions'}</span>
-          </h2>
-          {data.transactions.length === 0 ? (
-            <EmptyState
-              companionMood="resting"
-              title={isAr ? 'لا توجد معاملات مسجلة بعد' : 'No transactions recorded yet'}
-              description={isAr ? 'ستظهر هنا سجلات تجديد الاشتراك عند إتمام معاملة اختبارية أو مدفوعة.' : 'Subscription renewals will appear in this ledger.'}
-            />
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs text-start">
-                <thead>
-                  <tr className="border-b border-[#E2E8F0] text-[#475569]">
-                    <th className="py-2.5 text-start font-semibold">{isAr ? 'المعرف' : 'Ref'}</th>
-                    <th className="py-2.5 text-start font-semibold">{isAr ? 'المبلغ' : 'Amount'}</th>
-                    <th className="py-2.5 text-start font-semibold">{isAr ? 'الحالة' : 'Status'}</th>
-                    <th className="py-2.5 text-start font-semibold">{isAr ? 'الوضع' : 'Mode'}</th>
-                    <th className="py-2.5 text-start font-semibold">{isAr ? 'التاريخ' : 'Date'}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#F1F5F9] font-tabular">
-                  {data.transactions.map((tx) => (
-                    <tr key={tx.id}>
-                      <td className="py-2.5">{tx.provider_transaction_id ?? tx.id}</td>
-                      <td className="py-2.5">
-                        {tx.amount} {tx.currency}
-                      </td>
-                      <td className={`py-2.5 font-semibold ${tx.status === 'succeeded' ? 'text-[#0F766E]' : 'text-[#B91C1C]'}`}>
-                        {translateEnum('status', tx.status, locale)}
-                      </td>
-                      <td className="py-2.5">{tx.is_simulated ? (isAr ? 'محاكاة' : 'Simulated') : isAr ? 'فعلي' : 'Live'}</td>
-                      <td className="py-2.5">{tx.created_at.slice(0, 10)}</td>
+                <label className="d-flex align-items-start gap-2 cursor-pointer" style={{ fontSize: '0.75rem', color: '#0F172A' }}>
+                  <input
+                    type="checkbox"
+                    checked={explicitConsent}
+                    onChange={(e) => setExplicitConsent(e.target.checked)}
+                    className="form-check-input mt-1 flex-shrink-0"
+                  />
+                  <span style={{ lineHeight: 1.6 }}>
+                    {isAr
+                      ? 'أوافق صراحةً على تنفيذ معاملة اختبارية بقيمة 6 USD/شهر (محاكاة بدون رسوم حقيقية).'
+                      : 'I explicitly confirm this simulated $6 USD/month test transaction (no real charge).'}
+                  </span>
+                </label>
+
+                <button
+                  type="submit"
+                  disabled={busy || !explicitConsent}
+                  className="btn-masar-primary masar-touch-btn w-100"
+                >
+                  {busy
+                    ? strings.loading
+                    : isAr
+                    ? 'تنفيذ الدفع التجريبي المحاكى ($6 USD)'
+                    : 'Run Simulated Test Checkout ($6 USD)'}
+                </button>
+              </form>
+            ) : (
+              <div className="d-flex flex-column gap-3">
+                <SubtleBanner tone="info">
+                  {isAr
+                    ? 'المحاكاة الاختبارية معطلة في بيئة الإنتاج. يتم تفعيل وتمديد الاشتراكات حاليًا من خلال الإدارة.'
+                    : 'Simulated test checkout is disabled in production. Active renewals are processed by MASAR support.'}
+                </SubtleBanner>
+                {sub && (
+                  <div className="p-3 rounded-3 border d-flex flex-column gap-1" style={{ backgroundColor: '#F8FAFC', fontSize: '0.75rem' }}>
+                    <div className="fw-semibold" style={{ color: '#0F172A' }}>
+                      {isAr ? 'رقم مرجع الاشتراك للمراجعة مع الدعم:' : 'Subscription Reference ID for Support:'}{' '}
+                      <span dir="ltr" className="font-code" style={{ color: '#1D4ED8' }}>SUB-{sub.subscriptionId}</span>
+                    </div>
+                    <p className="mb-0" style={{ color: '#475569', lineHeight: 1.6 }}>
+                      {isAr
+                        ? 'لطلب التمديد أو التفعيل الفعلي، أرسل طلب دعم من صفحة الملف الشخصي واذكر رقم المرجع أعلاه.'
+                        : 'To request activation or extension, open Profile & Settings -> Support Requests and reference the ID above.'}
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+          </Surface>
+        </div>
+
+        <div className="col-12 col-lg-7">
+          <Surface>
+            <h2 className="fs-6 fw-bold mb-3 d-flex align-items-center gap-2" style={{ color: '#0F172A' }}>
+              <CreditCard size={16} style={{ color: '#1D4ED8' }} aria-hidden="true" />
+              <span>{isAr ? 'سجل المعاملات الاختبارية' : 'Subscription Transactions'}</span>
+            </h2>
+            {data.transactions.length === 0 ? (
+              <EmptyState
+                companionMood="resting"
+                title={isAr ? 'لا توجد معاملات مسجلة بعد' : 'No transactions recorded yet'}
+                description={isAr ? 'ستظهر هنا سجلات تجديد الاشتراك عند إتمام معاملة اختبارية أو مدفوعة.' : 'Subscription renewals will appear in this ledger.'}
+              />
+            ) : (
+              <div className="table-responsive">
+                <table className="table table-sm align-middle mb-0" style={{ fontSize: '0.75rem' }}>
+                  <thead>
+                    <tr style={{ color: '#475569' }}>
+                      <th className="py-2 text-start fw-semibold">{isAr ? 'المعرف' : 'Ref'}</th>
+                      <th className="py-2 text-start fw-semibold">{isAr ? 'المبلغ' : 'Amount'}</th>
+                      <th className="py-2 text-start fw-semibold">{isAr ? 'الحالة' : 'Status'}</th>
+                      <th className="py-2 text-start fw-semibold">{isAr ? 'الوضع' : 'Mode'}</th>
+                      <th className="py-2 text-start fw-semibold">{isAr ? 'التاريخ' : 'Date'}</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Surface>
+                  </thead>
+                  <tbody className="font-tabular">
+                    {data.transactions.map((tx) => (
+                      <tr key={tx.id}>
+                        <td className="py-2">{tx.provider_transaction_id ?? tx.id}</td>
+                        <td className="py-2">
+                          {tx.amount} {tx.currency}
+                        </td>
+                        <td className="py-2 fw-semibold" style={{ color: tx.status === 'succeeded' ? '#0F766E' : '#B91C1C' }}>
+                          {translateEnum('status', tx.status, locale)}
+                        </td>
+                        <td className="py-2">{tx.is_simulated ? (isAr ? 'محاكاة' : 'Simulated') : isAr ? 'فعلي' : 'Live'}</td>
+                        <td className="py-2">{tx.created_at.slice(0, 10)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Surface>
+        </div>
       </div>
     </div>
   );
@@ -1007,31 +1048,32 @@ export const ForcePasswordChangeView: React.FC<{
   return (
     <div
       dir={isAr ? 'rtl' : 'ltr'}
-      className="min-h-screen bg-[#F6F9FC] flex items-center justify-center p-4 sm:p-6"
+      className="min-vh-100 d-flex align-items-center justify-content-center p-3 p-sm-4"
+      style={{ backgroundColor: '#F6F9FC' }}
     >
-      <div className="w-full max-w-md bg-white border border-[#DCE6F2] rounded-2xl p-6 sm:p-8 space-y-5">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
+      <div className="masar-surface w-100 p-4 p-sm-5 d-flex flex-column gap-3" style={{ maxWidth: '28rem', borderRadius: '1rem' }}>
+        <div className="d-flex align-items-center justify-content-between gap-3">
+          <div className="d-flex align-items-center gap-2">
             <MasarBrandMark size={32} />
-            <span className="text-sm font-bold text-[#152033]">MASAR | مسار</span>
+            <span className="small fw-bold" style={{ color: '#152033' }}>MASAR | مسار</span>
           </div>
           <button
             type="button"
             onClick={onLogout}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#CBD5E1] text-xs font-semibold text-[#475569] hover:text-[#0F172A] hover:bg-[#F8FAFC] min-h-[40px]"
+            className="btn-masar-outline masar-touch-btn"
           >
-            <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+            <LogOut size={14} aria-hidden="true" />
             <span>{isAr ? 'تسجيل الخروج' : 'Sign Out'}</span>
           </button>
         </div>
 
-        <div className="flex items-start gap-3.5 p-4 rounded-xl bg-[#FFFBEB] border border-amber-200">
+        <div className="d-flex align-items-start gap-3 p-3 rounded-3 border" style={{ backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }}>
           <MasarCompanion mood="alert" size={52} animate={false} />
-          <div className="min-w-0 space-y-1">
-            <h1 className="text-base font-bold text-[#0F172A]">
+          <div className="min-w-0 d-flex flex-column gap-1">
+            <h1 className="fs-6 fw-bold mb-0" style={{ color: '#0F172A' }}>
               {isAr ? 'تعيين كلمة مرور جديدة مطلوب' : 'Set a New Password to Continue'}
             </h1>
-            <p className="text-xs text-[#475569] leading-relaxed">
+            <p className="mb-0" style={{ fontSize: '0.75rem', color: '#475569', lineHeight: 1.6 }}>
               {isAr
                 ? `مرحبًا ${user.fullName}، تمت إعادة تعيين كلمة مرورك أو تفعيل تغييرها الإلزامي. يرجى إدخال كلمة المرور المؤقتة ثم اختيار كلمة مرور جديدة خاصة بك.`
                 : `Hello ${user.fullName}, your password was reset. Enter your current temporary password and choose a strong personal password to unlock your workspace.`}
@@ -1041,7 +1083,7 @@ export const ForcePasswordChangeView: React.FC<{
 
         {error && <SubtleBanner tone="error">{error}</SubtleBanner>}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="d-flex flex-column gap-3">
           <PasswordInputWithToggle
             id="force-curr-pw"
             label={isAr ? 'كلمة المرور المؤقتة / الحالية' : 'Current / Temporary Password'}
@@ -1072,7 +1114,8 @@ export const ForcePasswordChangeView: React.FC<{
           <button
             type="submit"
             disabled={busy}
-            className="w-full py-3 rounded-xl bg-[#1D4ED8] text-white text-sm font-semibold hover:bg-[#1E40AF] disabled:bg-slate-200 disabled:text-slate-600 disabled:cursor-not-allowed min-h-[44px]"
+            className="btn-masar-primary masar-touch-btn w-100"
+            style={{ fontSize: '0.875rem' }}
           >
             {busy
               ? isAr
@@ -1087,4 +1130,3 @@ export const ForcePasswordChangeView: React.FC<{
     </div>
   );
 };
-

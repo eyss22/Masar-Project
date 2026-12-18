@@ -7,8 +7,6 @@ use PDO;
 
 final class DemoBootstrap
 {
-    public const DEMO_ADMIN_TOTP_SECRET = 'JBSWY3DPEHPK3PXP';
-
     public static function ensureSeeded(PDO $pdo, array $config): void
     {
         if (($config['app_env'] ?? 'development') === 'production') {
@@ -232,11 +230,8 @@ final class DemoBootstrap
             $pdo->prepare("INSERT INTO subscriptions (user_id, trial_started_at, trial_ends_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?)")->execute([$s3Id, $now, $trialEnd, $now, $now]);
             $pdo->prepare("INSERT INTO academic_profiles (user_id, program_id, degree_id, admission_year, current_level, current_term, status, created_at, updated_at) VALUES (?, ?, ?, 2025, 1, 2, 'current', ?, ?)")->execute([$s3Id, $progIds[1], $degMap['bachelor'] ?? 2, $now, $now]);
 
-            // Super Admin + Encrypted TOTP MFA
+            // Super Admin (direct login without TOTP)
             $uSt->execute(['مشرف منصة مسار (Demo)', 'admin@masar.test', $adminPassHash, 'super_admin', $now, $now, $now, $now]);
-            $adminId = (int)$pdo->lastInsertId();
-            $encSecret = Security::encryptSecret(self::DEMO_ADMIN_TOTP_SECRET, $config['security']['app_key']);
-            $pdo->prepare("INSERT INTO admin_mfa (user_id, secret_encrypted, enabled_at, recovery_codes_json) VALUES (?, ?, ?, '[]')")->execute([$adminId, $encSecret, $now]);
 
             $pdo->commit();
         } catch (\Throwable $e) {

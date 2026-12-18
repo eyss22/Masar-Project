@@ -16,6 +16,8 @@ return new class extends Migration
             $table->decimal('total_credits', 6, 2)->nullable();
             $table->unsignedTinyInteger('study_years')->nullable();
             $table->string('language', 16)->default('ar');
+            $table->enum('verification_status', ['verified', 'partial', 'unverified'])->default('verified');
+            $table->timestamp('verified_at')->nullable();
             $table->boolean('is_active')->default(true);
             $table->enum('status', ['draft', 'published', 'archived'])->default('published');
             $table->timestamps();

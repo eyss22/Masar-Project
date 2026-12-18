@@ -81,14 +81,12 @@ export const IntelligenceView: React.FC<{ locale: Locale }> = ({ locale }) => {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // Quiz state
   const [quizTopicId, setQuizTopicId] = useState<string>('');
   const [quizCount, setQuizCount] = useState('5');
   const [activeQuiz, setActiveQuiz] = useState<ActiveQuiz | null>(null);
   const [answers, setAnswers] = useState<Record<number, number>>({});
   const [quizResult, setQuizResult] = useState<QuizResult | null>(null);
 
-  // Study Planner state
   const defaultExamDate = new Date(Date.now() + 5 * 24 * 3600 * 1000).toISOString().slice(0, 10);
   const [examDate, setExamDate] = useState(defaultExamDate);
   const [dailyMinutes, setDailyMinutes] = useState('90');
@@ -222,7 +220,7 @@ export const IntelligenceView: React.FC<{ locale: Locale }> = ({ locale }) => {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="d-flex flex-column gap-4">
       <PageHeader
         eyebrow={isAr ? 'خوارزميات محلية 100% دون استدعاءات خارجية' : '100% Local Rule-Based Engine'}
         title={isAr ? 'التحليل والمراجعة الذاتية' : 'Study Analytics & Review'}
@@ -250,7 +248,7 @@ export const IntelligenceView: React.FC<{ locale: Locale }> = ({ locale }) => {
       {notice && <SubtleBanner tone="success">{notice}</SubtleBanner>}
 
       {tab === 'recs' && (
-        <div className="space-y-4">
+        <div className="d-flex flex-column gap-3">
           {data.recommendations.length === 0 ? (
             <Surface>
               <EmptyState
@@ -260,17 +258,21 @@ export const IntelligenceView: React.FC<{ locale: Locale }> = ({ locale }) => {
               />
             </Surface>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="row g-3">
               {data.recommendations.map((rec) => (
-                <Surface key={`${rec.type}-${rec.id}`}>
-                  <div className="text-xs text-[#0F766E] font-semibold mb-1.5">
-                    {rec.type === 'resource' ? (isAr ? 'مصدر تعليمي' : 'Library Resource') : isAr ? 'مسار مهاري' : 'Skill Path'}
-                  </div>
-                  <h2 className="text-base font-bold text-[#0F172A]">{isAr ? rec.titleAr : rec.titleEn}</h2>
-                  <div className="text-xs text-[#475569] mt-2 leading-relaxed">
-                    {rec.reasonCodes.map(reasonLabel).join(' · ')}
-                  </div>
-                </Surface>
+                <div key={`${rec.type}-${rec.id}`} className="col-12 col-md-6">
+                  <Surface className="h-100">
+                    <div className="fw-semibold mb-1" style={{ fontSize: '0.75rem', color: '#0F766E' }}>
+                      {rec.type === 'resource' ? (isAr ? 'مصدر تعليمي' : 'Library Resource') : isAr ? 'مسار مهاري' : 'Skill Path'}
+                    </div>
+                    <h2 className="fs-6 fw-bold mb-0" style={{ color: '#0F172A' }}>
+                      {isAr ? rec.titleAr : rec.titleEn}
+                    </h2>
+                    <div className="mt-2" style={{ fontSize: '0.75rem', color: '#475569', lineHeight: 1.65 }}>
+                      {rec.reasonCodes.map(reasonLabel).join(' · ')}
+                    </div>
+                  </Surface>
+                </div>
               ))}
             </div>
           )}
@@ -284,23 +286,23 @@ export const IntelligenceView: React.FC<{ locale: Locale }> = ({ locale }) => {
       )}
 
       {tab === 'quiz' && (
-        <Surface className="space-y-5">
+        <Surface className="d-flex flex-column gap-4">
           {!activeQuiz && !quizResult && (
-            <div className="space-y-4">
-              <h2 className="text-base font-bold text-[#0F172A] flex items-center gap-2">
-                <ClipboardCheck className="w-5 h-5 text-[#1D4ED8]" aria-hidden="true" />
+            <div className="d-flex flex-column gap-3">
+              <h2 className="fs-6 fw-bold mb-0 d-flex align-items-center gap-2" style={{ color: '#0F172A' }}>
+                <ClipboardCheck size={18} style={{ color: '#1D4ED8' }} aria-hidden="true" />
                 <span>{isAr ? 'بدء اختبار تدريبي من بنك الأسئلة' : 'Start Traditional Question Bank Quiz'}</span>
               </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="sm:col-span-2">
-                  <label htmlFor="quiz-topic" className="block text-xs font-semibold text-[#0F172A] mb-1.5">
+              <div className="row g-3">
+                <div className="col-12 col-sm-8">
+                  <label htmlFor="quiz-topic" className="form-label fw-semibold mb-1" style={{ fontSize: '0.75rem', color: '#0F172A' }}>
                     {isAr ? 'الموضوع (أو عام)' : 'Topic (or General)'}
                   </label>
                   <select
                     id="quiz-topic"
                     value={quizTopicId}
                     onChange={(e) => setQuizTopicId(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-[#CBD5E1] text-sm bg-white min-h-[42px]"
+                    className="masar-select"
                   >
                     <option value="">{isAr ? 'اختبار عام من البنك المنشور' : 'General Published Bank'}</option>
                     {data.availableTopics
@@ -312,15 +314,15 @@ export const IntelligenceView: React.FC<{ locale: Locale }> = ({ locale }) => {
                       ))}
                   </select>
                 </div>
-                <div>
-                  <label htmlFor="quiz-count" className="block text-xs font-semibold text-[#0F172A] mb-1.5">
+                <div className="col-12 col-sm-4">
+                  <label htmlFor="quiz-count" className="form-label fw-semibold mb-1" style={{ fontSize: '0.75rem', color: '#0F172A' }}>
                     {isAr ? 'عدد الأسئلة' : 'Question Count'}
                   </label>
                   <select
                     id="quiz-count"
                     value={quizCount}
                     onChange={(e) => setQuizCount(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-[#CBD5E1] text-sm bg-white font-tabular min-h-[42px]"
+                    className="masar-select font-tabular"
                   >
                     <option value="3">3</option>
                     <option value="5">5</option>
@@ -328,41 +330,44 @@ export const IntelligenceView: React.FC<{ locale: Locale }> = ({ locale }) => {
                   </select>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => void startQuiz()}
-                className="px-5 py-2.5 rounded-xl bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF] min-h-[44px] sm:min-h-[42px]"
-              >
-                {isAr ? 'بدء الاختبار الآن' : 'Start Quiz'}
-              </button>
+              <div>
+                <button
+                  type="button"
+                  onClick={() => void startQuiz()}
+                  className="btn-masar-primary masar-touch-btn"
+                >
+                  {isAr ? 'بدء الاختبار الآن' : 'Start Quiz'}
+                </button>
+              </div>
             </div>
           )}
 
           {activeQuiz && (
-            <div className="space-y-5">
-              <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
-                <h2 className="text-base font-bold text-[#0F172A]">
+            <div className="d-flex flex-column gap-4">
+              <div className="d-flex align-items-center justify-content-between border-bottom pb-3">
+                <h2 className="fs-6 fw-bold mb-0" style={{ color: '#0F172A' }}>
                   {isAr ? `محاولة اختبار #${activeQuiz.attemptId}` : `Quiz Attempt #${activeQuiz.attemptId}`}
                 </h2>
-                <span className="text-xs font-tabular font-semibold text-[#475569]">
+                <span className="font-tabular fw-semibold" style={{ fontSize: '0.75rem', color: '#475569' }}>
                   {Object.keys(answers).length} / {activeQuiz.questions.length}
                 </span>
               </div>
 
-              <div className="divide-y divide-slate-200">
+              <div className="d-flex flex-column divide-y">
                 {activeQuiz.questions.map((q, qi) => (
-                  <div key={q.questionId} className="py-4 first:pt-0 space-y-2.5">
-                    <div className="text-sm font-bold text-[#0F172A]">
+                  <div key={q.questionId} className={`d-flex flex-column gap-2 ${qi > 0 ? 'pt-3 border-top' : ''} pb-3`}>
+                    <div className="small fw-bold" style={{ color: '#0F172A' }}>
                       {qi + 1}. {isAr ? q.questionTextAr : q.questionTextEn}
                     </div>
-                    <div className="space-y-1.5">
+                    <div className="d-flex flex-column gap-1">
                       {q.options.map((opt) => (
-                        <label key={opt.id} className="flex items-center gap-2.5 p-2.5 rounded-xl hover:bg-[#F8FAFC] cursor-pointer text-sm">
+                        <label key={opt.id} className="d-flex align-items-center gap-2 p-2 rounded-3 small cursor-pointer">
                           <input
                             type="radio"
                             name={`q-${q.questionId}`}
                             checked={answers[q.questionId] === opt.id}
                             onChange={() => setAnswers({ ...answers, [q.questionId]: opt.id })}
+                            className="form-check-input m-0"
                           />
                           <span>{isAr ? opt.optionTextAr : opt.optionTextEn}</span>
                         </label>
@@ -372,18 +377,20 @@ export const IntelligenceView: React.FC<{ locale: Locale }> = ({ locale }) => {
                 ))}
               </div>
 
-              <button
-                type="button"
-                onClick={() => void submitQuiz()}
-                className="px-6 py-2.5 rounded-xl bg-[#0F766E] text-white text-sm font-semibold hover:bg-[#115E59] min-h-[42px]"
-              >
-                {isAr ? 'تسليم وتصحيح الاختبار' : 'Submit & Grade Quiz'}
-              </button>
+              <div>
+                <button
+                  type="button"
+                  onClick={() => void submitQuiz()}
+                  className="btn-masar-teal masar-touch-btn"
+                >
+                  {isAr ? 'تسليم وتصحيح الاختبار' : 'Submit & Grade Quiz'}
+                </button>
+              </div>
             </div>
           )}
 
           {quizResult && (
-            <div className="space-y-4">
+            <div className="d-flex flex-column gap-3">
               <CompanionBanner
                 locale={locale}
                 mood={quizResult.score >= 80 ? 'celebrating' : 'motivating'}
@@ -411,23 +418,25 @@ export const IntelligenceView: React.FC<{ locale: Locale }> = ({ locale }) => {
                   <button
                     type="button"
                     onClick={() => setQuizResult(null)}
-                    className="px-4 py-2 rounded-xl bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF] whitespace-nowrap min-h-[44px] sm:min-h-[38px]"
+                    className="btn-masar-primary masar-touch-btn text-nowrap"
                   >
                     {isAr ? 'اختبار جديد' : 'Take Another Quiz'}
                   </button>
                 }
               />
 
-              <ul className="divide-y divide-slate-200 border border-[#E2E8F0] rounded-xl">
+              <ul className="list-group rounded-3">
                 {quizResult.review.map((r, idx) => (
-                  <li key={r.questionId} className="p-4 text-sm space-y-1">
-                    <div className="font-bold text-[#0F172A]">
+                  <li key={r.questionId} className="list-group-item p-3 small d-flex flex-column gap-1">
+                    <div className="fw-bold" style={{ color: '#0F172A' }}>
                       {idx + 1}. {isAr ? r.questionTextAr : r.questionTextEn}
                     </div>
-                    <div className={`text-xs font-semibold ${r.isCorrect ? 'text-[#0F766E]' : 'text-[#B91C1C]'}`}>
+                    <div className="fw-semibold" style={{ fontSize: '0.75rem', color: r.isCorrect ? '#0F766E' : '#B91C1C' }}>
                       {r.isCorrect ? (isAr ? 'إجابة صحيحة' : 'Correct') : isAr ? 'إجابة غير صحيحة' : 'Incorrect'}
                     </div>
-                    <div className="text-xs text-[#475569] leading-relaxed">{isAr ? r.explanationAr : r.explanationEn}</div>
+                    <div style={{ fontSize: '0.75rem', color: '#475569', lineHeight: 1.6 }}>
+                      {isAr ? r.explanationAr : r.explanationEn}
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -437,9 +446,9 @@ export const IntelligenceView: React.FC<{ locale: Locale }> = ({ locale }) => {
       )}
 
       {tab === 'analytics' && (
-        <Surface className="space-y-4">
-          <h2 className="text-base font-bold text-[#0F172A] flex items-center gap-2">
-            <BarChart3 className="w-5 h-5 text-[#1D4ED8]" aria-hidden="true" />
+        <Surface className="d-flex flex-column gap-3">
+          <h2 className="fs-6 fw-bold mb-0 d-flex align-items-center gap-2" style={{ color: '#0F172A' }}>
+            <BarChart3 size={18} style={{ color: '#1D4ED8' }} aria-hidden="true" />
             <span>{isAr ? 'تحليل أداء التدريب حسب الموضوع' : 'Topic Performance Analytics'}</span>
           </h2>
           {data.performance.length === 0 ? (
@@ -459,15 +468,15 @@ export const IntelligenceView: React.FC<{ locale: Locale }> = ({ locale }) => {
       )}
 
       {tab === 'planner' && (
-        <Surface className="space-y-5">
-          <form onSubmit={previewStudyPlan} className="space-y-4">
-            <h2 className="text-base font-bold text-[#0F172A] flex items-center gap-2">
-              <CalendarPlus className="w-5 h-5 text-[#1D4ED8]" aria-hidden="true" />
+        <Surface className="d-flex flex-column gap-4">
+          <form onSubmit={previewStudyPlan} className="d-flex flex-column gap-3">
+            <h2 className="fs-6 fw-bold mb-0 d-flex align-items-center gap-2" style={{ color: '#0F172A' }}>
+              <CalendarPlus size={18} style={{ color: '#1D4ED8' }} aria-hidden="true" />
               <span>{isAr ? 'مخطط المراجعة قبل الامتحان' : 'Local Exam Study Planner'}</span>
             </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label htmlFor="planner-exam-date" className="block text-xs font-semibold text-[#0F172A] mb-1.5">
+            <div className="row g-3">
+              <div className="col-12 col-sm-6">
+                <label htmlFor="planner-exam-date" className="form-label fw-semibold mb-1" style={{ fontSize: '0.75rem', color: '#0F172A' }}>
                   {isAr ? 'تاريخ الامتحان' : 'Exam Date'}
                 </label>
                 <input
@@ -476,11 +485,11 @@ export const IntelligenceView: React.FC<{ locale: Locale }> = ({ locale }) => {
                   required
                   value={examDate}
                   onChange={(e) => setExamDate(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-[#CBD5E1] text-sm font-tabular min-h-[42px]"
+                  className="masar-input font-tabular"
                 />
               </div>
-              <div>
-                <label htmlFor="planner-daily-mins" className="block text-xs font-semibold text-[#0F172A] mb-1.5">
+              <div className="col-12 col-sm-6">
+                <label htmlFor="planner-daily-mins" className="form-label fw-semibold mb-1" style={{ fontSize: '0.75rem', color: '#0F172A' }}>
                   {isAr ? 'الوقت المتاح يوميًا (دقيقة)' : 'Daily Minutes Available'}
                 </label>
                 <input
@@ -491,49 +500,54 @@ export const IntelligenceView: React.FC<{ locale: Locale }> = ({ locale }) => {
                   required
                   value={dailyMinutes}
                   onChange={(e) => setDailyMinutes(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-[#CBD5E1] text-sm font-tabular min-h-[42px]"
+                  className="masar-input font-tabular"
                 />
               </div>
             </div>
 
             <div>
-              <div className="text-xs font-semibold text-[#0F172A] mb-2">
+              <div className="fw-semibold mb-2" style={{ fontSize: '0.75rem', color: '#0F172A' }}>
                 {isAr ? 'اختر الموضوعات للمراجعة:' : 'Select Topics to Review:'}
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-48 overflow-y-auto p-3 border border-[#E2E8F0] rounded-xl bg-[#F8FAFC]">
+              <div
+                className="row g-2 overflow-y-auto p-3 border rounded-3"
+                style={{ maxHeight: '12rem', backgroundColor: '#F8FAFC' }}
+              >
                 {data.availableTopics.slice(0, 14).map((tp) => {
                   const checked = selectedTopics.includes(tp.id);
                   return (
-                    <label key={tp.id} className="flex items-center gap-2 text-xs text-[#0F172A] cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={(e) => {
-                          if (e.target.checked) setSelectedTopics([...selectedTopics, tp.id]);
-                          else setSelectedTopics(selectedTopics.filter((id) => id !== tp.id));
-                        }}
-                      />
-                      <span className="truncate">{isAr ? tp.title_ar : tp.title_en}</span>
-                    </label>
+                    <div key={tp.id} className="col-12 col-sm-6">
+                      <label className="d-flex align-items-center gap-2 cursor-pointer" style={{ fontSize: '0.75rem', color: '#0F172A' }}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            if (e.target.checked) setSelectedTopics([...selectedTopics, tp.id]);
+                            else setSelectedTopics(selectedTopics.filter((id) => id !== tp.id));
+                          }}
+                          className="form-check-input m-0 flex-shrink-0"
+                        />
+                        <span className="text-truncate">{isAr ? tp.title_ar : tp.title_en}</span>
+                      </label>
+                    </div>
                   );
                 })}
               </div>
             </div>
 
-            <button
-              type="submit"
-              className="px-5 py-2.5 rounded-xl bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF] min-h-[44px] sm:min-h-[42px]"
-            >
-              {isAr ? 'توليد مقترح الخطة (معاينة)' : 'Generate Plan Preview'}
-            </button>
+            <div>
+              <button type="submit" className="btn-masar-primary masar-touch-btn">
+                {isAr ? 'توليد مقترح الخطة (معاينة)' : 'Generate Plan Preview'}
+              </button>
+            </div>
           </form>
 
           {proposal && (
-            <div className="pt-5 border-t border-[#E2E8F0] space-y-4">
+            <div className="pt-4 border-top d-flex flex-column gap-3">
               {proposal.insufficientTime && (
                 <SubtleBanner tone="warning">
-                  <span className="inline-flex items-center gap-1.5">
-                    <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span className="d-inline-flex align-items-center gap-2">
+                    <AlertTriangle size={16} className="flex-shrink-0" aria-hidden="true" />
                     {isAr
                       ? `تنبيه: الوقت المطلوب (${proposal.totalRequiredMinutes} د) يتجاوز المتاح (${proposal.totalAvailableMinutes} د).`
                       : `Notice: Required time (${proposal.totalRequiredMinutes}m) exceeds available time (${proposal.totalAvailableMinutes}m).`}
@@ -541,18 +555,22 @@ export const IntelligenceView: React.FC<{ locale: Locale }> = ({ locale }) => {
                 </SubtleBanner>
               )}
 
-              <ul className="divide-y divide-slate-100 border border-[#E2E8F0] rounded-xl">
+              <ul className="list-group rounded-3">
                 {proposal.sessions.map((s, idx) => (
-                  <li key={idx} className="p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <li
+                    key={idx}
+                    className="list-group-item p-3 d-flex flex-wrap align-items-center justify-content-between gap-2"
+                    style={{ fontSize: '0.75rem' }}
+                  >
                     <div>
-                      <span className="font-bold text-[#0F172A]">{isAr ? s.titleAr : s.titleEn}</span>
+                      <span className="fw-bold" style={{ color: '#0F172A' }}>{isAr ? s.titleAr : s.titleEn}</span>
                       {s.hasConflict && (
-                        <span className="ms-2 text-[#B91C1C] font-semibold">
+                        <span className="ms-2 fw-semibold" style={{ color: '#B91C1C' }}>
                           ({isAr ? 'تعارض مع التقويم' : 'Calendar Conflict'})
                         </span>
                       )}
                     </div>
-                    <div className="font-tabular text-[#475569]">
+                    <div className="font-tabular" style={{ color: '#475569' }}>
                       {s.date} · {s.startTime}–{s.endTime} ({s.durationMinutes} {isAr ? 'د' : 'm'}) ·{' '}
                       {translateEnum('priority', s.priority, locale)}
                     </div>
@@ -560,19 +578,19 @@ export const IntelligenceView: React.FC<{ locale: Locale }> = ({ locale }) => {
                 ))}
               </ul>
 
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="d-flex flex-wrap align-items-center gap-2">
                 <button
                   type="button"
                   onClick={() => void commitStudyPlan()}
-                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#0F766E] text-white text-xs font-semibold hover:bg-[#115E59] min-h-[40px]"
+                  className="btn-masar-teal masar-touch-btn"
                 >
-                  <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                  <CheckCircle2 size={16} aria-hidden="true" />
                   <span>{isAr ? 'الموافقة وحفظ الجلسات في التقويم' : 'Approve & Save to Calendar'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setProposal(null)}
-                  className="px-4 py-2.5 rounded-xl border border-[#E2E8F0] text-xs font-semibold hover:bg-[#F8FAFC] min-h-[40px]"
+                  className="btn-masar-outline masar-touch-btn"
                 >
                   {isAr ? 'إلغاء المقترح' : 'Discard'}
                 </button>

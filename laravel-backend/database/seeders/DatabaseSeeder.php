@@ -11,6 +11,7 @@ class DatabaseSeeder extends Seeder
         $this->call([
             AcademicDegreeSeeder::class,
             PalestinianAcademicCatalogSeeder::class,
+            MasarWorkspaceSeeder::class,
         ]);
     }
 }

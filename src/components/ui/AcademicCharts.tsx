@@ -3,9 +3,6 @@ import type { Locale } from '../../types/masar';
 import type { CurrentTermCreditDistribution, GpaTrendSummary } from '../../shared/academicMath';
 import { translateEnum } from '../../i18n/translations';
 
-/**
- * Clean SVG Donut Progress Ring for Actual vs. Projected Credits.
- */
 export const CreditProgressDonut: React.FC<{
   actualCredits: number;
   projectedCredits: number;
@@ -24,11 +21,12 @@ export const CreditProgressDonut: React.FC<{
   const projectedOffset = circumference - (projectedPct / 100) * circumference;
 
   return (
-    <div className="flex items-center gap-4">
-      <div className="relative w-24 h-24 sm:w-28 sm:h-28 shrink-0">
+    <div className="d-flex align-items-center gap-3">
+      <div className="position-relative flex-shrink-0" style={{ width: '6.5rem', height: '6.5rem' }}>
         <svg
           viewBox="0 0 112 112"
-          className="w-full h-full -rotate-90"
+          className="w-100 h-100"
+          style={{ transform: 'rotate(-90deg)' }}
           role="img"
           aria-label={
             isAr
@@ -36,14 +34,7 @@ export const CreditProgressDonut: React.FC<{
               : `Completed ${actualCredits} credits, projected ${projectedCredits}${targetCredits ? ` out of ${targetCredits}` : ''}`
           }
         >
-          <circle
-            cx="56"
-            cy="56"
-            r={radius}
-            fill="none"
-            stroke="#DCE6F2"
-            strokeWidth="10"
-          />
+          <circle cx="56" cy="56" r={radius} fill="none" stroke="#DCE6F2" strokeWidth="10" />
           {targetCredits && projectedPct > actualPct && (
             <circle
               cx="56"
@@ -69,36 +60,36 @@ export const CreditProgressDonut: React.FC<{
             strokeLinecap="round"
           />
         </svg>
-        <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-          <span dir="ltr" className="text-xl font-bold font-tabular text-[#152033]">
+        <div className="position-absolute top-0 start-0 end-0 bottom-0 d-flex flex-column align-items-center justify-content-center text-center">
+          <span dir="ltr" className="fs-5 fw-bold font-tabular" style={{ color: '#152033' }}>
             {targetCredits ? `${actualPct}%` : actualCredits}
           </span>
-          <span className="text-xs font-medium text-[#475569]">
+          <span className="fw-medium text-secondary" style={{ fontSize: '0.72rem' }}>
             {targetCredits ? (isAr ? 'فعلي' : 'Actual') : isAr ? 'ساعة' : 'Credits'}
           </span>
         </div>
       </div>
 
-      <div className="space-y-2 text-xs min-w-0 leading-snug">
-        <div className="flex items-start gap-2">
-          <span className="w-2.5 h-2.5 mt-1 rounded-sm bg-[#1D4ED8] shrink-0" aria-hidden="true" />
-          <span className="text-[#475569]">
+      <div className="d-flex flex-column gap-2 min-w-0" style={{ fontSize: '0.75rem', lineHeight: 1.4 }}>
+        <div className="d-flex align-items-start gap-2">
+          <span className="rounded-1 flex-shrink-0 mt-1" style={{ width: 10, height: 10, backgroundColor: '#1D4ED8' }} aria-hidden="true" />
+          <span className="text-secondary">
             {isAr ? 'الساعات المنجزة:' : 'Completed:'}{' '}
-            <strong className="font-tabular text-[#152033]">{actualCredits}</strong>
+            <strong className="font-tabular" style={{ color: '#152033' }}>{actualCredits}</strong>
           </span>
         </div>
-        <div className="flex items-start gap-2">
-          <span className="w-2.5 h-2.5 mt-1 rounded-sm bg-[#14B8A6] shrink-0" aria-hidden="true" />
-          <span className="text-[#475569]">
+        <div className="d-flex align-items-start gap-2">
+          <span className="rounded-1 flex-shrink-0 mt-1" style={{ width: 10, height: 10, backgroundColor: '#14B8A6' }} aria-hidden="true" />
+          <span className="text-secondary">
             {isAr ? 'المتوقع (فصول مفتوحة):' : 'Projected:'}{' '}
-            <strong className="font-tabular text-[#0F766E]">{projectedCredits}</strong>
+            <strong className="font-tabular" style={{ color: '#0F766E' }}>{projectedCredits}</strong>
           </span>
         </div>
-        <div className="flex items-start gap-2">
-          <span className="w-2.5 h-2.5 mt-1 rounded-sm bg-[#DCE6F2] shrink-0" aria-hidden="true" />
-          <span className="text-[#475569]">
+        <div className="d-flex align-items-start gap-2">
+          <span className="rounded-1 flex-shrink-0 mt-1" style={{ width: 10, height: 10, backgroundColor: '#DCE6F2' }} aria-hidden="true" />
+          <span className="text-secondary">
             {isAr ? 'الهدف الإجمالي:' : 'Target:'}{' '}
-            <strong className="font-tabular text-[#152033]">
+            <strong className="font-tabular" style={{ color: '#152033' }}>
               {targetCredits ?? (isAr ? 'غير محدد' : 'Unset')}
             </strong>
           </span>
@@ -108,9 +99,6 @@ export const CreditProgressDonut: React.FC<{
   );
 };
 
-/**
- * Clean SVG Grouped Bar Chart for Academic Term Registered vs. Completed Credits.
- */
 export const TermCreditsChart: React.FC<{
   terms: Array<{
     id: number;
@@ -135,52 +123,52 @@ export const TermCreditsChart: React.FC<{
   );
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <span className="font-bold text-[#0F172A]">
+    <div className="d-flex flex-column gap-3">
+      <div className="d-flex flex-wrap align-items-center justify-content-between gap-2" style={{ fontSize: '0.75rem' }}>
+        <span className="fw-bold" style={{ color: '#0F172A' }}>
           {isAr ? 'مقارنة الساعات المسجلة والمنجزة عبر الفصول' : 'Credits Comparison Across Terms'}
         </span>
-        <div className="flex items-center gap-4 text-xs text-[#475569]">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-sm bg-[#CBD5E1]" aria-hidden="true" />
+        <div className="d-flex align-items-center gap-3 text-secondary">
+          <span className="d-inline-flex align-items-center gap-1">
+            <span className="rounded-1" style={{ width: 10, height: 10, backgroundColor: '#CBD5E1' }} aria-hidden="true" />
             {isAr ? 'مسجلة' : 'Registered'}
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-sm bg-[#1D4ED8]" aria-hidden="true" />
+          <span className="d-inline-flex align-items-center gap-1">
+            <span className="rounded-1" style={{ width: 10, height: 10, backgroundColor: '#1D4ED8' }} aria-hidden="true" />
             {isAr ? 'منجزة فعليًا' : 'Completed'}
           </span>
         </div>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 items-end pt-3 pb-1 border-b border-[#E2E8F0]">
+      <div className="row g-2 align-items-end pt-3 pb-1 border-bottom">
         {visibleTerms.map((tm) => {
           const reg = tm.registered_credits ?? 0;
           const comp = tm.completed_credits ?? 0;
           const regH = Math.max(4, Math.round((reg / maxVal) * 100));
           const compH = Math.max(4, Math.round((comp / maxVal) * 100));
           return (
-            <div key={tm.id} className="flex flex-col items-center gap-2">
-              <div className="flex items-end gap-1.5 h-28 w-full justify-center">
-                <div className="flex flex-col items-center justify-end h-full">
-                  <span className="text-xs font-tabular text-[#475569] mb-1">{reg}</span>
+            <div key={tm.id} className="col-6 col-sm-4 col-md-2 d-flex flex-column align-items-center gap-2">
+              <div className="d-flex align-items-end justify-content-center gap-1 w-100" style={{ height: '7rem' }}>
+                <div className="d-flex flex-column align-items-center justify-content-end h-100">
+                  <span className="font-tabular text-secondary mb-1" style={{ fontSize: '0.72rem' }}>{reg}</span>
                   <div
-                    className="w-5 bg-[#CBD5E1] rounded-t"
-                    style={{ height: `${regH}%` }}
+                    className="rounded-top"
+                    style={{ width: '1.25rem', backgroundColor: '#CBD5E1', height: `${regH}%` }}
                     title={`${isAr ? 'المسجلة' : 'Registered'}: ${reg}`}
                   />
                 </div>
-                <div className="flex flex-col items-center justify-end h-full">
-                  <span className="text-xs font-tabular font-semibold text-[#1D4ED8] mb-1">{comp}</span>
+                <div className="d-flex flex-column align-items-center justify-content-end h-100">
+                  <span className="font-tabular fw-semibold mb-1" style={{ fontSize: '0.72rem', color: '#1D4ED8' }}>{comp}</span>
                   <div
-                    className="w-5 bg-[#1D4ED8] rounded-t"
-                    style={{ height: `${compH}%` }}
+                    className="rounded-top"
+                    style={{ width: '1.25rem', backgroundColor: '#1D4ED8', height: `${compH}%` }}
                     title={`${isAr ? 'المنجزة' : 'Completed'}: ${comp}`}
                   />
                 </div>
               </div>
-              <div className="text-center leading-tight">
-                <div className="text-xs font-semibold font-tabular text-[#0F172A]">{tm.academic_year}</div>
-                <div className="text-xs text-[#475569] truncate max-w-[92px]">
+              <div className="text-center lh-sm">
+                <div className="fw-semibold font-tabular" style={{ fontSize: '0.75rem', color: '#0F172A' }}>{tm.academic_year}</div>
+                <div className="text-secondary text-truncate" style={{ fontSize: '0.72rem', maxWidth: '92px' }}>
                   {translateEnum('termCode', tm.term_code, locale)}
                 </div>
               </div>
@@ -189,7 +177,7 @@ export const TermCreditsChart: React.FC<{
         })}
       </div>
 
-      <table className="sr-only">
+      <table className="visually-hidden">
         <caption>{isAr ? 'مقارنة الساعات المسجلة والمنجزة عبر الفصول' : 'Credits Comparison Across Terms'}</caption>
         <thead>
           <tr>
@@ -212,9 +200,6 @@ export const TermCreditsChart: React.FC<{
   );
 };
 
-/**
- * Clean 7-Day Weekly Momentum Column Chart for Daily MASAR.
- */
 export const WeeklyMomentumChart: React.FC<{
   days: Array<{ date: string; xp: number; activities: number }>;
   todayDate: string;
@@ -224,50 +209,45 @@ export const WeeklyMomentumChart: React.FC<{
   const maxXp = Math.max(40, ...days.map((d) => d.xp));
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between text-xs text-[#475569]">
+    <div className="d-flex flex-column gap-3">
+      <div className="d-flex align-items-center justify-content-between text-secondary" style={{ fontSize: '0.75rem' }}>
         <span>{isAr ? 'النقاط المكتسبة يوميًا (XP)' : 'Daily XP Momentum'}</span>
         <span className="font-tabular">{isAr ? `الذروة: ${maxXp} XP` : `Peak: ${maxXp} XP`}</span>
       </div>
 
-      <div className="relative h-44 pt-5 pb-2 border-b border-[#E2E8F0]">
-        {/* Subtle horizontal reference lines */}
-        <div className="absolute inset-x-0 top-5 bottom-8 flex flex-col justify-between pointer-events-none" aria-hidden="true">
-          <div className="border-t border-dashed border-[#E2E8F0]" />
-          <div className="border-t border-dashed border-[#E2E8F0]" />
-          <div className="border-t border-dashed border-[#E2E8F0]" />
-        </div>
-
-        <div className="relative h-full grid grid-cols-7 gap-2 items-end">
+      <div className="position-relative pt-3 pb-2 border-bottom" style={{ height: '11rem' }}>
+        <div
+          className="position-relative h-100 d-grid gap-2 align-items-end"
+          style={{ gridTemplateColumns: 'repeat(7, minmax(0, 1fr))' }}
+        >
           {days.map((d) => {
             const isToday = d.date === todayDate;
             const heightPct = d.xp > 0 ? Math.max(10, Math.round((d.xp / maxXp) * 100)) : 4;
             return (
-              <div key={d.date} className="flex flex-col items-center justify-end h-full gap-1.5">
+              <div key={d.date} className="d-flex flex-column align-items-center justify-content-end h-100 gap-1">
                 <span
-                  className={`text-xs font-tabular font-semibold ${
-                    d.xp > 0 ? (isToday ? 'text-[#0F766E]' : 'text-[#0F172A]') : 'text-[#475569]'
-                  }`}
+                  className="font-tabular fw-semibold"
+                  style={{
+                    fontSize: '0.72rem',
+                    color: d.xp > 0 ? (isToday ? '#0F766E' : '#0F172A') : '#475569',
+                  }}
                 >
                   {d.xp}
                 </span>
-                <div className="w-full flex-1 flex items-end justify-center">
+                <div className="w-100 flex-grow-1 d-flex align-items-end justify-content-center">
                   <div
-                    className={`w-full max-w-[30px] rounded-t transition-colors duration-200 ${
-                      d.xp === 0
-                        ? 'bg-[#E2E8F0]'
-                        : isToday
-                        ? 'bg-[#0F766E]'
-                        : 'bg-[#1D4ED8]'
-                    }`}
-                    style={{ height: `${heightPct}%` }}
+                    className="w-100 rounded-top"
+                    style={{
+                      maxWidth: '30px',
+                      height: `${heightPct}%`,
+                      backgroundColor: d.xp === 0 ? '#E2E8F0' : isToday ? '#0F766E' : '#1D4ED8',
+                    }}
                     title={`${d.date}: ${d.xp} XP (${d.activities})`}
                   />
                 </div>
                 <span
-                  className={`text-xs font-tabular ${
-                    isToday ? 'font-bold text-[#0F766E]' : 'text-[#475569]'
-                  }`}
+                  className={`font-tabular ${isToday ? 'fw-bold' : ''}`}
+                  style={{ fontSize: '0.72rem', color: isToday ? '#0F766E' : '#475569' }}
                 >
                   {d.date.slice(5)}
                 </span>
@@ -277,7 +257,7 @@ export const WeeklyMomentumChart: React.FC<{
         </div>
       </div>
 
-      <table className="sr-only">
+      <table className="visually-hidden">
         <caption>{isAr ? 'النقاط المكتسبة يوميًا (XP)' : 'Daily XP Momentum'}</caption>
         <thead>
           <tr>
@@ -300,9 +280,6 @@ export const WeeklyMomentumChart: React.FC<{
   );
 };
 
-/**
- * Horizontal Analytical Accuracy Bars for Study Analytics.
- */
 export const TopicAccuracyBars: React.FC<{
   items: Array<{
     topicId: number;
@@ -318,16 +295,16 @@ export const TopicAccuracyBars: React.FC<{
   const isAr = locale === 'ar';
 
   return (
-    <ul className="divide-y divide-[#F1F5F9]">
-      {items.map((p) => {
+    <ul className="list-unstyled mb-0">
+      {items.map((p, idx) => {
         const barColor =
           p.status === 'good'
-            ? 'bg-[#0F766E]'
+            ? '#0F766E'
             : p.status === 'needs_review'
-            ? 'bg-[#B45309]'
+            ? '#B45309'
             : p.status === 'priority_review'
-            ? 'bg-[#B91C1C]'
-            : 'bg-[#64748B]';
+            ? '#B91C1C'
+            : '#64748B';
 
         const statusLabel =
           p.status === 'good'
@@ -346,30 +323,21 @@ export const TopicAccuracyBars: React.FC<{
             ? 'أدلة غير كافية (< 3 أسئلة)'
             : 'Insufficient evidence (< 3 Q)';
 
-        const textColor =
-          p.status === 'good'
-            ? 'text-[#0F766E]'
-            : p.status === 'needs_review'
-            ? 'text-[#B45309]'
-            : p.status === 'priority_review'
-            ? 'text-[#B91C1C]'
-            : 'text-[#475569]';
-
         return (
-          <li key={p.topicId} className="py-4 first:pt-1 last:pb-1 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-              <div className="font-bold text-[#0F172A]">{isAr ? p.topicTitleAr : p.topicTitleEn}</div>
-              <div className="flex items-center gap-3 text-xs">
-                <span className="font-tabular text-[#475569]">
+          <li key={p.topicId} className={`py-3 ${idx < items.length - 1 ? 'border-bottom' : ''}`}>
+            <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 small mb-2">
+              <div className="fw-bold" style={{ color: '#0F172A' }}>{isAr ? p.topicTitleAr : p.topicTitleEn}</div>
+              <div className="d-flex align-items-center gap-3" style={{ fontSize: '0.75rem' }}>
+                <span className="font-tabular text-secondary">
                   {p.correctCount} / {p.answeredCount} ({p.accuracyPercent}%)
                 </span>
-                <span className={`font-semibold ${textColor}`}>{statusLabel}</span>
+                <span className="fw-semibold" style={{ color: barColor }}>{statusLabel}</span>
               </div>
             </div>
-            <div className="w-full h-2 rounded-full bg-[#F1F5F9] overflow-hidden">
+            <div className="w-100 rounded-pill overflow-hidden" style={{ height: '8px', backgroundColor: '#F1F5F9' }}>
               <div
-                className={`h-full rounded-full ${barColor}`}
-                style={{ width: `${Math.max(4, p.accuracyPercent)}%` }}
+                className="h-100 rounded-pill"
+                style={{ width: `${Math.max(4, p.accuracyPercent)}%`, backgroundColor: barColor }}
               />
             </div>
           </li>
@@ -410,9 +378,6 @@ function formatTrendPointLabel(
   return pt.customLabel ?? '';
 }
 
-/**
- * Clean SVG Area/Line Chart for Historical GPA Trend across terms.
- */
 export const GpaTrendChart: React.FC<{
   summary: GpaTrendSummary;
   locale: Locale;
@@ -442,7 +407,7 @@ export const GpaTrendChart: React.FC<{
 
   const width = 460;
   const height = 172;
-  const padLeft = 52;
+  const padLeft = 68;
   const padRight = 46;
   const padTop = 26;
   const padBottom = 30;
@@ -481,35 +446,34 @@ export const GpaTrendChart: React.FC<{
         .join(' ')
     : '';
 
-  const formatTick = (v: number) =>
-    summary.scale === 'gpa4' ? v.toFixed(2) : v.toFixed(0);
-  const formatVal = (v: number) =>
-    summary.scale === 'gpa4' ? v.toFixed(2) : `${v.toFixed(1)}%`;
+  const formatTick = (v: number) => (summary.scale === 'gpa4' ? v.toFixed(2) : v.toFixed(0));
+  const formatVal = (v: number) => (summary.scale === 'gpa4' ? v.toFixed(2) : `${v.toFixed(1)}%`);
 
   return (
-    <div className="space-y-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#475569]">
-        <div className="flex items-center gap-4">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-0.5 bg-[#1D4ED8] inline-block" aria-hidden="true" />
+    <div className="d-flex flex-column gap-2">
+      <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 text-secondary" style={{ fontSize: '0.75rem' }}>
+        <div className="d-flex align-items-center gap-3">
+          <span className="d-inline-flex align-items-center gap-1">
+            <span className="d-inline-block" style={{ width: 12, height: 2, backgroundColor: '#1D4ED8' }} aria-hidden="true" />
             <span>{isAr ? 'المعدل التراكمي' : 'Cumulative GPA'}</span>
           </span>
           {showSemesterLine && (
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-3 border-t-2 border-dashed border-[#0F766E] inline-block" aria-hidden="true" />
+            <span className="d-inline-flex align-items-center gap-1">
+              <span className="d-inline-block" style={{ width: 12, borderTop: '2px dashed #0F766E' }} aria-hidden="true" />
               <span>{isAr ? 'المعدل الفصلي' : 'Semester GPA'}</span>
             </span>
           )}
         </div>
-        <span className="font-tabular text-xs text-[#475569]">
+        <span className="font-tabular text-secondary" style={{ fontSize: '0.75rem' }}>
           {isAr ? `عدد النقاط: ${points.length}` : `${points.length} ${points.length === 1 ? 'record' : 'records'}`}
         </span>
       </div>
 
-      <div dir="ltr" className="w-full overflow-hidden">
+      <div dir="ltr" className="w-100 overflow-hidden">
         <svg
           viewBox={`0 0 ${width} ${height}`}
-          className="w-full h-44 select-none"
+          className="w-100 user-select-none"
+          style={{ height: '11rem' }}
           role="img"
           aria-label={
             isAr
@@ -517,28 +481,12 @@ export const GpaTrendChart: React.FC<{
               : `Cumulative GPA trend across ${points.length} records, latest ${formatVal(points[points.length - 1].value)}`
           }
         >
-          {/* Horizontal grid lines & Y ticks */}
           {[yMax, yMid, yMin].map((tickVal, idx) => {
             const y = toY(tickVal);
             return (
               <g key={idx}>
-                <line
-                  x1={padLeft - 8}
-                  y1={y}
-                  x2={width - padRight + 10}
-                  y2={y}
-                  stroke="#E2E8F0"
-                  strokeDasharray="3 3"
-                  strokeWidth="1"
-                />
-                <text
-                  x={padLeft - 14}
-                  y={y + 3.5}
-                  textAnchor="end"
-                  fill="#475569"
-                  fontSize="10.5"
-                  className="font-tabular"
-                >
+                <line x1={padLeft - 14} y1={y} x2={width - padRight + 10} y2={y} stroke="#E2E8F0" strokeDasharray="3 3" strokeWidth="1" />
+                <text x={padLeft - 22} y={y + 3.5} textAnchor="end" fill="#475569" fontSize="10.5" className="font-tabular">
                   {formatTick(tickVal)}
                 </text>
               </g>
@@ -548,43 +496,21 @@ export const GpaTrendChart: React.FC<{
           {areaPath && <path d={areaPath} fill="#1D4ED8" fillOpacity="0.08" />}
 
           {semPath && (
-            <path
-              d={semPath}
-              fill="none"
-              stroke="#0F766E"
-              strokeWidth="1.8"
-              strokeDasharray="4 3"
-              strokeLinecap="round"
-            />
+            <path d={semPath} fill="none" stroke="#0F766E" strokeWidth="1.8" strokeDasharray="4 3" strokeLinecap="round" />
           )}
 
           {coords.length >= 2 && (
-            <path
-              d={linePath}
-              fill="none"
-              stroke="#1D4ED8"
-              strokeWidth="2.4"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
+            <path d={linePath} fill="none" stroke="#1D4ED8" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
           )}
 
           {coords.map((c, idx) => {
             const isLast = idx === coords.length - 1;
             const xLabel = formatTrendPointLabel(c.point, locale, true);
-            const labelText =
-              xLabel.length > 18 ? `${xLabel.slice(0, 17)}…` : xLabel;
+            const labelText = xLabel.length > 18 ? `${xLabel.slice(0, 17)}…` : xLabel;
             return (
               <g key={c.point.id}>
                 {showSemesterLine && c.semY !== null && (
-                  <circle
-                    cx={c.x}
-                    cy={c.semY}
-                    r="3"
-                    fill="#FFFFFF"
-                    stroke="#0F766E"
-                    strokeWidth="1.6"
-                  />
+                  <circle cx={c.x} cy={c.semY} r="3" fill="#FFFFFF" stroke="#0F766E" strokeWidth="1.6" />
                 )}
                 <circle
                   cx={c.x}
@@ -594,17 +520,7 @@ export const GpaTrendChart: React.FC<{
                   stroke={isLast ? '#FFFFFF' : '#1D4ED8'}
                   strokeWidth={isLast ? 2 : 2.2}
                 />
-                {isLast && (
-                  <circle
-                    cx={c.x}
-                    cy={c.y}
-                    r="6.5"
-                    fill="none"
-                    stroke="#0F766E"
-                    strokeOpacity="0.3"
-                    strokeWidth="2"
-                  />
-                )}
+                {isLast && <circle cx={c.x} cy={c.y} r="6.5" fill="none" stroke="#0F766E" strokeOpacity="0.3" strokeWidth="2" />}
                 <text
                   x={c.x}
                   y={Math.max(13, c.y - 11)}
@@ -620,13 +536,7 @@ export const GpaTrendChart: React.FC<{
                 >
                   {formatVal(c.point.value)}
                 </text>
-                <text
-                  x={c.x}
-                  y={height - 8}
-                  textAnchor="middle"
-                  fill="#475569"
-                  fontSize="10"
-                >
+                <text x={c.x} y={height - 8} textAnchor="middle" fill="#475569" fontSize="10">
                   {labelText}
                 </text>
               </g>
@@ -635,7 +545,7 @@ export const GpaTrendChart: React.FC<{
         </svg>
       </div>
 
-      <table className="sr-only">
+      <table className="visually-hidden">
         <caption>{isAr ? 'مسار المعدل التراكمي عبر الفصول' : 'Historical GPA Trend'}</caption>
         <thead>
           <tr>
@@ -658,9 +568,6 @@ export const GpaTrendChart: React.FC<{
   );
 };
 
-/**
- * Stacked Proportional Horizontal Distribution Bar + Breakdown for Current Term Credit Load.
- */
 export const CurrentTermLoadChart: React.FC<{
   distribution: CurrentTermCreditDistribution;
   locale: Locale;
@@ -702,13 +609,13 @@ export const CurrentTermLoadChart: React.FC<{
     distribution.registeredCredits > 0;
 
   return (
-    <div className="space-y-4">
+    <div className="d-flex flex-column gap-3">
       {hasCourses ? (
         <>
-          {/* Proportional Course Load Bar */}
           <div>
             <div
-              className="w-full h-3 rounded-md overflow-hidden bg-[#F1F5F9] flex gap-[2px]"
+              className="w-100 rounded-2 overflow-hidden d-flex"
+              style={{ height: '12px', backgroundColor: '#F1F5F9', gap: '2px' }}
               role="img"
               aria-label={
                 isAr
@@ -720,28 +627,27 @@ export const CurrentTermLoadChart: React.FC<{
                 <div
                   key={seg.key}
                   style={{ width: `${Math.max(3, seg.sharePercent)}%`, backgroundColor: seg.color }}
-                  className="h-full first:rounded-s-md last:rounded-e-md"
+                  className="h-100"
                   title={`${seg.label}: ${seg.credits} (${seg.sharePercent}%)`}
                 />
               ))}
             </div>
           </div>
 
-          {/* Course Share Rows */}
-          <ul className="divide-y divide-[#F1F5F9]">
-            {segments.map((seg) => (
-              <li key={seg.key} className="py-2 first:pt-0 last:pb-0 flex items-center justify-between gap-3 text-xs">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span
-                    className="w-2.5 h-2.5 rounded-sm shrink-0"
-                    style={{ backgroundColor: seg.color }}
-                    aria-hidden="true"
-                  />
-                  <span className="font-medium text-[#152033] truncate">{seg.label}</span>
+          <ul className="list-unstyled mb-0">
+            {segments.map((seg, idx) => (
+              <li
+                key={seg.key}
+                className={`py-2 d-flex align-items-center justify-content-between gap-3 ${idx < segments.length - 1 ? 'border-bottom' : ''}`}
+                style={{ fontSize: '0.75rem' }}
+              >
+                <div className="d-flex align-items-center gap-2 min-w-0">
+                  <span className="rounded-1 flex-shrink-0" style={{ width: 10, height: 10, backgroundColor: seg.color }} aria-hidden="true" />
+                  <span className="fw-medium text-truncate" style={{ color: '#152033' }}>{seg.label}</span>
                 </div>
-                <div className="flex items-center gap-3 shrink-0 font-tabular">
-                  <span className="text-[#475569]">{seg.sharePercent}%</span>
-                  <span className="font-semibold text-[#0F172A] min-w-[44px] text-end">
+                <div className="d-flex align-items-center gap-3 flex-shrink-0 font-tabular">
+                  <span className="text-secondary">{seg.sharePercent}%</span>
+                  <span className="fw-semibold text-end" style={{ color: '#0F172A', minWidth: '44px' }}>
                     {seg.credits} {isAr ? 'س' : 'cr'}
                   </span>
                 </div>
@@ -750,14 +656,11 @@ export const CurrentTermLoadChart: React.FC<{
           </ul>
         </>
       ) : hasRegisteredOnly ? (
-        <div className="space-y-2">
-          <div className="w-full h-3 rounded-md overflow-hidden bg-[#E2E8F0] flex">
-            <div
-              className="h-full bg-[#1D4ED8]"
-              style={{ width: `${distribution.completionPercent ?? 0}%` }}
-            />
+        <div className="d-flex flex-column gap-2">
+          <div className="w-100 rounded-2 overflow-hidden d-flex" style={{ height: '12px', backgroundColor: '#E2E8F0' }}>
+            <div className="h-100" style={{ width: `${distribution.completionPercent ?? 0}%`, backgroundColor: '#1D4ED8' }} />
           </div>
-          <div className="text-xs text-[#475569]">
+          <div className="text-secondary" style={{ fontSize: '0.75rem' }}>
             {isAr
               ? 'لا توجد مقررات تفصيلية في الخطة لهذا الفصل بعد؛ يُعرض توزيع الساعات المسجلة مقابل المنجزة.'
               : 'No individual plan courses logged for this term yet; showing registered vs. completed hours.'}
@@ -765,29 +668,28 @@ export const CurrentTermLoadChart: React.FC<{
         </div>
       ) : null}
 
-      {/* Registered vs Completed Completion Strip */}
       {distribution.registeredCredits !== null && distribution.registeredCredits > 0 && (
-        <div className="pt-3 border-t border-[#F1F5F9] space-y-1.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="text-[#475569] font-medium">
+        <div className="pt-2 border-top d-flex flex-column gap-1">
+          <div className="d-flex flex-wrap align-items-center justify-content-between gap-2" style={{ fontSize: '0.75rem' }}>
+            <span className="text-secondary fw-medium">
               {isAr ? 'حالة تسجيل الفصل الحالي' : 'Term Registration Progress'}
             </span>
-            <span className="font-tabular font-semibold text-[#0F172A]">
+            <span className="font-tabular fw-semibold" style={{ color: '#0F172A' }}>
               {isAr
                 ? `${distribution.completedCredits ?? 0} منجزة · ${distribution.inProgressCredits ?? 0} قيد الدراسة / ${distribution.registeredCredits}`
                 : `${distribution.completedCredits ?? 0} done · ${distribution.inProgressCredits ?? 0} in progress / ${distribution.registeredCredits} cr`}
             </span>
           </div>
-          <div className="w-full h-1.5 rounded-full bg-[#E2E8F0] overflow-hidden">
+          <div className="w-100 rounded-pill overflow-hidden" style={{ height: '6px', backgroundColor: '#E2E8F0' }}>
             <div
-              className="h-full bg-[#0F766E] rounded-full"
-              style={{ width: `${Math.min(100, distribution.completionPercent ?? 0)}%` }}
+              className="h-100 rounded-pill"
+              style={{ width: `${Math.min(100, distribution.completionPercent ?? 0)}%`, backgroundColor: '#0F766E' }}
             />
           </div>
         </div>
       )}
 
-      <table className="sr-only">
+      <table className="visually-hidden">
         <caption>{isAr ? 'توزيع عبء الساعات للفصل الحالي' : 'Current Term Credit Load Distribution'}</caption>
         <thead>
           <tr>
@@ -809,4 +711,3 @@ export const CurrentTermLoadChart: React.FC<{
     </div>
   );
 };
-

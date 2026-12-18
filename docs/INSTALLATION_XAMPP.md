@@ -21,4 +21,4 @@
 - **Active Trial Student (Software Engineering)**: `student1@masar.test` / `Masar@Student2026!`
 - **Expired Trial Student (Subscription Gate Test)**: `student2@masar.test` / `Masar@Student2026!`
 - **Nursing Student (Medical Dictionary Eligible)**: `student3@masar.test` / `Masar@Student2026!`
-- **Super Admin (MFA TOTP)**: `admin@masar.test` / `Masar@Admin#2026!Dev` (Dev TOTP preview shown on `admin-mfa` screen)
+- **Super Admin (Direct Login)**: `admin@masar.test` / `Masar@Admin#2026!Dev`

@@ -13,15 +13,21 @@ return new class extends Migration
             $table->string('name_ar', 200);
             $table->string('name_en', 200);
             $table->string('slug', 220)->unique();
-            $table->enum('region', ['gaza', 'west_bank', 'national'])->default('gaza');
+            $table->enum('region', ['gaza', 'west_bank', 'jerusalem', 'national'])->default('west_bank');
             $table->string('city', 120)->default('');
+            $table->string('governorate_ar', 120)->default('');
+            $table->string('governorate_en', 120)->default('');
+            $table->enum('institution_type', ['university', 'university_college', 'community_college', 'technical_college'])->default('university');
             $table->string('official_website', 500)->nullable();
             $table->string('source_note', 255)->nullable();
+            $table->string('source_url', 500)->nullable();
+            $table->enum('verification_status', ['verified', 'partial', 'unverified'])->default('verified');
+            $table->timestamp('verified_at')->nullable();
             $table->boolean('is_active')->default(true);
             $table->enum('status', ['draft', 'published', 'archived'])->default('published');
             $table->timestamps();
 
-            $table->index(['region', 'is_active', 'status'], 'idx_universities_region_active');
+            $table->index(['region', 'verification_status', 'is_active', 'status'], 'idx_universities_region_active');
         });
     }
 

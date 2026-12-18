@@ -1,4 +1,6 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
+import bootstrapRtlUrl from 'bootstrap/dist/css/bootstrap.rtl.min.css?url';
+import bootstrapLtrUrl from 'bootstrap/dist/css/bootstrap.min.css?url';
 import type { Locale, MeResponse, NavSection } from './types/masar';
 import { ApiError, apiFetch } from './utils/api';
 import { translateError } from './i18n/translations';
@@ -97,8 +99,21 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const dir = locale === 'ar' ? 'rtl' : 'ltr';
     document.documentElement.lang = locale;
-    document.documentElement.dir = locale === 'ar' ? 'rtl' : 'ltr';
+    document.documentElement.dir = dir;
+
+    const href = locale === 'ar' ? bootstrapRtlUrl : bootstrapLtrUrl;
+    let link = document.getElementById('masar-bs-theme') as HTMLLinkElement | null;
+    if (!link) {
+      link = document.createElement('link');
+      link.id = 'masar-bs-theme';
+      link.rel = 'stylesheet';
+      document.head.prepend(link);
+    }
+    if (link.getAttribute('href') !== href) {
+      link.setAttribute('href', href);
+    }
   }, [locale]);
 
   const handleToggleLocale = async () => {
@@ -131,13 +146,20 @@ export default function App() {
   if (!me) {
     if (bootError) {
       return (
-        <div dir={locale === 'ar' ? 'rtl' : 'ltr'} className="min-h-screen bg-[#F6F9FC] flex items-center justify-center p-6">
+        <div
+          dir={locale === 'ar' ? 'rtl' : 'ltr'}
+          className="min-vh-100 d-flex align-items-center justify-content-center p-4"
+          style={{ backgroundColor: 'var(--masar-bg)' }}
+        >
           <ErrorState locale={locale} message={bootError} onRetry={() => void refreshMe()} />
         </div>
       );
     }
     return (
-      <div className="min-h-screen bg-[#F6F9FC] flex items-center justify-center p-6 text-sm text-[#475569]">
+      <div
+        className="min-vh-100 d-flex align-items-center justify-content-center p-4 small text-secondary"
+        style={{ backgroundColor: 'var(--masar-bg)' }}
+      >
         {locale === 'ar' ? 'جاري تهيئة مساحة مسار...' : 'Loading MASAR workspace...'}
       </div>
     );
@@ -157,7 +179,7 @@ export default function App() {
 
   if (user.mustChangePassword) {
     return (
-      <Suspense fallback={<div className="p-6"><LoadingSkeleton rows={4} /></div>}>
+      <Suspense fallback={<div className="p-4"><LoadingSkeleton rows={4} /></div>}>
         <ForcePasswordChangeView
           locale={locale}
           user={user}

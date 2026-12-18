@@ -124,7 +124,7 @@ export const DailyMasarView: React.FC<{ locale: Locale }> = ({ locale }) => {
     : 'Every completed library topic, calendar task, or skill lesson automatically builds your streak.';
 
   return (
-    <div className="space-y-6">
+    <div className="d-flex flex-column gap-4">
       <PageHeader
         eyebrow={isAr ? 'المتابعة اليومية والعادات' : 'Daily Study Habits'}
         title={isAr ? 'مساري اليومي والعادات الدراسية' : 'Daily MASAR & Study Habits'}
@@ -146,41 +146,43 @@ export const DailyMasarView: React.FC<{ locale: Locale }> = ({ locale }) => {
       />
 
       {/* Unified 3-column hairline KPI strip */}
-      <section className="bg-white border border-[#E2E8F0] rounded-xl grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x rtl:md:divide-x-reverse divide-[#E2E8F0]">
-        <div className="p-5">
-          <div className="text-xs font-semibold text-[#475569] font-tabular">
-            {isAr ? `تقدم اليوم · ${data.todayDate}` : `Today · ${data.todayDate}`}
+      <section className="masar-surface overflow-hidden">
+        <div className="row g-0">
+          <div className="col-12 col-md-4 p-4">
+            <div className="small fw-semibold font-tabular" style={{ color: '#475569' }}>
+              {isAr ? `تقدم اليوم · ${data.todayDate}` : `Today · ${data.todayDate}`}
+            </div>
+            <div className="fs-6 fw-bold mt-1" style={{ color: '#0F172A' }}>
+              {data.summary.todayGoalMet
+                ? isAr
+                  ? 'تم تحقيق هدف اليوم الدراسي'
+                  : 'Daily goal complete'
+                : isAr
+                ? `${data.summary.todayQualifyingActivities} / ${data.summary.todayTargetActivities} أنشطة اليوم`
+                : `${data.summary.todayQualifyingActivities} / ${data.summary.todayTargetActivities} activities today`}
+            </div>
+            <div className="progress mt-3" style={{ height: 8, backgroundColor: '#E2E8F0' }}>
+              <div className="progress-bar" style={{ width: `${goalPct}%`, backgroundColor: '#0F766E' }} />
+            </div>
           </div>
-          <div className="text-base font-bold text-[#0F172A] mt-1">
-            {data.summary.todayGoalMet
-              ? isAr
-                ? 'تم تحقيق هدف اليوم الدراسي'
-                : 'Daily goal complete'
-              : isAr
-              ? `${data.summary.todayQualifyingActivities} / ${data.summary.todayTargetActivities} أنشطة اليوم`
-              : `${data.summary.todayQualifyingActivities} / ${data.summary.todayTargetActivities} activities today`}
-          </div>
-          <div className="w-full h-2 rounded-full bg-[#E2E8F0] overflow-hidden mt-3">
-            <div className="h-full bg-[#0F766E] rounded-full" style={{ width: `${goalPct}%` }} />
-          </div>
-        </div>
 
-        <div className="p-5">
-          <div className="text-xs font-semibold text-[#475569]">{isAr ? 'إجمالي النقاط' : 'Total XP'}</div>
-          <div dir="ltr" className="text-3xl font-bold font-tabular text-[#1D4ED8] mt-1 w-fit">{data.summary.totalXp} XP</div>
-          <div className="text-xs text-[#475569] font-tabular mt-1">
-            {isAr ? `نقاط اليوم: ${data.summary.todayXp} XP` : `Earned today: ${data.summary.todayXp} XP`}
+          <div className="col-12 col-md-4 p-4 border-top border-md-start" style={{ borderColor: '#E2E8F0' }}>
+            <div className="small fw-semibold" style={{ color: '#475569' }}>{isAr ? 'إجمالي النقاط' : 'Total XP'}</div>
+            <div dir="ltr" className="fs-2 fw-bold font-tabular mt-1 d-inline-block" style={{ color: '#1D4ED8' }}>{data.summary.totalXp} XP</div>
+            <div className="small font-tabular mt-1" style={{ color: '#475569' }}>
+              {isAr ? `نقاط اليوم: ${data.summary.todayXp} XP` : `Earned today: ${data.summary.todayXp} XP`}
+            </div>
           </div>
-        </div>
 
-        <div className="p-5">
-          <div className="text-xs font-semibold text-[#475569]">{isAr ? 'أيام الاستمرارية' : 'Day Streak'}</div>
-          <div className="text-3xl font-bold font-tabular text-[#0F766E] flex items-center gap-2 mt-1">
-            <Flame className="w-5 h-5 text-[#B45309]" aria-hidden="true" />
-            <span>{data.summary.currentStreak}</span>
-          </div>
-          <div className="text-xs text-[#475569] mt-1">
-            {isAr ? 'تحتسب الأيام عند إكمال هدفك اليومي' : 'Counts consecutive days meeting your target'}
+          <div className="col-12 col-md-4 p-4 border-top border-md-start" style={{ borderColor: '#E2E8F0' }}>
+            <div className="small fw-semibold" style={{ color: '#475569' }}>{isAr ? 'أيام الاستمرارية' : 'Day Streak'}</div>
+            <div className="fs-2 fw-bold font-tabular d-flex align-items-center gap-2 mt-1" style={{ color: '#0F766E' }}>
+              <Flame size={20} style={{ color: '#B45309' }} aria-hidden="true" />
+              <span>{data.summary.currentStreak}</span>
+            </div>
+            <div className="small mt-1" style={{ color: '#475569' }}>
+              {isAr ? 'تحتسب الأيام عند إكمال هدفك اليومي' : 'Counts consecutive days meeting your target'}
+            </div>
           </div>
         </div>
       </section>
@@ -194,84 +196,89 @@ export const DailyMasarView: React.FC<{ locale: Locale }> = ({ locale }) => {
         </SubtleBanner>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <Surface className="lg:col-span-7 space-y-6">
-          <form onSubmit={handleSaveGoal} className="flex flex-wrap items-end justify-between gap-4 pb-5 border-b border-[#F1F5F9]">
-            <div>
-              <h2 className="text-base font-bold text-[#0F172A]">{isAr ? 'هدف اليوم' : "Today's Activity Goal"}</h2>
-              <div className="text-xs text-[#475569] font-tabular mt-1">
-                {isAr
-                  ? `أنجزت اليوم: ${data.summary.todayQualifyingActivities} / ${data.summary.todayTargetActivities} أنشطة`
-                  : `Today's Progress: ${data.summary.todayQualifyingActivities} / ${data.summary.todayTargetActivities} activities`}
+      <div className="row g-4">
+        <div className="col-12 col-lg-7">
+          <Surface className="d-flex flex-column gap-4 h-100">
+            <form onSubmit={handleSaveGoal} className="d-flex flex-wrap align-items-end justify-content-between gap-3 pb-3 border-bottom" style={{ borderColor: '#F1F5F9' }}>
+              <div>
+                <h2 className="h6 fw-bold mb-0" style={{ color: '#0F172A' }}>{isAr ? 'هدف اليوم' : "Today's Activity Goal"}</h2>
+                <div className="small font-tabular mt-1" style={{ color: '#475569' }}>
+                  {isAr
+                    ? `أنجزت اليوم: ${data.summary.todayQualifyingActivities} / ${data.summary.todayTargetActivities} أنشطة`
+                    : `Today's Progress: ${data.summary.todayQualifyingActivities} / ${data.summary.todayTargetActivities} activities`}
+                </div>
               </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <label htmlFor="daily-goal-input" className="sr-only">
-                {isAr ? 'الهدف اليومي' : 'Daily goal'}
-              </label>
-              <input
-                id="daily-goal-input"
-                type="number"
-                min={1}
-                max={20}
-                value={goalInput}
-                onChange={(e) => setGoalInput(e.target.value)}
-                className="w-20 px-3 py-2 rounded-lg border border-[#CBD5E1] text-sm font-tabular min-h-[44px] sm:min-h-[40px]"
+              <div className="d-flex align-items-center gap-2">
+                <label htmlFor="daily-goal-input" className="visually-hidden">
+                  {isAr ? 'الهدف اليومي' : 'Daily goal'}
+                </label>
+                <input
+                  id="daily-goal-input"
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={goalInput}
+                  onChange={(e) => setGoalInput(e.target.value)}
+                  className="masar-input font-tabular"
+                  style={{ width: 84 }}
+                />
+                <button type="submit" disabled={savingGoal} className="btn-masar-primary masar-touch-btn text-nowrap">
+                  {savingGoal && <Loader2 size={14} aria-hidden="true" />}
+                  <span>{isAr ? 'تحديث الهدف' : 'Update Goal'}</span>
+                </button>
+              </div>
+            </form>
+
+            <div>
+              <h3 className="small fw-bold mb-3" style={{ color: '#0F172A' }}>
+                {isAr ? 'الرسم البياني الأسبوعي للنشاط (آخر 7 أيام)' : '7-Day Weekly Activity Chart'}
+              </h3>
+              <WeeklyMomentumChart
+                days={data.weeklyChart}
+                todayDate={data.todayDate}
+                locale={locale}
               />
-              <button
-                type="submit"
-                disabled={savingGoal}
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF] disabled:bg-slate-300 disabled:text-slate-600 min-h-[44px] sm:min-h-[40px] whitespace-nowrap"
-              >
-                {savingGoal && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
-                <span>{isAr ? 'تحديث الهدف' : 'Update Goal'}</span>
-              </button>
             </div>
-          </form>
+          </Surface>
+        </div>
 
-          <div>
-            <h3 className="text-sm font-bold text-[#0F172A] mb-3">
-              {isAr ? 'الرسم البياني الأسبوعي للنشاط (آخر 7 أيام)' : '7-Day Weekly Activity Chart'}
-            </h3>
-            <WeeklyMomentumChart
-              days={data.weeklyChart}
-              todayDate={data.todayDate}
-              locale={locale}
-            />
-          </div>
-        </Surface>
-
-        <Surface className="lg:col-span-5">
-          <h2 className="text-base font-bold text-[#0F172A] flex items-center gap-2 pb-3 border-b border-[#F1F5F9] mb-2">
-            <Trophy className="w-4 h-4 text-[#B45309]" aria-hidden="true" />
-            <span>{isAr ? 'سجل الإنجازات والنقاط' : 'XP Achievement Log'}</span>
-          </h2>
-          {data.recentActivity.length === 0 ? (
-            <EmptyState
-              companionMood="motivating"
-              title={isAr ? 'لا توجد نقاط مسجلة بعد' : 'No XP earned yet'}
-              description={
-                isAr
-                  ? 'أكمل موضوعًا في المكتبة أو مهمة في التقويم أو درسًا مهاريًا لكسب أول نقاط XP.'
-                  : 'Complete a library topic, calendar task, or skill lesson to earn your first XP.'
-              }
-            />
-          ) : (
-            <ul className="divide-y divide-[#F1F5F9] max-h-80 overflow-y-auto">
-              {data.recentActivity.map((act, idx) => (
-                <li key={idx} className="py-3 flex items-center justify-between gap-3 text-xs">
-                  <div className="min-w-0">
-                    <div className="font-semibold text-[#0F172A]">
-                      {translateEnum('activityType', act.activity_type, locale)}
+        <div className="col-12 col-lg-5">
+          <Surface className="h-100">
+            <h2 className="h6 fw-bold d-flex align-items-center gap-2 pb-3 border-bottom mb-2" style={{ color: '#0F172A', borderColor: '#F1F5F9' }}>
+              <Trophy size={16} style={{ color: '#B45309' }} aria-hidden="true" />
+              <span>{isAr ? 'سجل الإنجازات والنقاط' : 'XP Achievement Log'}</span>
+            </h2>
+            {data.recentActivity.length === 0 ? (
+              <EmptyState
+                companionMood="motivating"
+                title={isAr ? 'لا توجد نقاط مسجلة بعد' : 'No XP earned yet'}
+                description={
+                  isAr
+                    ? 'أكمل موضوعًا في المكتبة أو مهمة في التقويم أو درسًا مهاريًا لكسب أول نقاط XP.'
+                    : 'Complete a library topic, calendar task, or skill lesson to earn your first XP.'
+                }
+              />
+            ) : (
+              <ul className="list-unstyled mb-0 overflow-y-auto" style={{ maxHeight: 320 }}>
+                {data.recentActivity.map((act, idx) => (
+                  <li
+                    key={idx}
+                    className={`py-3 d-flex align-items-center justify-content-between gap-3 small ${idx > 0 ? 'border-top' : ''}`}
+                    style={{ borderColor: '#F1F5F9' }}
+                  >
+                    <div className="min-w-0">
+                      <div className="fw-semibold" style={{ color: '#0F172A' }}>
+                        {translateEnum('activityType', act.activity_type, locale)}
+                      </div>
+                      <div className="font-tabular mt-1" style={{ color: '#475569' }}>{act.activity_date}</div>
                     </div>
-                    <div className="text-[#475569] font-tabular mt-0.5">{act.activity_date}</div>
-                  </div>
-                  <span dir="ltr" className="font-tabular font-bold text-[#0F766E] shrink-0">+{act.xp_awarded} XP</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Surface>
+                    <span dir="ltr" className="font-tabular fw-bold flex-shrink-0" style={{ color: '#0F766E' }}>+{act.xp_awarded} XP</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Surface>
+        </div>
       </div>
     </div>
   );

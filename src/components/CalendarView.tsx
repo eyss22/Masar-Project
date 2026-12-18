@@ -56,7 +56,6 @@ export const CalendarView: React.FC<{ locale: Locale }> = ({ locale }) => {
   const [creating, setCreating] = useState(false);
   const [conflictWarning, setConflictWarning] = useState(false);
 
-  // Create form
   const [title, setTitle] = useState('');
   const [eventType, setEventType] = useState<CalendarEvent['event_type']>('study_task');
   const [dateStr, setDateStr] = useState(() => getLocalTodayStr());
@@ -66,7 +65,6 @@ export const CalendarView: React.FC<{ locale: Locale }> = ({ locale }) => {
   const [recurrenceRule, setRecurrenceRule] = useState<'none' | 'daily' | 'weekly' | 'monthly'>('none');
   const [reminderMinutes, setReminderMinutes] = useState('30');
 
-  // Edit event inline state
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editType, setEditType] = useState<CalendarEvent['event_type']>('study_task');
@@ -195,7 +193,6 @@ export const CalendarView: React.FC<{ locale: Locale }> = ({ locale }) => {
     ? ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت']
     : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-  // Month overview groups events by YYYY-MM-DD cleanly
   const groupedByDate = events.reduce<Record<string, CalendarEvent[]>>((acc, ev) => {
     const d = ev.local_date ?? (ev.start_at || ev.due_at || '').slice(0, 10) ?? 'Unscheduled';
     if (!acc[d]) acc[d] = [];
@@ -204,7 +201,7 @@ export const CalendarView: React.FC<{ locale: Locale }> = ({ locale }) => {
   }, {});
 
   return (
-    <div className="space-y-6">
+    <div className="d-flex flex-column gap-4">
       <PageHeader
         title={isAr ? 'التقويم وجدول المحاضرات الموحد' : 'Unified Calendar & Weekly Schedule'}
         subtitle={
@@ -245,27 +242,27 @@ export const CalendarView: React.FC<{ locale: Locale }> = ({ locale }) => {
 
       {/* Create Event Form */}
       <Surface padding="md">
-        <form onSubmit={handleCreate} className="space-y-4">
-          <h2 className="text-sm font-bold text-[#0F172A]">{isAr ? 'إضافة موعد أو مهمة جديدة' : 'Create Event or Task'}</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <div>
-              <label htmlFor="cal-title" className="block text-xs font-semibold mb-1">{isAr ? 'العنوان' : 'Title'}</label>
+        <form onSubmit={handleCreate} className="d-flex flex-column gap-3">
+          <h2 className="small fw-bold mb-0" style={{ color: '#0F172A' }}>{isAr ? 'إضافة موعد أو مهمة جديدة' : 'Create Event or Task'}</h2>
+          <div className="row g-3">
+            <div className="col-12 col-sm-6 col-lg-3">
+              <label htmlFor="cal-title" className="form-label small fw-semibold mb-1">{isAr ? 'العنوان' : 'Title'}</label>
               <input
                 id="cal-title"
                 type="text"
                 required
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-sm"
+                className="masar-input"
               />
             </div>
-            <div>
-              <label htmlFor="cal-type" className="block text-xs font-semibold mb-1">{isAr ? 'النوع' : 'Type'}</label>
+            <div className="col-12 col-sm-6 col-lg-3">
+              <label htmlFor="cal-type" className="form-label small fw-semibold mb-1">{isAr ? 'النوع' : 'Type'}</label>
               <select
                 id="cal-type"
                 value={eventType}
                 onChange={(e) => setEventType(e.target.value as CalendarEvent['event_type'])}
-                className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-sm bg-white"
+                className="masar-select"
               >
                 <option value="lecture">{isAr ? 'محاضرة' : 'Lecture'}</option>
                 <option value="exam">{isAr ? 'امتحان' : 'Exam'}</option>
@@ -275,59 +272,61 @@ export const CalendarView: React.FC<{ locale: Locale }> = ({ locale }) => {
                 <option value="personal">{isAr ? 'موعد شخصي' : 'Personal'}</option>
               </select>
             </div>
-            <div>
-              <label htmlFor="cal-date" className="block text-xs font-semibold mb-1">{isAr ? 'التاريخ' : 'Date'}</label>
+            <div className="col-12 col-sm-6 col-lg-3">
+              <label htmlFor="cal-date" className="form-label small fw-semibold mb-1">{isAr ? 'التاريخ' : 'Date'}</label>
               <input
                 id="cal-date"
                 type="date"
                 required
                 value={dateStr}
                 onChange={(e) => setDateStr(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-sm font-tabular"
+                className="masar-input font-tabular"
               />
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label htmlFor="cal-start" className="block text-xs font-semibold mb-1">{isAr ? 'من' : 'Start'}</label>
-                <input
-                  id="cal-start"
-                  type="time"
-                  value={startTime}
-                  onChange={(e) => setStartTime(e.target.value)}
-                  className="w-full px-2.5 py-2 rounded-xl border border-[#CBD5E1] text-sm font-tabular"
-                />
-              </div>
-              <div>
-                <label htmlFor="cal-end" className="block text-xs font-semibold mb-1">{isAr ? 'إلى / تسليم' : 'End / Due'}</label>
-                <input
-                  id="cal-end"
-                  type="time"
-                  value={endTime}
-                  onChange={(e) => setEndTime(e.target.value)}
-                  className="w-full px-2.5 py-2 rounded-xl border border-[#CBD5E1] text-sm font-tabular"
-                />
+            <div className="col-12 col-sm-6 col-lg-3">
+              <div className="row g-2">
+                <div className="col-6">
+                  <label htmlFor="cal-start" className="form-label small fw-semibold mb-1">{isAr ? 'من' : 'Start'}</label>
+                  <input
+                    id="cal-start"
+                    type="time"
+                    value={startTime}
+                    onChange={(e) => setStartTime(e.target.value)}
+                    className="masar-input font-tabular"
+                  />
+                </div>
+                <div className="col-6">
+                  <label htmlFor="cal-end" className="form-label small fw-semibold mb-1">{isAr ? 'إلى / تسليم' : 'End / Due'}</label>
+                  <input
+                    id="cal-end"
+                    type="time"
+                    value={endTime}
+                    onChange={(e) => setEndTime(e.target.value)}
+                    className="masar-input font-tabular"
+                  />
+                </div>
               </div>
             </div>
-            <div>
-              <label htmlFor="cal-prio" className="block text-xs font-semibold mb-1">{isAr ? 'الأولوية' : 'Priority'}</label>
+            <div className="col-12 col-sm-6 col-lg-3">
+              <label htmlFor="cal-prio" className="form-label small fw-semibold mb-1">{isAr ? 'الأولوية' : 'Priority'}</label>
               <select
                 id="cal-prio"
                 value={priority}
                 onChange={(e) => setPriority(e.target.value as 'low' | 'medium' | 'high')}
-                className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-sm bg-white"
+                className="masar-select"
               >
                 <option value="low">{isAr ? 'منخفضة' : 'Low'}</option>
                 <option value="medium">{isAr ? 'متوسطة' : 'Medium'}</option>
                 <option value="high">{isAr ? 'عالية' : 'High'}</option>
               </select>
             </div>
-            <div>
-              <label htmlFor="cal-rec" className="block text-xs font-semibold mb-1">{isAr ? 'التكرار' : 'Recurrence'}</label>
+            <div className="col-12 col-sm-6 col-lg-3">
+              <label htmlFor="cal-rec" className="form-label small fw-semibold mb-1">{isAr ? 'التكرار' : 'Recurrence'}</label>
               <select
                 id="cal-rec"
                 value={recurrenceRule}
                 onChange={(e) => setRecurrenceRule(e.target.value as CalendarEvent['recurrence_rule'])}
-                className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-sm bg-white"
+                className="masar-select"
               >
                 <option value="none">{isAr ? 'بدون تكرار' : 'None'}</option>
                 <option value="daily">{isAr ? 'يومي' : 'Daily'}</option>
@@ -335,13 +334,13 @@ export const CalendarView: React.FC<{ locale: Locale }> = ({ locale }) => {
                 <option value="monthly">{isAr ? 'شهري' : 'Monthly'}</option>
               </select>
             </div>
-            <div>
-              <label htmlFor="cal-rem" className="block text-xs font-semibold mb-1">{isAr ? 'التذكير (دقائق قبل)' : 'Reminder (min before)'}</label>
+            <div className="col-12 col-sm-6 col-lg-3">
+              <label htmlFor="cal-rem" className="form-label small fw-semibold mb-1">{isAr ? 'التذكير (دقائق قبل)' : 'Reminder (min before)'}</label>
               <select
                 id="cal-rem"
                 value={reminderMinutes}
                 onChange={(e) => setReminderMinutes(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-sm bg-white"
+                className="masar-select"
               >
                 <option value="15">{isAr ? 'قبل 15 دقيقة' : '15 min before'}</option>
                 <option value="30">{isAr ? 'قبل 30 دقيقة' : '30 min before'}</option>
@@ -349,13 +348,9 @@ export const CalendarView: React.FC<{ locale: Locale }> = ({ locale }) => {
                 <option value="-1">{isAr ? 'بدون تذكير' : 'Off'}</option>
               </select>
             </div>
-            <div className="flex items-end">
-              <button
-                type="submit"
-                disabled={creating}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF] disabled:bg-slate-200 disabled:text-slate-600 min-h-[44px] sm:min-h-[40px]"
-              >
-                {creating ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Plus className="w-4 h-4" aria-hidden="true" />}
+            <div className="col-12 col-sm-6 col-lg-3 d-flex align-items-end">
+              <button type="submit" disabled={creating} className="btn-masar-primary w-100 masar-touch-btn">
+                {creating ? <Loader2 size={16} aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}
                 <span>{isAr ? 'إضافة للتقويم' : 'Add Event'}</span>
               </button>
             </div>
@@ -369,9 +364,9 @@ export const CalendarView: React.FC<{ locale: Locale }> = ({ locale }) => {
       ) : loadError ? (
         <ErrorState locale={locale} message={loadError} onRetry={() => void loadEvents()} />
       ) : viewMode === 'weekly_grid' ? (
-        <Surface padding="md" className="overflow-x-auto">
-          <h2 className="text-sm font-bold text-[#0F172A] mb-3">{isAr ? 'شبكة الجدول الأسبوعي' : 'Weekly Schedule Grid'}</h2>
-          <div className="grid grid-cols-7 gap-2.5 min-w-[740px]">
+        <Surface padding="md" className="table-responsive">
+          <h2 className="small fw-bold mb-3" style={{ color: '#0F172A' }}>{isAr ? 'شبكة الجدول الأسبوعي' : 'Weekly Schedule Grid'}</h2>
+          <div className="d-flex gap-2" style={{ minWidth: 740 }}>
             {weekdays.map((dayName, dayIdx) => {
               const dayEvents = events.filter((ev) => {
                 const dStr = ev.local_date || (ev.start_at || ev.due_at || '').slice(0, 10);
@@ -379,13 +374,17 @@ export const CalendarView: React.FC<{ locale: Locale }> = ({ locale }) => {
                 return new Date(dStr + 'T00:00:00Z').getUTCDay() === dayIdx;
               });
               return (
-                <div key={dayName} className="border border-[#E2E8F0] rounded-xl p-2.5 bg-[#F8FAFC] min-h-[170px]">
-                  <div className="text-xs font-bold text-[#0F172A] pb-2 border-b border-[#E2E8F0] mb-2">{dayName}</div>
-                  <div className="space-y-2">
+                <div
+                  key={dayName}
+                  className="flex-fill border rounded-3 p-2"
+                  style={{ borderColor: '#E2E8F0', backgroundColor: '#F8FAFC', minHeight: 170, width: '14.28%' }}
+                >
+                  <div className="small fw-bold pb-2 border-bottom mb-2" style={{ color: '#0F172A', borderColor: '#E2E8F0' }}>{dayName}</div>
+                  <div className="d-flex flex-column gap-2">
                     {dayEvents.map((ev) => (
-                      <div key={ev.id} className="p-2 rounded-lg bg-white border border-[#E2E8F0] text-xs">
-                        <div className="font-semibold text-[#0F172A] truncate">{ev.title}</div>
-                        <div className="text-xs text-[#475569] font-tabular mt-0.5">
+                      <div key={ev.id} className="p-2 rounded-2 bg-white border small" style={{ borderColor: '#E2E8F0' }}>
+                        <div className="fw-semibold text-truncate" style={{ color: '#0F172A' }}>{ev.title}</div>
+                        <div className="font-tabular mt-1" style={{ color: '#475569', fontSize: '0.72rem' }}>
                           {ev.start_at ? formatLocalTimeHHMM(ev.start_at) : ev.due_at ? formatLocalTimeHHMM(ev.due_at) : ''} ·{' '}
                           {translateEnum('eventType', ev.event_type, locale)}
                         </div>
@@ -405,19 +404,26 @@ export const CalendarView: React.FC<{ locale: Locale }> = ({ locale }) => {
               title={isAr ? 'لا توجد أحداث في تقويمك بعد.' : 'No events on your calendar yet.'}
             />
           ) : (
-            <div className="space-y-5">
+            <div className="d-flex flex-column gap-4">
               {Object.entries(groupedByDate)
                 .sort(([a], [b]) => a.localeCompare(b))
-                .map(([dateKey, dayList]) => (
-                  <div key={dateKey} className="border-b border-[#F1F5F9] last:border-0 pb-4 last:pb-0">
-                    <div className="text-xs font-bold font-tabular text-[#1D4ED8] mb-2">{dateKey}</div>
-                    <ul className="divide-y divide-[#F1F5F9]">
-                      {dayList.map((ev) => (
-                        <li key={ev.id} className="py-2 flex items-center justify-between gap-2 text-xs">
-                          <span className={ev.completed_at ? 'line-through text-[#475569]' : 'font-semibold text-[#0F172A]'}>
+                .map(([dateKey, dayList], gIdx, arr) => (
+                  <div key={dateKey} className={gIdx < arr.length - 1 ? 'border-bottom pb-3' : ''} style={{ borderColor: '#F1F5F9' }}>
+                    <div className="small fw-bold font-tabular mb-2" style={{ color: '#1D4ED8' }}>{dateKey}</div>
+                    <ul className="list-unstyled mb-0">
+                      {dayList.map((ev, eIdx) => (
+                        <li
+                          key={ev.id}
+                          className={`py-2 d-flex align-items-center justify-content-between gap-2 small ${eIdx > 0 ? 'border-top' : ''}`}
+                          style={{ borderColor: '#F1F5F9' }}
+                        >
+                          <span
+                            className={ev.completed_at ? 'text-decoration-line-through' : 'fw-semibold'}
+                            style={{ color: ev.completed_at ? '#475569' : '#0F172A' }}
+                          >
                             {ev.title}
                           </span>
-                          <span className="text-[#475569]">
+                          <span style={{ color: '#475569' }}>
                             {translateEnum('eventType', ev.event_type, locale)} · {translateEnum('priority', ev.priority, locale)}
                           </span>
                         </li>
@@ -437,8 +443,8 @@ export const CalendarView: React.FC<{ locale: Locale }> = ({ locale }) => {
               description={isAr ? 'أضف أول محاضرة أو امتحان أو مهمة دراسية من النموذج أعلاه.' : 'Use the form above to schedule your first lecture, exam, or study task.'}
             />
           ) : (
-            <ul className="divide-y divide-[#F1F5F9]">
-              {events.map((ev) => {
+            <ul className="list-unstyled mb-0">
+              {events.map((ev, idx) => {
                 const isEditing = editingId === ev.id;
                 const timeDisplay = ev.start_at
                   ? `${formatLocalTimeHHMM(ev.start_at)}${ev.end_at ? ` – ${formatLocalTimeHHMM(ev.end_at)}` : ''}`
@@ -446,28 +452,32 @@ export const CalendarView: React.FC<{ locale: Locale }> = ({ locale }) => {
                   ? formatLocalTimeHHMM(ev.due_at)
                   : '';
                 return (
-                  <li key={ev.id} className="py-3.5">
+                  <li key={ev.id} className={`py-3 ${idx > 0 ? 'border-top' : ''}`} style={{ borderColor: '#F1F5F9' }}>
                     {isEditing ? (
-                      <form onSubmit={(e) => void handleSaveEdit(e, ev.id)} className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#DCE6F2] space-y-3">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                          <div>
-                            <label htmlFor={`edit-cal-title-${ev.id}`} className="block text-xs font-semibold mb-1">{isAr ? 'العنوان' : 'Title'}</label>
+                      <form
+                        onSubmit={(e) => void handleSaveEdit(e, ev.id)}
+                        className="p-3 rounded-3 border d-flex flex-column gap-3"
+                        style={{ backgroundColor: '#F8FAFC', borderColor: '#DCE6F2' }}
+                      >
+                        <div className="row g-2">
+                          <div className="col-12 col-sm-6 col-lg-3">
+                            <label htmlFor={`edit-cal-title-${ev.id}`} className="form-label small fw-semibold mb-1">{isAr ? 'العنوان' : 'Title'}</label>
                             <input
                               id={`edit-cal-title-${ev.id}`}
                               type="text"
                               required
                               value={editTitle}
                               onChange={(e) => setEditTitle(e.target.value)}
-                              className="w-full px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] text-xs bg-white"
+                              className="masar-input"
                             />
                           </div>
-                          <div>
-                            <label htmlFor={`edit-cal-type-${ev.id}`} className="block text-xs font-semibold mb-1">{isAr ? 'النوع' : 'Type'}</label>
+                          <div className="col-12 col-sm-6 col-lg-3">
+                            <label htmlFor={`edit-cal-type-${ev.id}`} className="form-label small fw-semibold mb-1">{isAr ? 'النوع' : 'Type'}</label>
                             <select
                               id={`edit-cal-type-${ev.id}`}
                               value={editType}
                               onChange={(e) => setEditType(e.target.value as CalendarEvent['event_type'])}
-                              className="w-full px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] text-xs bg-white"
+                              className="masar-select"
                             >
                               <option value="lecture">{isAr ? 'محاضرة' : 'Lecture'}</option>
                               <option value="exam">{isAr ? 'امتحان' : 'Exam'}</option>
@@ -477,59 +487,61 @@ export const CalendarView: React.FC<{ locale: Locale }> = ({ locale }) => {
                               <option value="personal">{isAr ? 'موعد شخصي' : 'Personal'}</option>
                             </select>
                           </div>
-                          <div>
-                            <label htmlFor={`edit-cal-date-${ev.id}`} className="block text-xs font-semibold mb-1">{isAr ? 'التاريخ' : 'Date'}</label>
+                          <div className="col-12 col-sm-6 col-lg-3">
+                            <label htmlFor={`edit-cal-date-${ev.id}`} className="form-label small fw-semibold mb-1">{isAr ? 'التاريخ' : 'Date'}</label>
                             <input
                               id={`edit-cal-date-${ev.id}`}
                               type="date"
                               required
                               value={editDateStr}
                               onChange={(e) => setEditDateStr(e.target.value)}
-                              className="w-full px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] text-xs font-tabular bg-white"
+                              className="masar-input font-tabular"
                             />
                           </div>
-                          <div className="grid grid-cols-2 gap-2">
-                            <div>
-                              <label htmlFor={`edit-cal-start-${ev.id}`} className="block text-xs font-semibold mb-1">{isAr ? 'من' : 'Start'}</label>
-                              <input
-                                id={`edit-cal-start-${ev.id}`}
-                                type="time"
-                                value={editStartTime}
-                                onChange={(e) => setEditStartTime(e.target.value)}
-                                className="w-full px-2 py-1.5 rounded-lg border border-[#CBD5E1] text-xs font-tabular bg-white"
-                              />
-                            </div>
-                            <div>
-                              <label htmlFor={`edit-cal-end-${ev.id}`} className="block text-xs font-semibold mb-1">{isAr ? 'إلى' : 'End'}</label>
-                              <input
-                                id={`edit-cal-end-${ev.id}`}
-                                type="time"
-                                value={editEndTime}
-                                onChange={(e) => setEditEndTime(e.target.value)}
-                                className="w-full px-2 py-1.5 rounded-lg border border-[#CBD5E1] text-xs font-tabular bg-white"
-                              />
+                          <div className="col-12 col-sm-6 col-lg-3">
+                            <div className="row g-2">
+                              <div className="col-6">
+                                <label htmlFor={`edit-cal-start-${ev.id}`} className="form-label small fw-semibold mb-1">{isAr ? 'من' : 'Start'}</label>
+                                <input
+                                  id={`edit-cal-start-${ev.id}`}
+                                  type="time"
+                                  value={editStartTime}
+                                  onChange={(e) => setEditStartTime(e.target.value)}
+                                  className="masar-input font-tabular"
+                                />
+                              </div>
+                              <div className="col-6">
+                                <label htmlFor={`edit-cal-end-${ev.id}`} className="form-label small fw-semibold mb-1">{isAr ? 'إلى' : 'End'}</label>
+                                <input
+                                  id={`edit-cal-end-${ev.id}`}
+                                  type="time"
+                                  value={editEndTime}
+                                  onChange={(e) => setEditEndTime(e.target.value)}
+                                  className="masar-input font-tabular"
+                                />
+                              </div>
                             </div>
                           </div>
-                          <div>
-                            <label htmlFor={`edit-cal-prio-${ev.id}`} className="block text-xs font-semibold mb-1">{isAr ? 'الأولوية' : 'Priority'}</label>
+                          <div className="col-12 col-sm-6 col-lg-3">
+                            <label htmlFor={`edit-cal-prio-${ev.id}`} className="form-label small fw-semibold mb-1">{isAr ? 'الأولوية' : 'Priority'}</label>
                             <select
                               id={`edit-cal-prio-${ev.id}`}
                               value={editPriority}
                               onChange={(e) => setEditPriority(e.target.value as 'low' | 'medium' | 'high')}
-                              className="w-full px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] text-xs bg-white"
+                              className="masar-select"
                             >
                               <option value="low">{isAr ? 'منخفضة' : 'Low'}</option>
                               <option value="medium">{isAr ? 'متوسطة' : 'Medium'}</option>
                               <option value="high">{isAr ? 'عالية' : 'High'}</option>
                             </select>
                           </div>
-                          <div>
-                            <label htmlFor={`edit-cal-rec-${ev.id}`} className="block text-xs font-semibold mb-1">{isAr ? 'التكرار' : 'Recurrence'}</label>
+                          <div className="col-12 col-sm-6 col-lg-3">
+                            <label htmlFor={`edit-cal-rec-${ev.id}`} className="form-label small fw-semibold mb-1">{isAr ? 'التكرار' : 'Recurrence'}</label>
                             <select
                               id={`edit-cal-rec-${ev.id}`}
                               value={editRecurrence}
                               onChange={(e) => setEditRecurrence(e.target.value as CalendarEvent['recurrence_rule'])}
-                              className="w-full px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] text-xs bg-white"
+                              className="masar-select"
                             >
                               <option value="none">{isAr ? 'بدون تكرار' : 'None'}</option>
                               <option value="daily">{isAr ? 'يومي' : 'Daily'}</option>
@@ -537,13 +549,13 @@ export const CalendarView: React.FC<{ locale: Locale }> = ({ locale }) => {
                               <option value="monthly">{isAr ? 'شهري' : 'Monthly'}</option>
                             </select>
                           </div>
-                          <div>
-                            <label htmlFor={`edit-cal-rem-${ev.id}`} className="block text-xs font-semibold mb-1">{isAr ? 'التذكير' : 'Reminder'}</label>
+                          <div className="col-12 col-sm-6 col-lg-3">
+                            <label htmlFor={`edit-cal-rem-${ev.id}`} className="form-label small fw-semibold mb-1">{isAr ? 'التذكير' : 'Reminder'}</label>
                             <select
                               id={`edit-cal-rem-${ev.id}`}
                               value={editReminderMinutes}
                               onChange={(e) => setEditReminderMinutes(e.target.value)}
-                              className="w-full px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] text-xs bg-white"
+                              className="masar-select"
                             >
                               <option value="15">{isAr ? 'قبل 15 دقيقة' : '15 min before'}</option>
                               <option value="30">{isAr ? 'قبل 30 دقيقة' : '30 min before'}</option>
@@ -551,31 +563,26 @@ export const CalendarView: React.FC<{ locale: Locale }> = ({ locale }) => {
                               <option value="-1">{isAr ? 'بدون تذكير' : 'Off'}</option>
                             </select>
                           </div>
-                          <div className="flex items-end gap-2">
-                            <button
-                              type="submit"
-                              disabled={savingEdit}
-                              className="px-3.5 py-2 rounded-lg bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF] min-h-[36px]"
-                            >
+                          <div className="col-12 col-sm-6 col-lg-3 d-flex align-items-end gap-2">
+                            <button type="submit" disabled={savingEdit} className="btn-masar-primary">
                               {savingEdit ? (isAr ? 'حفظ...' : 'Saving...') : isAr ? 'حفظ التعديل' : 'Save'}
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => setEditingId(null)}
-                              className="px-3.5 py-2 rounded-lg border border-[#CBD5E1] bg-white text-xs font-semibold text-[#475569] min-h-[36px]"
-                            >
+                            <button type="button" onClick={() => setEditingId(null)} className="btn-masar-outline">
                               {isAr ? 'إلغاء' : 'Cancel'}
                             </button>
                           </div>
                         </div>
                       </form>
                     ) : (
-                      <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
                         <div className="min-w-0">
-                          <div className={`text-sm font-semibold ${ev.completed_at ? 'line-through text-[#475569]' : 'text-[#0F172A]'}`}>
+                          <div
+                            className={`small ${ev.completed_at ? 'text-decoration-line-through' : 'fw-semibold'}`}
+                            style={{ color: ev.completed_at ? '#475569' : '#0F172A' }}
+                          >
                             {ev.title}
                           </div>
-                          <div className="text-xs text-[#475569] mt-1 flex flex-wrap items-center gap-1.5">
+                          <div className="small mt-1 d-flex flex-wrap align-items-center gap-2" style={{ color: '#475569' }}>
                             <span className="font-tabular">{ev.local_date ?? (ev.start_at || ev.due_at || '').slice(0, 10)}</span>
                             {timeDisplay && (
                               <>
@@ -586,7 +593,7 @@ export const CalendarView: React.FC<{ locale: Locale }> = ({ locale }) => {
                             <span aria-hidden="true">·</span>
                             <span>{translateEnum('eventType', ev.event_type, locale)}</span>
                             <span aria-hidden="true">·</span>
-                            <span className={ev.priority === 'high' ? 'text-[#B91C1C] font-semibold' : ''}>
+                            <span style={ev.priority === 'high' ? { color: '#B91C1C', fontWeight: 600 } : undefined}>
                               {translateEnum('priority', ev.priority, locale)}
                             </span>
                             {ev.recurrence_rule !== 'none' && (
@@ -597,14 +604,10 @@ export const CalendarView: React.FC<{ locale: Locale }> = ({ locale }) => {
                             )}
                           </div>
                         </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
+                        <div className="d-flex align-items-center gap-2 flex-shrink-0">
                           {!ev.completed_at && (
-                            <button
-                              type="button"
-                              onClick={() => void handleComplete(ev.id)}
-                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 min-h-[44px] sm:min-h-[36px] rounded-xl bg-[#0F766E] text-white text-xs font-semibold hover:bg-[#115E59]"
-                            >
-                              <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                            <button type="button" onClick={() => void handleComplete(ev.id)} className="btn-masar-teal">
+                              <Check size={14} aria-hidden="true" />
                               <span>{isAr ? 'إنجاز (+10 XP)' : 'Complete (+10 XP)'}</span>
                             </button>
                           )}
@@ -612,17 +615,19 @@ export const CalendarView: React.FC<{ locale: Locale }> = ({ locale }) => {
                             type="button"
                             onClick={() => openEditEvent(ev)}
                             aria-label={`${isAr ? 'تعديل' : 'Edit'} ${ev.title}`}
-                            className="p-2 rounded-xl text-[#475569] hover:bg-[#F1F5F9] min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] inline-flex items-center justify-center"
+                            className="btn-masar-outline p-1"
+                            style={{ minWidth: 36, minHeight: 36 }}
                           >
-                            <Pencil className="w-4 h-4" />
+                            <Pencil size={15} />
                           </button>
                           <button
                             type="button"
                             onClick={() => void handleDelete(ev.id)}
                             aria-label={`${isAr ? 'حذف' : 'Delete'} ${ev.title}`}
-                            className="p-2 rounded-xl text-[#B91C1C] hover:bg-red-50 min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] inline-flex items-center justify-center"
+                            className="btn-masar-danger-outline p-1"
+                            style={{ minWidth: 36, minHeight: 36 }}
                           >
-                            <Trash2 className="w-4 h-4" />
+                            <Trash2 size={15} />
                           </button>
                         </div>
                       </div>

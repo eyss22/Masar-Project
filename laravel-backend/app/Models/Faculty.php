@@ -18,12 +18,17 @@ class Faculty extends Model
         'name_ar',
         'name_en',
         'slug',
+        'verification_status',
+        'source_name',
+        'source_url',
+        'verified_at',
         'is_active',
         'status',
     ];
 
     protected $casts = [
         'is_active' => 'boolean',
+        'verified_at' => 'datetime',
     ];
 
     public function university(): BelongsTo

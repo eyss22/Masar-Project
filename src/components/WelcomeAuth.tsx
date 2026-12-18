@@ -242,18 +242,13 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
       ];
 
   const capabilityIcons = [
-    <GraduationCap key="plan" className="w-5 h-5 text-[#1D4ED8]" aria-hidden="true" />,
-    <Calculator key="gpa" className="w-5 h-5 text-[#0F766E]" aria-hidden="true" />,
-    <Calendar key="cal" className="w-5 h-5 text-[#1D4ED8]" aria-hidden="true" />,
-    <Flame key="daily" className="w-5 h-5 text-[#B45309]" aria-hidden="true" />,
+    <GraduationCap key="plan" size={20} style={{ color: '#1D4ED8' }} aria-hidden="true" />,
+    <Calculator key="gpa" size={20} style={{ color: '#0F766E' }} aria-hidden="true" />,
+    <Calendar key="cal" size={20} style={{ color: '#1D4ED8' }} aria-hidden="true" />,
+    <Flame key="daily" size={20} style={{ color: '#B45309' }} aria-hidden="true" />,
   ];
 
-  const capabilityIconBgs = [
-    'bg-[#EFF6FF]',
-    'bg-[#ECFDF5]',
-    'bg-[#EFF6FF]',
-    'bg-[#FFFBEB]',
-  ];
+  const capabilityIconBgs = ['#EFF6FF', '#ECFDF5', '#EFF6FF', '#FFFBEB'];
 
   const authCompanionMood = errorMsg
     ? 'alert'
@@ -264,64 +259,66 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
   return (
     <div
       dir={isRtl ? 'rtl' : 'ltr'}
-      className="min-h-screen bg-[#F6F9FC] text-[#152033] flex flex-col selection:bg-[#1D4ED8]/15 selection:text-[#1E40AF]"
+      className="min-vh-100 d-flex flex-column"
       style={{
-        backgroundImage:
-          'radial-gradient(ellipse 85% 44% at 50% -6%, rgba(29, 78, 216, 0.055), transparent 72%)',
+        backgroundColor: '#F6F9FC',
+        color: '#152033',
+        backgroundImage: 'radial-gradient(ellipse 85% 44% at 50% -6%, rgba(29, 78, 216, 0.055), transparent 72%)',
       }}
     >
-      <a
-        href="#welcome-main"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-50 focus:px-4 focus:py-2.5 focus:rounded-lg focus:bg-[#1D4ED8] focus:text-white focus:text-xs focus:font-semibold"
-      >
+      <a href="#welcome-main" className="masar-skip-link">
         {isAr ? 'تخطي إلى المحتوى الرئيسي' : 'Skip to main content'}
       </a>
 
       {/* Clean 3-Zone Educational Top Bar */}
-      <header className="bg-[#F6F9FC]/90 backdrop-blur-md border-b border-[#DCE6F2] sticky top-0 z-30">
-        <div className="max-w-6xl mx-auto px-4 lg:px-8 h-16 flex items-center justify-between gap-8">
+      <header className="masar-topbar sticky-top" style={{ height: '4rem' }}>
+        <div className="container-xl h-100 px-3 px-lg-4 d-flex align-items-center justify-content-between gap-4">
           <button
             type="button"
             onClick={() => {
               setScreen('welcome');
               setErrorMsg(null);
             }}
-            className="flex items-center gap-2.5 text-base font-bold tracking-tight text-[#152033] whitespace-nowrap shrink-0 min-h-[44px]"
+            className="btn btn-link text-decoration-none p-0 d-flex align-items-center gap-2 fw-bold fs-6 text-nowrap flex-shrink-0"
+            style={{ color: '#152033', minHeight: 44 }}
           >
             <MasarBrandMark size={28} />
             <span>{strings.brandFull}</span>
           </button>
 
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-[#475569]">
+          <nav className="d-none d-md-flex align-items-center gap-4 small fw-medium" style={{ color: '#475569' }}>
             <button
               type="button"
               onClick={() => setScreen('welcome')}
-              className="hover:text-[#1D4ED8] hover:underline underline-offset-4 whitespace-nowrap shrink-0 min-h-[44px]"
+              className="btn btn-link text-decoration-none p-0 small fw-medium text-nowrap"
+              style={{ color: '#475569', minHeight: 44 }}
             >
               {isAr ? 'نظرة عامة' : 'Overview'}
             </button>
             <a
               href="#capabilities-heading"
               onClick={() => setScreen('welcome')}
-              className="hover:text-[#1D4ED8] hover:underline underline-offset-4 whitespace-nowrap shrink-0 min-h-[44px] flex items-center"
+              className="text-decoration-none small fw-medium text-nowrap d-flex align-items-center"
+              style={{ color: '#475569', minHeight: 44 }}
             >
               {isAr ? 'الأدوات التعليمية' : 'Learning Tools'}
             </a>
             <button
               type="button"
               onClick={onToggleLocale}
-              className="flex items-center gap-1.5 hover:text-[#1D4ED8] whitespace-nowrap shrink-0 min-h-[44px]"
+              className="btn btn-link text-decoration-none p-0 d-flex align-items-center gap-1 small fw-medium text-nowrap"
+              style={{ color: '#475569', minHeight: 44 }}
             >
-              <Languages className="w-4 h-4 shrink-0" />
+              <Languages size={16} className="flex-shrink-0" />
               <span>{strings.switchLang}</span>
             </button>
           </nav>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="d-flex align-items-center gap-2 flex-shrink-0">
             <button
               type="button"
               onClick={onToggleLocale}
-              className="md:hidden px-3 py-2 rounded-xl border border-[#DCE6F2] bg-white text-xs font-semibold text-[#152033] whitespace-nowrap min-h-[44px]"
+              className="btn-masar-outline d-md-none masar-touch-btn"
             >
               {strings.switchLang}
             </button>
@@ -331,7 +328,7 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
                 setScreen('login');
                 setErrorMsg(null);
               }}
-              className="px-4 py-2 rounded-xl bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF] whitespace-nowrap shrink-0 min-h-[44px]"
+              className="btn-masar-primary masar-touch-btn text-nowrap"
             >
               {strings.login}
             </button>
@@ -340,35 +337,36 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
       </header>
 
       {/* Main Content */}
-      <main id="welcome-main" tabIndex={-1} className="flex-1 max-w-6xl w-full mx-auto px-4 lg:px-8 py-12 lg:py-20 focus:outline-none">
+      <main id="welcome-main" tabIndex={-1} className="flex-grow-1 container-xl py-5 px-3 px-lg-4">
         {screen === 'welcome' ? (
-          <div className="space-y-24 lg:space-y-28">
+          <div className="d-flex flex-column gap-5 py-lg-4">
             {/* Educational Hero + Unified «رفيق مسار» Preview Card */}
-            <section className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-center">
-              <div className="lg:col-span-6 space-y-6">
-                <div className="text-xs font-semibold text-[#0F766E] tracking-wide">
+            <section className="row g-4 g-lg-5 align-items-center">
+              <div className="col-12 col-lg-6 d-flex flex-column gap-3">
+                <div className="small fw-semibold" style={{ color: '#0F766E' }}>
                   {isAr ? 'دبلوم · بكالوريوس · ماجستير · مساحة تعليمية ذكية' : 'Diploma · Bachelor · Master · Personal Study Hub'}
                 </div>
 
-                <h1 className="text-[clamp(2.05rem,3.4vw,2.95rem)] font-bold text-[#152033] leading-[1.3] tracking-tight text-balance">
+                <h1 className="fw-bold mb-0" style={{ fontSize: 'clamp(2.05rem, 3.4vw, 2.95rem)', color: '#152033', lineHeight: 1.3 }}>
                   {strings.tagline}
                 </h1>
 
-                <p className="text-base text-[#475569] leading-[1.8] max-w-lg">
+                <p className="fs-6 mb-0" style={{ color: '#475569', lineHeight: 1.8, maxWidth: '32rem' }}>
                   {strings.heroSubtitle}
                 </p>
 
-                <div className="flex flex-wrap items-center gap-3.5 pt-1">
+                <div className="d-flex flex-wrap align-items-center gap-3 pt-1">
                   <button
                     type="button"
                     onClick={() => {
                       setScreen('register');
                       setErrorMsg(null);
                     }}
-                    className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#1D4ED8] text-white text-sm font-semibold hover:bg-[#1E40AF] shadow-[0_8px_22px_-10px_rgba(29,78,216,0.5)] whitespace-nowrap min-h-[44px]"
+                    className="btn-masar-primary px-4 py-2 fs-6"
+                    style={{ minHeight: 46, boxShadow: '0 8px 22px -10px rgba(29,78,216,0.5)' }}
                   >
                     <span>{strings.register}</span>
-                    <ArrowNext className="w-4 h-4 shrink-0" />
+                    <ArrowNext size={16} className="flex-shrink-0" />
                   </button>
                   <button
                     type="button"
@@ -376,33 +374,41 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
                       setScreen('login');
                       setErrorMsg(null);
                     }}
-                    className="px-5 py-3 rounded-xl bg-white border border-[#DCE6F2] text-[#152033] text-sm font-semibold hover:bg-[#EEF4FB] whitespace-nowrap min-h-[44px]"
+                    className="btn-masar-outline px-4 py-2 fs-6"
+                    style={{ minHeight: 46 }}
                   >
                     {strings.login}
                   </button>
                 </div>
 
-                <div className="pt-5 border-t border-[#DCE6F2] flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[#475569]">
-                  <span className="font-semibold text-[#152033]">
+                <div className="pt-3 border-top d-flex flex-wrap align-items-center gap-3 small" style={{ color: '#475569', borderColor: '#DCE6F2' }}>
+                  <span className="fw-semibold" style={{ color: '#152033' }}>
                     {isAr ? 'خطط دراسية مرنة' : 'Flexible study plans'}
                   </span>
-                  <span aria-hidden="true" className="text-[#475569]">·</span>
+                  <span aria-hidden="true">·</span>
                   <span>{isAr ? 'حاسبة معدل مرجّحة' : 'Credit-weighted GPA'}</span>
-                  <span aria-hidden="true" className="text-[#475569]">·</span>
+                  <span aria-hidden="true">·</span>
                   <span>{isAr ? 'عربي RTL وإنجليزي LTR' : 'Arabic RTL & English LTR'}</span>
                 </div>
               </div>
 
               {/* Unified Educational Companion & Study Snapshot Card */}
-              <div className="lg:col-span-6">
+              <div className="col-12 col-lg-6">
                 <div
                   aria-label={isAr ? 'نموذج حي من مساحة الطالب في مسار' : 'Preview of MASAR student ledger'}
-                  className="bg-white border border-[#DCE6F2] rounded-2xl overflow-hidden shadow-[0_18px_45px_-28px_rgba(29,78,216,0.14)]"
+                  className="bg-white border rounded-4 overflow-hidden"
+                  style={{ borderColor: '#DCE6F2', boxShadow: '0 18px 45px -28px rgba(29,78,216,0.14)' }}
                 >
                   {/* Integrated Rafiq Header Strip */}
-                  <div className="px-6 py-4 bg-[#EEF4FB]/85 border-b border-[#DCE6F2] flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-3.5 min-w-0">
-                      <div className="shrink-0 w-12 h-12 rounded-xl bg-white border border-[#DCE6F2] flex items-center justify-center">
+                  <div
+                    className="px-4 py-3 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-3"
+                    style={{ backgroundColor: 'rgba(238, 244, 251, 0.85)', borderColor: '#DCE6F2' }}
+                  >
+                    <div className="d-flex align-items-center gap-3 min-w-0">
+                      <div
+                        className="flex-shrink-0 rounded-3 bg-white border d-flex align-items-center justify-content-center"
+                        style={{ width: 48, height: 48, borderColor: '#DCE6F2' }}
+                      >
                         <MasarCompanion
                           mood="welcome"
                           size={42}
@@ -410,22 +416,22 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
                         />
                       </div>
                       <div className="min-w-0">
-                        <div className="text-xs font-semibold text-[#1D4ED8]">
+                        <div className="small fw-semibold" style={{ color: '#1D4ED8' }}>
                           {isAr ? 'رفيق مسار · مساحتك التعليمية' : 'Rafiq MASAR · Learning Hub'}
                         </div>
-                        <div className="text-sm font-bold text-[#152033]">
+                        <div className="small fw-bold" style={{ color: '#152033' }}>
                           {isAr ? 'نظم المعلومات الإدارية · الفصل الأول 2026' : 'Management Information Systems · Fall 2026'}
                         </div>
                       </div>
                     </div>
-                    <span className="text-xs font-semibold font-tabular text-[#475569] shrink-0">
+                    <span className="small fw-semibold font-tabular flex-shrink-0" style={{ color: '#475569' }}>
                       {isAr ? '65 / 130 ساعة' : '65 / 130 hrs'}
                     </span>
                   </div>
 
                   {/* Balanced Progress Ring + Educational Metrics */}
-                  <div className="p-6 border-b border-[#EBF1F7] grid grid-cols-1 sm:grid-cols-12 gap-5 items-center">
-                    <div className="sm:col-span-8">
+                  <div className="p-4 border-bottom row g-3 align-items-center m-0" style={{ borderColor: '#EBF1F7' }}>
+                    <div className="col-12 col-sm-8">
                       <CreditProgressDonut
                         locale={locale}
                         actualCredits={65}
@@ -433,35 +439,41 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
                         targetCredits={130}
                       />
                     </div>
-                    <div className="sm:col-span-4 sm:border-s sm:border-[#EBF1F7] sm:ps-5 space-y-4">
+                    <div className="col-12 col-sm-4 d-flex flex-column gap-3">
                       <div>
-                        <div className="text-xs text-[#475569] mb-0.5">{isAr ? 'المعدل التراكمي' : 'Weighted GPA'}</div>
-                        <div className="text-2xl font-bold font-tabular text-[#0F766E]">83.04%</div>
+                        <div className="small mb-1" style={{ color: '#475569' }}>{isAr ? 'المعدل التراكمي' : 'Weighted GPA'}</div>
+                        <div className="fs-4 fw-bold font-tabular" style={{ color: '#0F766E' }}>83.04%</div>
                       </div>
-                      <div className="pt-3 border-t border-[#F1F5F9]">
-                        <div className="text-xs text-[#475569] mb-0.5">{isAr ? 'الاستمرارية' : 'Study Streak'}</div>
-                        <div className="text-base font-bold font-tabular text-[#152033]">
-                          <span dir="ltr" className="inline-block">60 XP · 3/d</span>
+                      <div className="pt-2 border-top" style={{ borderColor: '#F1F5F9' }}>
+                        <div className="small mb-1" style={{ color: '#475569' }}>{isAr ? 'الاستمرارية' : 'Study Streak'}</div>
+                        <div className="fs-6 fw-bold font-tabular" style={{ color: '#152033' }}>
+                          <span dir="ltr" className="d-inline-block">60 XP · 3/d</span>
                         </div>
                       </div>
                     </div>
                   </div>
 
                   {/* Airy Course Ledger Preview */}
-                  <div className="px-6 py-5">
-                    <div className="text-xs font-semibold text-[#475569] mb-3">
+                  <div className="px-4 py-3">
+                    <div className="small fw-semibold mb-2" style={{ color: '#475569' }}>
                       {isAr ? 'مقررات الفصل الحالي في الخطة' : 'Active Semester Course Ledger'}
                     </div>
-                    <div className="divide-y divide-[#F1F5F9]">
-                      {sampleTermCourses.map((c) => (
-                        <div key={c.code} className="py-2.5 flex items-center justify-between gap-3 text-xs">
-                          <div className="flex items-center gap-3 min-w-0">
-                            <span className="font-code text-[#1D4ED8] font-semibold shrink-0">{c.code}</span>
-                            <span className="font-medium text-[#152033] truncate">{c.name}</span>
+                    <div className="d-flex flex-column">
+                      {sampleTermCourses.map((c, idx) => (
+                        <div
+                          key={c.code}
+                          className={`py-2 d-flex align-items-center justify-content-between gap-3 small ${
+                            idx > 0 ? 'border-top' : ''
+                          }`}
+                          style={{ borderColor: '#F1F5F9' }}
+                        >
+                          <div className="d-flex align-items-center gap-3 min-w-0">
+                            <span className="font-code fw-semibold flex-shrink-0" style={{ color: '#1D4ED8' }}>{c.code}</span>
+                            <span className="fw-medium text-truncate" style={{ color: '#152033' }}>{c.name}</span>
                           </div>
-                          <div className="flex items-center gap-4 font-tabular text-[#475569] shrink-0">
+                          <div className="d-flex align-items-center gap-3 font-tabular flex-shrink-0" style={{ color: '#475569' }}>
                             <span>{c.hrs}h</span>
-                            <span className="font-semibold text-[#152033] min-w-[36px] text-end">{c.grade}</span>
+                            <span className="fw-semibold text-end" style={{ color: '#152033', minWidth: 36 }}>{c.grade}</span>
                           </div>
                         </div>
                       ))}
@@ -469,73 +481,85 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
                   </div>
 
                   {/* Calm Academic Footer Strip */}
-                  <div className="px-6 py-3 bg-[#F8FBFF] border-t border-[#EBF1F7] flex items-center justify-between text-xs text-[#475569]">
+                  <div
+                    className="px-4 py-2 border-top d-flex align-items-center justify-content-between small"
+                    style={{ backgroundColor: '#F8FBFF', borderColor: '#EBF1F7', color: '#475569' }}
+                  >
                     <span>{isAr ? 'الموعد القادم: مراجعة امتحان نصفي' : 'Next Event: Midterm Exam Review'}</span>
-                    <span className="font-tabular font-semibold text-[#0F766E]">2026-12-05</span>
+                    <span className="font-tabular fw-semibold" style={{ color: '#0F766E' }}>2026-12-05</span>
                   </div>
                 </div>
               </div>
             </section>
 
             {/* Serene 2x2 Educational Capabilities Cards */}
-            <section aria-labelledby="capabilities-heading" className="space-y-8">
-              <div className="max-w-2xl">
-                <h2 id="capabilities-heading" className="scroll-mt-20 text-2xl lg:text-[1.75rem] font-bold text-[#152033] leading-snug">
+            <section aria-labelledby="capabilities-heading" className="d-flex flex-column gap-4 pt-3">
+              <div style={{ maxWidth: '42rem' }}>
+                <h2 id="capabilities-heading" className="h3 fw-bold mb-2" style={{ color: '#152033' }}>
                   {isAr ? 'أدوات مترابطة لرحلتك الجامعية دون تعقيد' : 'Connected academic tools built for student clarity'}
                 </h2>
-                <p className="text-sm text-[#475569] mt-2 leading-relaxed">
+                <p className="small mb-0" style={{ color: '#475569', lineHeight: 1.7 }}>
                   {isAr
                     ? 'تعمل كمفكرة ومرجع شخصي هادئ للطالب — وتمنحك صورة واضحة دون استبدال الأنظمة الجامعية الرسمية.'
                     : 'Designed as your calm personal academic ledger without replacing official university systems.'}
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5 lg:gap-6">
+              <div className="row g-4">
                 {capabilityRows.map((row, idx) => (
-                  <article
-                    key={row.idx}
-                    className="bg-white border border-[#DCE6F2] rounded-2xl p-6 lg:p-7 flex flex-col justify-between gap-4 shadow-[0_6px_24px_-18px_rgba(29,78,216,0.08)]"
-                  >
-                    <div className="space-y-3">
-                      <div className="flex items-center gap-3.5">
-                        <span className={`w-10 h-10 rounded-xl ${capabilityIconBgs[idx]} flex items-center justify-center shrink-0`}>
-                          {capabilityIcons[idx]}
-                        </span>
-                        <h3 className="text-base lg:text-lg font-bold text-[#152033] leading-snug">{row.title}</h3>
+                  <div key={row.idx} className="col-12 col-md-6 d-flex">
+                    <article
+                      className="bg-white border rounded-4 p-4 d-flex flex-column justify-content-between gap-3 w-100"
+                      style={{ borderColor: '#DCE6F2', boxShadow: '0 6px 24px -18px rgba(29,78,216,0.08)' }}
+                    >
+                      <div className="d-flex flex-column gap-2">
+                        <div className="d-flex align-items-center gap-3">
+                          <span
+                            className="rounded-3 d-flex align-items-center justify-content-center flex-shrink-0"
+                            style={{ width: 40, height: 40, backgroundColor: capabilityIconBgs[idx] }}
+                          >
+                            {capabilityIcons[idx]}
+                          </span>
+                          <h3 className="h6 fw-bold mb-0" style={{ color: '#152033' }}>{row.title}</h3>
+                        </div>
+                        <p className="small mb-0" style={{ color: '#475569', lineHeight: 1.75 }}>{row.body}</p>
                       </div>
-                      <p className="text-sm text-[#475569] leading-[1.75]">{row.body}</p>
-                    </div>
-                    <div className="pt-3 border-t border-[#F1F5F9] text-xs font-medium text-[#475569]">
-                      {row.meta}
-                    </div>
-                  </article>
+                      <div className="pt-3 border-top small fw-medium" style={{ borderColor: '#F1F5F9', color: '#475569' }}>
+                        {row.meta}
+                      </div>
+                    </article>
+                  </div>
                 ))}
               </div>
             </section>
 
-            {/* Clean Academic Launch CTA (No Payment/Pricing) */}
-            <section className="bg-[#EEF4FB] border border-[#D4E2F4] rounded-2xl p-7 lg:p-10 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
-              <div className="max-w-xl">
-                <div className="text-xs font-semibold text-[#1D4ED8] mb-2">
+            {/* Clean Academic Launch CTA */}
+            <section
+              className="border rounded-4 p-4 p-lg-5 d-flex flex-column flex-lg-row align-items-start align-items-lg-center justify-content-between gap-4"
+              style={{ backgroundColor: '#EEF4FB', borderColor: '#D4E2F4' }}
+            >
+              <div style={{ maxWidth: '36rem' }}>
+                <div className="small fw-semibold mb-2" style={{ color: '#1D4ED8' }}>
                   {isAr ? 'ابدأ رحلتك الدراسية المنظمة' : 'Start Your Organized Academic Journey'}
                 </div>
-                <h2 className="text-xl lg:text-2xl font-bold text-[#152033] leading-snug">
+                <h2 className="h4 fw-bold mb-2" style={{ color: '#152033' }}>
                   {isAr ? 'أنشئ مساحتك الدراسية ورتّب مقرراتك ومعدلك في دقائق' : 'Set up your study workspace, courses, and GPA in minutes'}
                 </h2>
-                <p className="text-sm text-[#475569] mt-2.5 leading-[1.75]">
+                <p className="small mb-0" style={{ color: '#475569', lineHeight: 1.75 }}>
                   {isAr
                     ? 'اختر تخصصك أو أضف مقرراتك بحرية، وتابع تقدمك ومكتبتك التعليمية وجدولك الأسبوعي من مكان واحد.'
                     : 'Choose your program or customize courses freely, and track your progress, library, and schedule from one place.'}
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-3 shrink-0">
+              <div className="d-flex flex-wrap align-items-center gap-3 flex-shrink-0">
                 <button
                   type="button"
                   onClick={() => {
                     setScreen('register');
                     setErrorMsg(null);
                   }}
-                  className="px-6 py-3 rounded-xl bg-[#1D4ED8] text-white text-sm font-semibold hover:bg-[#1E40AF] shadow-[0_8px_22px_-10px_rgba(29,78,216,0.45)] whitespace-nowrap min-h-[44px]"
+                  className="btn-masar-primary px-4 py-2 fs-6"
+                  style={{ minHeight: 46, boxShadow: '0 8px 22px -10px rgba(29,78,216,0.45)' }}
                 >
                   {strings.register}
                 </button>
@@ -543,12 +567,15 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
             </section>
           </div>
         ) : (
-          <div className="max-w-md mx-auto bg-white border border-[#DCE6F2] rounded-2xl p-6 lg:p-8 shadow-[0_14px_40px_-24px_rgba(29,78,216,0.14)]">
-            <div className="flex items-center justify-between gap-3 mb-6">
-              <div className="flex items-center gap-3 min-w-0">
+          <div
+            className="mx-auto bg-white border rounded-4 p-4 p-lg-4"
+            style={{ maxWidth: 440, borderColor: '#DCE6F2', boxShadow: '0 14px 40px -24px rgba(29,78,216,0.14)' }}
+          >
+            <div className="d-flex align-items-center justify-content-between gap-3 mb-4">
+              <div className="d-flex align-items-center gap-3 min-w-0">
                 <MasarBrandMark size={34} />
                 <div className="min-w-0">
-                  <h1 className="text-xl font-bold text-[#152033]">
+                  <h1 className="h5 fw-bold mb-0" style={{ color: '#152033' }}>
                     {screen === 'login' && strings.login}
                     {screen === 'register' && strings.register}
                     {screen === 'forgot' && strings.forgotPassword}
@@ -556,7 +583,7 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
                     {screen === 'verify' && strings.verifyEmail}
                     {screen === 'setupAdmin' && (isAr ? 'إعداد المشرف العام الأول' : 'Initial Super Admin Setup')}
                   </h1>
-                  <p className="text-xs text-[#475569]">{strings.brandFull}</p>
+                  <p className="small mb-0" style={{ color: '#475569' }}>{strings.brandFull}</p>
                 </div>
               </div>
               <MasarCompanion
@@ -567,13 +594,13 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
               />
             </div>
 
-            {errorMsg && <div className="mb-4"><SubtleBanner tone="error">{errorMsg}</SubtleBanner></div>}
-            {infoMsg && <div className="mb-4"><SubtleBanner tone="success">{infoMsg}</SubtleBanner></div>}
+            {errorMsg && <div className="mb-3"><SubtleBanner tone="error">{errorMsg}</SubtleBanner></div>}
+            {infoMsg && <div className="mb-3"><SubtleBanner tone="success">{infoMsg}</SubtleBanner></div>}
 
             {screen === 'login' && (
-              <form onSubmit={handleLogin} className="space-y-4">
+              <form onSubmit={handleLogin} className="d-flex flex-column gap-3">
                 <div>
-                  <label htmlFor="login-email" className="block text-sm font-semibold mb-1.5 text-[#152033]">
+                  <label htmlFor="login-email" className="form-label small fw-semibold" style={{ color: '#152033' }}>
                     {strings.email}
                   </label>
                   <input
@@ -583,53 +610,60 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="name@university.edu"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm"
+                    className="masar-input"
                   />
                 </div>
                 <div>
-                  <label htmlFor="login-password" className="block text-sm font-semibold mb-1.5 text-[#152033]">
+                  <label htmlFor="login-password" className="form-label small fw-semibold" style={{ color: '#152033' }}>
                     {isAr ? 'كلمة المرور' : 'Password'}
                   </label>
-                  <div className="relative">
+                  <div className="position-relative">
                     <input
                       id="login-password"
                       type={showPass ? 'text' : 'password'}
                       required
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      className="w-full ps-3.5 pe-11 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm min-h-[44px]"
+                      className="masar-input pe-5"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPass((v) => !v)}
                       aria-label={showPass ? (isAr ? 'إخفاء كلمة المرور' : 'Hide password') : isAr ? 'إظهار كلمة المرور' : 'Show password'}
-                      className="absolute inset-y-0 end-0 text-[#475569] hover:text-[#152033] min-w-[44px] min-h-[44px] flex items-center justify-center"
+                      className="btn btn-link position-absolute top-0 bottom-0 end-0 d-flex align-items-center justify-content-center p-0"
+                      style={{ minWidth: 44, minHeight: 44, color: '#475569' }}
                     >
-                      {showPass ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
+                      {showPass ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
                     </button>
                   </div>
                 </div>
 
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="w-full py-2.5 min-h-[44px] rounded-xl bg-[#1D4ED8] text-white text-sm font-semibold hover:bg-[#1E40AF] disabled:bg-slate-300 disabled:text-slate-600 inline-flex items-center justify-center gap-2"
-                >
-                  {busy && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+                <button type="submit" disabled={busy} className="btn-masar-primary w-100 fs-6" style={{ minHeight: 44 }}>
+                  {busy && <Loader2 size={16} aria-hidden="true" />}
                   <span>{busy ? strings.loading : strings.login}</span>
                 </button>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-xs">
-                  <button type="button" onClick={() => setScreen('forgot')} className="text-[#1D4ED8] hover:underline min-h-[40px]">
+                <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-1 small">
+                  <button
+                    type="button"
+                    onClick={() => setScreen('forgot')}
+                    className="btn btn-link p-0 small text-decoration-none"
+                    style={{ color: '#1D4ED8', minHeight: 40 }}
+                  >
                     {strings.forgotPassword}
                   </button>
-                  <button type="button" onClick={() => setScreen('register')} className="text-[#152033] font-semibold hover:underline min-h-[40px]">
+                  <button
+                    type="button"
+                    onClick={() => setScreen('register')}
+                    className="btn btn-link p-0 small fw-semibold text-decoration-none"
+                    style={{ color: '#152033', minHeight: 40 }}
+                  >
                     {strings.register}
                   </button>
                 </div>
 
                 {needsAdminSetup && (
-                  <div className="pt-3 border-t border-[#E2E8F0] text-center">
+                  <div className="pt-3 border-top text-center" style={{ borderColor: '#E2E8F0' }}>
                     <button
                       type="button"
                       onClick={() => {
@@ -637,7 +671,8 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
                         setInfoMsg(null);
                         setScreen('setupAdmin');
                       }}
-                      className="text-xs font-semibold text-[#1D4ED8] hover:underline min-h-[40px]"
+                      className="btn btn-link p-0 small fw-semibold text-decoration-none"
+                      style={{ color: '#1D4ED8', minHeight: 40 }}
                     >
                       {isAr ? 'أول تشغيل: إعداد حساب المشرف العام' : 'First run: Set up initial Super Admin'}
                     </button>
@@ -647,9 +682,9 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
             )}
 
             {screen === 'register' && (
-              <form onSubmit={handleRegister} className="space-y-4">
+              <form onSubmit={handleRegister} className="d-flex flex-column gap-3">
                 <div>
-                  <label htmlFor="reg-name" className="block text-sm font-semibold mb-1.5 text-[#152033]">
+                  <label htmlFor="reg-name" className="form-label small fw-semibold" style={{ color: '#152033' }}>
                     {strings.fullName}
                   </label>
                   <input
@@ -659,14 +694,14 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
                     minLength={2}
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm"
+                    className="masar-input"
                   />
                 </div>
                 <div>
-                  <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <label htmlFor="reg-email" className="text-sm font-semibold text-[#152033]">
+                  <div className="d-flex align-items-center justify-content-between gap-2 mb-1">
+                    <label htmlFor="reg-email" className="form-label small fw-semibold mb-0" style={{ color: '#152033' }}>
                       {strings.email}{' '}
-                      <span className="text-xs font-normal text-[#64748B]">
+                      <span className="fw-normal" style={{ color: '#64748B', fontSize: '0.75rem' }}>
                         ({isAr ? 'اختياري' : 'Optional'})
                       </span>
                     </label>
@@ -677,7 +712,8 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
                         setSkipEmail(next);
                         if (next) setEmail('');
                       }}
-                      className="text-xs font-semibold text-[#1D4ED8] hover:underline"
+                      className="btn btn-link p-0 small fw-semibold text-decoration-none"
+                      style={{ color: '#1D4ED8' }}
                     >
                       {skipEmail
                         ? isAr
@@ -695,16 +731,14 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
                         : 'Email step skipped — a login ID will be generated automatically for your account.'}
                     </SubtleBanner>
                   ) : (
-                    <>
-                      <input
-                        id="reg-email"
-                        type="email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder={isAr ? 'اختياري — اتركه فارغًا للتخطي' : 'Optional — leave blank to skip'}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm"
-                      />
-                    </>
+                    <input
+                      id="reg-email"
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder={isAr ? 'اختياري — اتركه فارغًا للتخطي' : 'Optional — leave blank to skip'}
+                      className="masar-input"
+                    />
                   )}
                 </div>
                 <PasswordInputWithToggle
@@ -727,16 +761,17 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
                   autoComplete="new-password"
                 />
 
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="w-full py-2.5 min-h-[44px] rounded-xl bg-[#1D4ED8] text-white text-sm font-semibold hover:bg-[#1E40AF] disabled:bg-slate-300 disabled:text-slate-600 inline-flex items-center justify-center gap-2"
-                >
-                  {busy && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+                <button type="submit" disabled={busy} className="btn-masar-primary w-100 fs-6" style={{ minHeight: 44 }}>
+                  {busy && <Loader2 size={16} aria-hidden="true" />}
                   <span>{busy ? strings.loading : strings.register}</span>
                 </button>
-                <div className="text-center text-xs">
-                  <button type="button" onClick={() => setScreen('login')} className="text-[#1D4ED8] hover:underline min-h-[40px]">
+                <div className="text-center">
+                  <button
+                    type="button"
+                    onClick={() => setScreen('login')}
+                    className="btn btn-link p-0 small text-decoration-none"
+                    style={{ color: '#1D4ED8', minHeight: 40 }}
+                  >
                     {strings.backToLogin}
                   </button>
                 </div>
@@ -744,9 +779,9 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
             )}
 
             {screen === 'forgot' && (
-              <form onSubmit={handleForgot} className="space-y-4">
+              <form onSubmit={handleForgot} className="d-flex flex-column gap-3">
                 <div>
-                  <label htmlFor="forgot-email" className="block text-sm font-semibold mb-1.5 text-[#152033]">
+                  <label htmlFor="forgot-email" className="form-label small fw-semibold" style={{ color: '#152033' }}>
                     {strings.email}
                   </label>
                   <input
@@ -755,27 +790,28 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm"
+                    className="masar-input"
                   />
                 </div>
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="w-full py-2.5 min-h-[44px] rounded-xl bg-[#1D4ED8] text-white text-sm font-semibold hover:bg-[#1E40AF] disabled:bg-slate-300 disabled:text-slate-600 inline-flex items-center justify-center gap-2"
-                >
-                  {busy && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+                <button type="submit" disabled={busy} className="btn-masar-primary w-100 fs-6" style={{ minHeight: 44 }}>
+                  {busy && <Loader2 size={16} aria-hidden="true" />}
                   <span>{isAr ? 'إرسال رابط الاستعادة' : 'Send Reset Instructions'}</span>
                 </button>
-                <button type="button" onClick={() => setScreen('login')} className="w-full text-xs text-[#1D4ED8] hover:underline min-h-[40px]">
+                <button
+                  type="button"
+                  onClick={() => setScreen('login')}
+                  className="btn btn-link p-0 small text-decoration-none"
+                  style={{ color: '#1D4ED8', minHeight: 40 }}
+                >
                   {strings.backToLogin}
                 </button>
               </form>
             )}
 
             {screen === 'reset' && (
-              <form onSubmit={handleReset} className="space-y-4">
+              <form onSubmit={handleReset} className="d-flex flex-column gap-3">
                 <div>
-                  <label htmlFor="reset-token" className="block text-sm font-semibold mb-1.5 text-[#152033]">
+                  <label htmlFor="reset-token" className="form-label small fw-semibold" style={{ color: '#152033' }}>
                     {isAr ? 'رمز إعادة التعيين' : 'Reset Token'}
                   </label>
                   <input
@@ -784,7 +820,7 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
                     required
                     value={tokenInput}
                     onChange={(e) => setTokenInput(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm font-code"
+                    className="masar-input font-code"
                   />
                 </div>
                 <PasswordInputWithToggle
@@ -806,24 +842,25 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
                   minLength={8}
                   autoComplete="new-password"
                 />
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="w-full py-2.5 min-h-[44px] rounded-xl bg-[#1D4ED8] text-white text-sm font-semibold hover:bg-[#1E40AF] disabled:bg-slate-300 disabled:text-slate-600 inline-flex items-center justify-center gap-2"
-                >
-                  {busy && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+                <button type="submit" disabled={busy} className="btn-masar-primary w-100 fs-6" style={{ minHeight: 44 }}>
+                  {busy && <Loader2 size={16} aria-hidden="true" />}
                   <span>{strings.resetPassword}</span>
                 </button>
-                <button type="button" onClick={() => setScreen('login')} className="w-full text-xs text-[#1D4ED8] hover:underline min-h-[40px]">
+                <button
+                  type="button"
+                  onClick={() => setScreen('login')}
+                  className="btn btn-link p-0 small text-decoration-none"
+                  style={{ color: '#1D4ED8', minHeight: 40 }}
+                >
                   {strings.backToLogin}
                 </button>
               </form>
             )}
 
             {screen === 'verify' && (
-              <form onSubmit={handleVerifyEmail} className="space-y-4">
+              <form onSubmit={handleVerifyEmail} className="d-flex flex-column gap-3">
                 <div>
-                  <label htmlFor="verify-token" className="block text-sm font-semibold mb-1.5 text-[#152033]">
+                  <label htmlFor="verify-token" className="form-label small fw-semibold" style={{ color: '#152033' }}>
                     {isAr ? 'رمز تأكيد البريد' : 'Email Verification Token'}
                   </label>
                   <input
@@ -832,32 +869,33 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
                     required
                     value={tokenInput}
                     onChange={(e) => setTokenInput(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm font-code"
+                    className="masar-input font-code"
                   />
                 </div>
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="w-full py-2.5 min-h-[44px] rounded-xl bg-[#0F766E] text-white text-sm font-semibold hover:bg-[#0D5D57] disabled:bg-slate-300 disabled:text-slate-600 inline-flex items-center justify-center gap-2"
-                >
-                  {busy && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+                <button type="submit" disabled={busy} className="btn-masar-teal w-100 fs-6" style={{ minHeight: 44 }}>
+                  {busy && <Loader2 size={16} aria-hidden="true" />}
                   <span>{strings.verifyEmail}</span>
                 </button>
-                <button type="button" onClick={() => setScreen('login')} className="w-full text-xs text-[#1D4ED8] hover:underline min-h-[40px]">
+                <button
+                  type="button"
+                  onClick={() => setScreen('login')}
+                  className="btn btn-link p-0 small text-decoration-none"
+                  style={{ color: '#1D4ED8', minHeight: 40 }}
+                >
                   {strings.backToLogin}
                 </button>
               </form>
             )}
 
             {screen === 'setupAdmin' && (
-              <form onSubmit={handleBootstrapAdmin} className="space-y-4">
+              <form onSubmit={handleBootstrapAdmin} className="d-flex flex-column gap-3">
                 <SubtleBanner tone="info">
                   {isAr
                     ? 'يظهر هذا الإعداد لمرة واحدة فقط عند التشغيل الأول لإنشاء حساب المشرف العام الأول.'
                     : 'This one-time setup appears only on first run to create the initial Super Admin account.'}
                 </SubtleBanner>
                 <div>
-                  <label htmlFor="admin-init-name" className="block text-sm font-semibold mb-1.5 text-[#152033]">
+                  <label htmlFor="admin-init-name" className="form-label small fw-semibold" style={{ color: '#152033' }}>
                     {strings.fullName}
                   </label>
                   <input
@@ -867,11 +905,11 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
                     minLength={2}
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm"
+                    className="masar-input"
                   />
                 </div>
                 <div>
-                  <label htmlFor="admin-init-email" className="block text-sm font-semibold mb-1.5 text-[#152033]">
+                  <label htmlFor="admin-init-email" className="form-label small fw-semibold" style={{ color: '#152033' }}>
                     {strings.email}
                   </label>
                   <input
@@ -880,7 +918,7 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm"
+                    className="masar-input"
                   />
                 </div>
                 <PasswordInputWithToggle
@@ -902,15 +940,16 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
                   minLength={8}
                   autoComplete="new-password"
                 />
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="w-full py-2.5 min-h-[44px] rounded-xl bg-[#1D4ED8] text-white text-sm font-semibold hover:bg-[#1E40AF] disabled:bg-slate-300 disabled:text-slate-600 inline-flex items-center justify-center gap-2"
-                >
-                  {busy && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+                <button type="submit" disabled={busy} className="btn-masar-primary w-100 fs-6" style={{ minHeight: 44 }}>
+                  {busy && <Loader2 size={16} aria-hidden="true" />}
                   <span>{busy ? strings.loading : isAr ? 'إنشاء حساب المشرف العام' : 'Create Super Admin'}</span>
                 </button>
-                <button type="button" onClick={() => setScreen('login')} className="w-full text-xs text-[#1D4ED8] hover:underline min-h-[40px]">
+                <button
+                  type="button"
+                  onClick={() => setScreen('login')}
+                  className="btn btn-link p-0 small text-decoration-none"
+                  style={{ color: '#1D4ED8', minHeight: 40 }}
+                >
                   {strings.backToLogin}
                 </button>
               </form>
@@ -920,9 +959,9 @@ export const WelcomeAuth: React.FC<WelcomeAuthProps> = ({ locale, onToggleLocale
       </main>
 
       {/* Quiet Educational Footer */}
-      <footer className="border-t border-[#DCE6F2] bg-white py-5 px-4 lg:px-8">
-        <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-4 text-xs text-[#475569]">
-          <div className="flex items-center gap-2 font-semibold text-[#152033]">
+      <footer className="border-top bg-white py-4 px-3 px-lg-4" style={{ borderColor: '#DCE6F2' }}>
+        <div className="container-xl d-flex flex-wrap align-items-center justify-content-between gap-3 small" style={{ color: '#475569' }}>
+          <div className="d-flex align-items-center gap-2 fw-semibold" style={{ color: '#152033' }}>
             <MasarBrandMark size={20} />
             <span>{strings.brandFull}</span>
           </div>

@@ -18,14 +18,21 @@ class University extends Model
         'slug',
         'region',
         'city',
+        'governorate_ar',
+        'governorate_en',
+        'institution_type',
         'official_website',
         'source_note',
+        'source_url',
+        'verification_status',
+        'verified_at',
         'is_active',
         'status',
     ];
 
     protected $casts = [
         'is_active' => 'boolean',
+        'verified_at' => 'datetime',
     ];
 
     public function faculties(): HasMany

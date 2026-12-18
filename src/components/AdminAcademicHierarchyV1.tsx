@@ -144,7 +144,6 @@ export const AdminAcademicHierarchyV1: React.FC<{
   const [progSearch, setProgSearch] = useState('');
   const [sourceStatusFilter, setSourceStatusFilter] = useState('');
 
-  // Cascading admin workspace selectors
   const [selUniId, setSelUniId] = useState('');
   const [faculties, setFaculties] = useState<V1Faculty[]>([]);
   const [selFacultyId, setSelFacultyId] = useState('');
@@ -154,7 +153,6 @@ export const AdminAcademicHierarchyV1: React.FC<{
   const [selMajorId, setSelMajorId] = useState('');
   const [selDegreeId, setSelDegreeId] = useState('');
 
-  // Add / Edit University panel state
   const [uniEditorMode, setUniEditorMode] = useState<'closed' | 'create' | 'edit'>('closed');
   const [uniFormAr, setUniFormAr] = useState('');
   const [uniFormEn, setUniFormEn] = useState('');
@@ -167,7 +165,6 @@ export const AdminAcademicHierarchyV1: React.FC<{
   const [uniFormSourceUrl, setUniFormSourceUrl] = useState('');
   const [uniFormVerStatus, setUniFormVerStatus] = useState<V1VerificationStatus>('verified');
 
-  // Inline Edit Faculty / Department / Major modals
   const [editingFaculty, setEditingFaculty] = useState<V1Faculty | null>(null);
   const [editFacAr, setEditFacAr] = useState('');
   const [editFacEn, setEditFacEn] = useState('');
@@ -182,7 +179,6 @@ export const AdminAcademicHierarchyV1: React.FC<{
   const [editMajEn, setEditMajEn] = useState('');
   const [editMajVer, setEditMajVer] = useState<V1VerificationStatus>('verified');
 
-  // Quick creation fields
   const [newFacultyAr, setNewFacultyAr] = useState('');
   const [newFacultyEn, setNewFacultyEn] = useState('');
   const [newDeptAr, setNewDeptAr] = useState('');
@@ -194,12 +190,10 @@ export const AdminAcademicHierarchyV1: React.FC<{
   const [progSourceName, setProgSourceName] = useState('');
   const [progSourceUrl, setProgSourceUrl] = useState('');
 
-  // Source attach
   const [srcProgId, setSrcProgId] = useState('');
   const [srcName, setSrcName] = useState('');
   const [srcUrl, setSrcUrl] = useState('');
 
-  // Import state
   const [importFormat, setImportFormat] = useState<'csv' | 'json'>('csv');
   const [importPayload, setImportPayload] = useState('');
   const [importSourceName, setImportSourceName] = useState('Palestinian Ministry / Official Catalog');
@@ -777,39 +771,41 @@ export const AdminAcademicHierarchyV1: React.FC<{
   };
 
   return (
-    <Surface className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#F1F5F9]">
+    <Surface className="d-flex flex-column gap-4">
+      <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 pb-3 border-bottom">
         <div>
-          <h3 className="text-base font-bold text-[#0F172A] flex items-center gap-2">
-            <Layers className="w-4 h-4 text-[#1D4ED8]" aria-hidden="true" />
+          <h3 className="fs-6 fw-bold mb-1 d-flex align-items-center gap-2" style={{ color: '#0F172A' }}>
+            <Layers size={16} style={{ color: '#1D4ED8' }} aria-hidden="true" />
             <span>
               {isAr
                 ? 'حوكمة النظام الأكاديمي الفلسطيني الموحد (/api/v1)'
                 : 'Palestinian Academic Hierarchy Governance (/api/v1)'}
             </span>
           </h3>
-          <p className="text-xs text-[#475569] mt-0.5">
+          <p className="small text-secondary mb-0">
             {isAr
               ? 'إدارة الجامعات (غزة، الضفة، القدس، الوطنية)، الكليات، التخصصات، مراجعة السجلات غير المكتملة، المصادر الرسمية، وكشف التكرار.'
               : 'Manage Palestinian universities (Gaza, West Bank, Jerusalem, National), colleges, majors, verification queue, sources, duplicates & import.'}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="d-flex flex-wrap align-items-center gap-2">
           <a
             href="/api/docs"
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-[#CBD5E1] bg-white text-[#1E40AF] hover:bg-[#EFF6FF] transition-colors"
+            className="btn-masar-outline"
+            style={{ minHeight: '34px', color: '#1E40AF' }}
           >
-            <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+            <ExternalLink size={14} aria-hidden="true" />
             <span>{isAr ? 'توثيق API التفاعلي' : 'API Explorer'}</span>
           </a>
           <a
             href="/api/v1/catalog/export?format=json"
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-[#CBD5E1] bg-white text-[#0F172A] hover:bg-[#F8FAFC] transition-colors"
+            className="btn-masar-outline"
+            style={{ minHeight: '34px' }}
           >
             <span>{isAr ? 'تصدير JSON' : 'Export JSON'}</span>
           </a>
@@ -828,7 +824,7 @@ export const AdminAcademicHierarchyV1: React.FC<{
       </div>
 
       {overview && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5 text-xs">
+        <div className="row g-2">
           {(
             [
               [`${overview.verifiedUniversities ?? overview.universities}/${overview.universities}`, isAr ? 'مؤسسات موثقة' : 'Verified Unis'],
@@ -841,9 +837,15 @@ export const AdminAcademicHierarchyV1: React.FC<{
               [`${overview.verifiedSources}/${overview.sources}`, isAr ? 'مصادر موثقة' : 'Verified Sources'],
             ] as const
           ).map(([val, lbl]) => (
-            <div key={lbl} className="p-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
-              <div className="text-[11px] text-[#475569] truncate">{lbl}</div>
-              <div className="text-base font-bold font-tabular text-[#0F172A] mt-0.5">{val}</div>
+            <div key={lbl} className="col-6 col-sm-3 col-xl">
+              <div className="masar-surface-subtle p-2 h-100">
+                <div className="text-secondary text-truncate" style={{ fontSize: '0.6875rem' }}>
+                  {lbl}
+                </div>
+                <div className="fs-6 fw-bold font-tabular mt-1" style={{ color: '#0F172A' }}>
+                  {val}
+                </div>
+              </div>
             </div>
           ))}
         </div>
@@ -852,12 +854,15 @@ export const AdminAcademicHierarchyV1: React.FC<{
       {feedback && <SubtleBanner tone={feedback.tone}>{feedback.message}</SubtleBanner>}
 
       {subTab === 'hierarchy' && (
-        <div className="space-y-5">
-          {/* University Add / Edit Form Drawer */}
+        <div className="d-flex flex-column gap-4">
           {uniEditorMode !== 'closed' && (
-            <form onSubmit={handleSaveUniversity} className="p-4 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF]/60 space-y-3 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <div className="font-bold text-[#0F172A]">
+            <form
+              onSubmit={handleSaveUniversity}
+              className="p-3 rounded-3 border d-flex flex-column gap-3"
+              style={{ borderColor: '#BFDBFE', backgroundColor: '#EFF6FF' }}
+            >
+              <div className="d-flex align-items-center justify-content-between gap-2">
+                <div className="small fw-bold" style={{ color: '#0F172A' }}>
                   {uniEditorMode === 'edit'
                     ? isAr
                       ? `تعديل مؤسسة: ${selectedUniObj?.name_ar}`
@@ -869,114 +874,138 @@ export const AdminAcademicHierarchyV1: React.FC<{
                 <button
                   type="button"
                   onClick={() => setUniEditorMode('closed')}
-                  className="p-1 rounded-lg text-[#475569] hover:bg-white"
+                  className="btn-masar-outline"
+                  style={{ minWidth: '34px', minHeight: '34px', padding: '0.25rem' }}
                   aria-label={isAr ? 'إغلاق نموذج الجامعة' : 'Close university form'}
                 >
-                  <X className="w-4 h-4" />
+                  <X size={16} />
                 </button>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                <input
-                  type="text"
-                  required
-                  value={uniFormAr}
-                  onChange={(e) => setUniFormAr(e.target.value)}
-                  placeholder={isAr ? 'اسم الجامعة (بالعربية)' : 'University Name (AR)'}
-                  className="px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white"
-                />
-                <input
-                  type="text"
-                  required
-                  dir="ltr"
-                  value={uniFormEn}
-                  onChange={(e) => setUniFormEn(e.target.value)}
-                  placeholder="University Name (EN)"
-                  className="px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white"
-                />
-                <select
-                  aria-label={isAr ? 'المنطقة' : 'Region'}
-                  value={uniFormRegion}
-                  onChange={(e) => setUniFormRegion(e.target.value as typeof uniFormRegion)}
-                  className="px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white"
-                >
-                  <option value="gaza">{isAr ? 'قطاع غزة' : 'Gaza Strip'}</option>
-                  <option value="west_bank">{isAr ? 'الضفة الغربية' : 'West Bank'}</option>
-                  <option value="jerusalem">{isAr ? 'القدس' : 'Jerusalem'}</option>
-                  <option value="national">{isAr ? 'وطنية / مفتوحة' : 'National / Open'}</option>
-                </select>
-                <select
-                  aria-label={isAr ? 'نوع المؤسسة' : 'Institution Type'}
-                  value={uniFormType}
-                  onChange={(e) => setUniFormType(e.target.value as typeof uniFormType)}
-                  className="px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white"
-                >
-                  <option value="university">{isAr ? 'جامعة' : 'University'}</option>
-                  <option value="university_college">{isAr ? 'كلية جامعية' : 'University College'}</option>
-                  <option value="community_college">{isAr ? 'كلية متوسطة / مجتمع' : 'Community / Technical College'}</option>
-                </select>
-                <input
-                  type="text"
-                  value={uniFormGovAr}
-                  onChange={(e) => setUniFormGovAr(e.target.value)}
-                  placeholder={isAr ? 'المحافظة (عربي)' : 'Governorate (AR)'}
-                  className="px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white"
-                />
-                <input
-                  type="text"
-                  value={uniFormCity}
-                  onChange={(e) => setUniFormCity(e.target.value)}
-                  placeholder={isAr ? 'المدينة' : 'City'}
-                  className="px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white"
-                />
-                <input
-                  type="url"
-                  dir="ltr"
-                  value={uniFormWebsite}
-                  onChange={(e) => setUniFormWebsite(e.target.value)}
-                  placeholder={isAr ? 'الموقع الرسمي https://...' : 'Official Website https://...'}
-                  className="px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white"
-                />
-                <select
-                  aria-label={isAr ? 'حالة التحقق' : 'Verification Status'}
-                  value={uniFormVerStatus}
-                  onChange={(e) => setUniFormVerStatus(e.target.value as V1VerificationStatus)}
-                  className="px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white"
-                >
-                  <option value="verified">{isAr ? 'موثقة ومتاحة للطلبة' : 'Verified (Visible to Students)'}</option>
-                  <option value="pending_review">{isAr ? 'قيد المراجعة (مخفية)' : 'Pending Review (Hidden)'}</option>
-                  <option value="incomplete">{isAr ? 'بيانات غير مكتملة (مخفية)' : 'Incomplete (Hidden)'}</option>
-                </select>
+              <div className="row g-2">
+                <div className="col-12 col-sm-6 col-lg-3">
+                  <input
+                    type="text"
+                    required
+                    value={uniFormAr}
+                    onChange={(e) => setUniFormAr(e.target.value)}
+                    placeholder={isAr ? 'اسم الجامعة (بالعربية)' : 'University Name (AR)'}
+                    className="masar-input"
+                    style={{ fontSize: '0.8125rem' }}
+                  />
+                </div>
+                <div className="col-12 col-sm-6 col-lg-3">
+                  <input
+                    type="text"
+                    required
+                    dir="ltr"
+                    value={uniFormEn}
+                    onChange={(e) => setUniFormEn(e.target.value)}
+                    placeholder="University Name (EN)"
+                    className="masar-input"
+                    style={{ fontSize: '0.8125rem' }}
+                  />
+                </div>
+                <div className="col-12 col-sm-6 col-lg-3">
+                  <select
+                    aria-label={isAr ? 'المنطقة' : 'Region'}
+                    value={uniFormRegion}
+                    onChange={(e) => setUniFormRegion(e.target.value as typeof uniFormRegion)}
+                    className="masar-select"
+                    style={{ fontSize: '0.8125rem' }}
+                  >
+                    <option value="gaza">{isAr ? 'قطاع غزة' : 'Gaza Strip'}</option>
+                    <option value="west_bank">{isAr ? 'الضفة الغربية' : 'West Bank'}</option>
+                    <option value="jerusalem">{isAr ? 'القدس' : 'Jerusalem'}</option>
+                    <option value="national">{isAr ? 'وطنية / مفتوحة' : 'National / Open'}</option>
+                  </select>
+                </div>
+                <div className="col-12 col-sm-6 col-lg-3">
+                  <select
+                    aria-label={isAr ? 'نوع المؤسسة' : 'Institution Type'}
+                    value={uniFormType}
+                    onChange={(e) => setUniFormType(e.target.value as typeof uniFormType)}
+                    className="masar-select"
+                    style={{ fontSize: '0.8125rem' }}
+                  >
+                    <option value="university">{isAr ? 'جامعة' : 'University'}</option>
+                    <option value="university_college">{isAr ? 'كلية جامعية' : 'University College'}</option>
+                    <option value="community_college">{isAr ? 'كلية متوسطة / مجتمع' : 'Community / Technical College'}</option>
+                  </select>
+                </div>
+                <div className="col-12 col-sm-6 col-lg-3">
+                  <input
+                    type="text"
+                    value={uniFormGovAr}
+                    onChange={(e) => setUniFormGovAr(e.target.value)}
+                    placeholder={isAr ? 'المحافظة (عربي)' : 'Governorate (AR)'}
+                    className="masar-input"
+                    style={{ fontSize: '0.8125rem' }}
+                  />
+                </div>
+                <div className="col-12 col-sm-6 col-lg-3">
+                  <input
+                    type="text"
+                    value={uniFormCity}
+                    onChange={(e) => setUniFormCity(e.target.value)}
+                    placeholder={isAr ? 'المدينة' : 'City'}
+                    className="masar-input"
+                    style={{ fontSize: '0.8125rem' }}
+                  />
+                </div>
+                <div className="col-12 col-sm-6 col-lg-3">
+                  <input
+                    type="url"
+                    dir="ltr"
+                    value={uniFormWebsite}
+                    onChange={(e) => setUniFormWebsite(e.target.value)}
+                    placeholder={isAr ? 'الموقع الرسمي https://...' : 'Official Website https://...'}
+                    className="masar-input"
+                    style={{ fontSize: '0.8125rem' }}
+                  />
+                </div>
+                <div className="col-12 col-sm-6 col-lg-3">
+                  <select
+                    aria-label={isAr ? 'حالة التحقق' : 'Verification Status'}
+                    value={uniFormVerStatus}
+                    onChange={(e) => setUniFormVerStatus(e.target.value as V1VerificationStatus)}
+                    className="masar-select"
+                    style={{ fontSize: '0.8125rem' }}
+                  >
+                    <option value="verified">{isAr ? 'موثقة ومتاحة للطلبة' : 'Verified (Visible to Students)'}</option>
+                    <option value="pending_review">{isAr ? 'قيد المراجعة (مخفية)' : 'Pending Review (Hidden)'}</option>
+                    <option value="incomplete">{isAr ? 'بيانات غير مكتملة (مخفية)' : 'Incomplete (Hidden)'}</option>
+                  </select>
+                </div>
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
                 <input
                   type="url"
                   dir="ltr"
                   value={uniFormSourceUrl}
                   onChange={(e) => setUniFormSourceUrl(e.target.value)}
                   placeholder={isAr ? 'رابط مصدر التوثيق (اختياري) https://...' : 'Verification Source URL (optional)'}
-                  className="flex-1 min-w-[240px] px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white"
+                  className="masar-input flex-grow-1"
+                  style={{ minWidth: '240px', width: 'auto', fontSize: '0.8125rem' }}
                 />
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="px-5 py-2 rounded-lg bg-[#1D4ED8] text-white font-semibold hover:bg-[#1E40AF] disabled:opacity-50"
-                >
+                <button type="submit" disabled={busy} className="btn-masar-primary">
                   {busy ? (isAr ? 'جاري الحفظ...' : 'Saving...') : isAr ? 'حفظ بيانات المؤسسة' : 'Save Institution'}
                 </button>
               </div>
             </form>
           )}
 
-          {/* Inline Edit Faculty / Dept / Major Modals */}
           {editingFaculty && (
-            <form onSubmit={handleSaveEditFaculty} className="p-3.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] flex flex-wrap items-center gap-2 text-xs">
-              <span className="font-bold text-[#0F172A]">{isAr ? 'تعديل الكلية:' : 'Edit Faculty:'}</span>
+            <form onSubmit={handleSaveEditFaculty} className="masar-surface-subtle p-3 d-flex flex-wrap align-items-center gap-2">
+              <span className="small fw-bold" style={{ color: '#0F172A' }}>
+                {isAr ? 'تعديل الكلية:' : 'Edit Faculty:'}
+              </span>
               <input
                 type="text"
                 required
                 value={editFacAr}
                 onChange={(e) => setEditFacAr(e.target.value)}
-                className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] bg-white"
+                className="masar-input flex-grow-1"
+                style={{ minWidth: '160px', width: 'auto', minHeight: '38px', fontSize: '0.8125rem' }}
               />
               <input
                 type="text"
@@ -984,35 +1013,45 @@ export const AdminAcademicHierarchyV1: React.FC<{
                 dir="ltr"
                 value={editFacEn}
                 onChange={(e) => setEditFacEn(e.target.value)}
-                className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] bg-white"
+                className="masar-input flex-grow-1"
+                style={{ minWidth: '160px', width: 'auto', minHeight: '38px', fontSize: '0.8125rem' }}
               />
               <select
                 value={editFacVer}
                 onChange={(e) => setEditFacVer(e.target.value as V1VerificationStatus)}
-                className="px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] bg-white"
+                className="masar-select"
+                style={{ width: 'auto', minHeight: '38px', fontSize: '0.8125rem' }}
               >
                 <option value="verified">{isAr ? 'موثقة ومتاحة' : 'Verified'}</option>
                 <option value="pending_review">{isAr ? 'قيد المراجعة' : 'Pending Review'}</option>
                 <option value="incomplete">{isAr ? 'غير مكتملة' : 'Incomplete'}</option>
               </select>
-              <button type="submit" disabled={busy} className="px-3 py-1.5 rounded-lg bg-[#1D4ED8] text-white font-semibold">
+              <button type="submit" disabled={busy} className="btn-masar-primary" style={{ minHeight: '38px' }}>
                 {isAr ? 'حفظ' : 'Save'}
               </button>
-              <button type="button" onClick={() => setEditingFaculty(null)} className="px-3 py-1.5 rounded-lg bg-white border border-[#CBD5E1]">
+              <button
+                type="button"
+                onClick={() => setEditingFaculty(null)}
+                className="btn-masar-outline"
+                style={{ minHeight: '38px' }}
+              >
                 {isAr ? 'إلغاء' : 'Cancel'}
               </button>
             </form>
           )}
 
           {editingDept && (
-            <form onSubmit={handleSaveEditDepartment} className="p-3.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] flex flex-wrap items-center gap-2 text-xs">
-              <span className="font-bold text-[#0F172A]">{isAr ? 'تعديل القسم:' : 'Edit Department:'}</span>
+            <form onSubmit={handleSaveEditDepartment} className="masar-surface-subtle p-3 d-flex flex-wrap align-items-center gap-2">
+              <span className="small fw-bold" style={{ color: '#0F172A' }}>
+                {isAr ? 'تعديل القسم:' : 'Edit Department:'}
+              </span>
               <input
                 type="text"
                 required
                 value={editDeptAr}
                 onChange={(e) => setEditDeptAr(e.target.value)}
-                className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] bg-white"
+                className="masar-input flex-grow-1"
+                style={{ minWidth: '160px', width: 'auto', minHeight: '38px', fontSize: '0.8125rem' }}
               />
               <input
                 type="text"
@@ -1020,26 +1059,35 @@ export const AdminAcademicHierarchyV1: React.FC<{
                 dir="ltr"
                 value={editDeptEn}
                 onChange={(e) => setEditDeptEn(e.target.value)}
-                className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] bg-white"
+                className="masar-input flex-grow-1"
+                style={{ minWidth: '160px', width: 'auto', minHeight: '38px', fontSize: '0.8125rem' }}
               />
-              <button type="submit" disabled={busy} className="px-3 py-1.5 rounded-lg bg-[#1D4ED8] text-white font-semibold">
+              <button type="submit" disabled={busy} className="btn-masar-primary" style={{ minHeight: '38px' }}>
                 {isAr ? 'حفظ' : 'Save'}
               </button>
-              <button type="button" onClick={() => setEditingDept(null)} className="px-3 py-1.5 rounded-lg bg-white border border-[#CBD5E1]">
+              <button
+                type="button"
+                onClick={() => setEditingDept(null)}
+                className="btn-masar-outline"
+                style={{ minHeight: '38px' }}
+              >
                 {isAr ? 'إلغاء' : 'Cancel'}
               </button>
             </form>
           )}
 
           {editingMajor && (
-            <form onSubmit={handleSaveEditMajor} className="p-3.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] flex flex-wrap items-center gap-2 text-xs">
-              <span className="font-bold text-[#0F172A]">{isAr ? 'تعديل التخصص:' : 'Edit Major:'}</span>
+            <form onSubmit={handleSaveEditMajor} className="masar-surface-subtle p-3 d-flex flex-wrap align-items-center gap-2">
+              <span className="small fw-bold" style={{ color: '#0F172A' }}>
+                {isAr ? 'تعديل التخصص:' : 'Edit Major:'}
+              </span>
               <input
                 type="text"
                 required
                 value={editMajAr}
                 onChange={(e) => setEditMajAr(e.target.value)}
-                className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] bg-white"
+                className="masar-input flex-grow-1"
+                style={{ minWidth: '160px', width: 'auto', minHeight: '38px', fontSize: '0.8125rem' }}
               />
               <input
                 type="text"
@@ -1047,458 +1095,542 @@ export const AdminAcademicHierarchyV1: React.FC<{
                 dir="ltr"
                 value={editMajEn}
                 onChange={(e) => setEditMajEn(e.target.value)}
-                className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] bg-white"
+                className="masar-input flex-grow-1"
+                style={{ minWidth: '160px', width: 'auto', minHeight: '38px', fontSize: '0.8125rem' }}
               />
               <select
                 value={editMajVer}
                 onChange={(e) => setEditMajVer(e.target.value as V1VerificationStatus)}
-                className="px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] bg-white"
+                className="masar-select"
+                style={{ width: 'auto', minHeight: '38px', fontSize: '0.8125rem' }}
               >
                 <option value="verified">{isAr ? 'موثق ومتاح' : 'Verified'}</option>
                 <option value="pending_review">{isAr ? 'قيد المراجعة' : 'Pending Review'}</option>
                 <option value="incomplete">{isAr ? 'غير مكتمل' : 'Incomplete'}</option>
               </select>
-              <button type="submit" disabled={busy} className="px-3 py-1.5 rounded-lg bg-[#0F766E] text-white font-semibold">
+              <button type="submit" disabled={busy} className="btn-masar-teal" style={{ minHeight: '38px' }}>
                 {isAr ? 'حفظ' : 'Save'}
               </button>
-              <button type="button" onClick={() => setEditingMajor(null)} className="px-3 py-1.5 rounded-lg bg-white border border-[#CBD5E1]">
+              <button
+                type="button"
+                onClick={() => setEditingMajor(null)}
+                className="btn-masar-outline"
+                style={{ minHeight: '38px' }}
+              >
                 {isAr ? 'إلغاء' : 'Cancel'}
               </button>
             </form>
           )}
 
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 text-xs">
+          <div className="row g-3">
             {/* Step 1: University + Add Faculty */}
-            <div className="p-3.5 rounded-xl border border-[#DCE6F2] bg-[#F8FAFC] space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="font-bold text-[#0F172A] flex items-center gap-1.5">
-                  <Building2 className="w-3.5 h-3.5 text-[#1D4ED8]" aria-hidden="true" />
-                  <span>{isAr ? '1. الجامعة والكلية' : '1. University & Faculty'}</span>
+            <div className="col-12 col-md-6 col-xl-3">
+              <div className="masar-surface-subtle p-3 h-100 d-flex flex-column gap-2">
+                <div className="d-flex align-items-center justify-content-between gap-2">
+                  <div className="small fw-bold d-flex align-items-center gap-1" style={{ color: '#0F172A' }}>
+                    <Building2 size={14} style={{ color: '#1D4ED8' }} aria-hidden="true" />
+                    <span>{isAr ? '1. الجامعة والكلية' : '1. University & Faculty'}</span>
+                  </div>
+                  <div className="d-flex align-items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={openCreateUniversity}
+                      className="btn-masar-outline"
+                      style={{
+                        minHeight: '28px',
+                        padding: '0.2rem 0.5rem',
+                        backgroundColor: '#EFF6FF',
+                        color: '#1D4ED8',
+                        borderColor: '#BFDBFE',
+                      }}
+                    >
+                      <Plus size={12} />
+                      <span>{isAr ? 'جامعة' : 'Uni'}</span>
+                    </button>
+                    {selectedUniObj && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={openEditUniversity}
+                          title={isAr ? 'تعديل الجامعة' : 'Edit University'}
+                          className="btn-masar-outline"
+                          style={{ minWidth: '28px', minHeight: '28px', padding: '0.25rem' }}
+                        >
+                          <Pencil size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleToggleUniversityActive()}
+                          title={isAr ? 'تفعيل / تعطيل الجامعة' : 'Toggle University'}
+                          className="btn-masar-outline"
+                          style={{
+                            minWidth: '28px',
+                            minHeight: '28px',
+                            padding: '0.25rem',
+                            backgroundColor: selectedUniObj.is_active === 1 ? '#ECFDF5' : '#F1F5F9',
+                            borderColor: selectedUniObj.is_active === 1 ? '#A7F3D0' : '#CBD5E1',
+                            color: selectedUniObj.is_active === 1 ? '#0F766E' : '#475569',
+                          }}
+                        >
+                          <Power size={12} />
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={openCreateUniversity}
-                    className="px-2 py-1 rounded bg-[#EFF6FF] text-[#1D4ED8] font-semibold inline-flex items-center gap-1"
-                  >
-                    <Plus className="w-3 h-3" />
-                    <span>{isAr ? 'جامعة' : 'Uni'}</span>
-                  </button>
-                  {selectedUniObj && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={openEditUniversity}
-                        title={isAr ? 'تعديل الجامعة' : 'Edit University'}
-                        className="p-1 rounded bg-white border border-[#CBD5E1] text-[#334155]"
-                      >
-                        <Pencil className="w-3 h-3" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleToggleUniversityActive()}
-                        title={isAr ? 'تفعيل / تعطيل الجامعة' : 'Toggle University'}
-                        className={`p-1 rounded border ${
-                          selectedUniObj.is_active === 1
-                            ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#0F766E]'
-                            : 'bg-slate-100 border-slate-300 text-slate-600'
-                        }`}
-                      >
-                        <Power className="w-3 h-3" />
-                      </button>
-                    </>
-                  )}
-                </div>
-              </div>
-              <select
-                aria-label={isAr ? 'تصفية المنطقة' : 'Filter region'}
-                value={regionFilter}
-                onChange={(e) => {
-                  setRegionFilter(e.target.value);
-                  void loadCore(progSearch, e.target.value);
-                }}
-                className="w-full px-2.5 py-2 rounded-lg border border-[#CBD5E1] bg-white"
-              >
-                <option value="">{isAr ? 'كل المناطق (غزة، الضفة، القدس، الوطنية)' : 'All Regions'}</option>
-                <option value="gaza">{isAr ? 'قطاع غزة' : 'Gaza Strip'}</option>
-                <option value="west_bank">{isAr ? 'الضفة الغربية' : 'West Bank'}</option>
-                <option value="jerusalem">{isAr ? 'القدس' : 'Jerusalem'}</option>
-                <option value="national">{isAr ? 'وطنية / مفتوحة' : 'National / Open'}</option>
-              </select>
-              <select
-                aria-label={isAr ? 'اختر الجامعة' : 'Select University'}
-                value={selUniId}
-                onChange={(e) => void onSelectUni(e.target.value)}
-                className="w-full px-2.5 py-2 rounded-lg border border-[#CBD5E1] bg-white"
-              >
-                <option value="">{isAr ? 'اختر الجامعة...' : 'Select University...'}</option>
-                {universities.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {isAr ? u.name_ar : u.name_en} ({regionText(u.region)}
-                    {u.verification_status && u.verification_status !== 'verified' ? ' · غير مكتمل' : ''})
-                  </option>
-                ))}
-              </select>
-              <form onSubmit={handleCreateFaculty} className="space-y-1.5 pt-1 border-t border-[#E2E8F0]">
-                <input
-                  type="text"
-                  required
-                  disabled={!selUniId}
-                  value={newFacultyAr}
-                  onChange={(e) => setNewFacultyAr(e.target.value)}
-                  placeholder={isAr ? 'كلية جديدة (عربي)' : 'New Faculty (AR)'}
-                  className="w-full px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] bg-white"
-                />
-                <input
-                  type="text"
-                  required
-                  disabled={!selUniId}
-                  value={newFacultyEn}
-                  onChange={(e) => setNewFacultyEn(e.target.value)}
-                  placeholder={isAr ? 'كلية جديدة (EN)' : 'New Faculty (EN)'}
-                  className="w-full px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] bg-white"
-                />
-                <button
-                  type="submit"
-                  disabled={!selUniId || busy}
-                  className="w-full py-1.5 rounded-lg bg-[#1D4ED8] text-white font-semibold disabled:opacity-50 inline-flex items-center justify-center gap-1"
+
+                <select
+                  aria-label={isAr ? 'تصفية المنطقة' : 'Filter region'}
+                  value={regionFilter}
+                  onChange={(e) => {
+                    setRegionFilter(e.target.value);
+                    void loadCore(progSearch, e.target.value);
+                  }}
+                  className="masar-select"
+                  style={{ minHeight: '38px', fontSize: '0.75rem' }}
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>{isAr ? 'إضافة كلية' : 'Add Faculty'}</span>
-                </button>
-              </form>
+                  <option value="">{isAr ? 'كل المناطق (غزة، الضفة، القدس، الوطنية)' : 'All Regions'}</option>
+                  <option value="gaza">{isAr ? 'قطاع غزة' : 'Gaza Strip'}</option>
+                  <option value="west_bank">{isAr ? 'الضفة الغربية' : 'West Bank'}</option>
+                  <option value="jerusalem">{isAr ? 'القدس' : 'Jerusalem'}</option>
+                  <option value="national">{isAr ? 'وطنية / مفتوحة' : 'National / Open'}</option>
+                </select>
+                <select
+                  aria-label={isAr ? 'اختر الجامعة' : 'Select University'}
+                  value={selUniId}
+                  onChange={(e) => void onSelectUni(e.target.value)}
+                  className="masar-select"
+                  style={{ minHeight: '38px', fontSize: '0.75rem' }}
+                >
+                  <option value="">{isAr ? 'اختر الجامعة...' : 'Select University...'}</option>
+                  {universities.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {isAr ? u.name_ar : u.name_en} ({regionText(u.region)}
+                      {u.verification_status && u.verification_status !== 'verified' ? ' · غير مكتمل' : ''})
+                    </option>
+                  ))}
+                </select>
+                <form onSubmit={handleCreateFaculty} className="d-flex flex-column gap-2 pt-2 border-top mt-auto">
+                  <input
+                    type="text"
+                    required
+                    disabled={!selUniId}
+                    value={newFacultyAr}
+                    onChange={(e) => setNewFacultyAr(e.target.value)}
+                    placeholder={isAr ? 'كلية جديدة (عربي)' : 'New Faculty (AR)'}
+                    className="masar-input"
+                    style={{ minHeight: '36px', fontSize: '0.75rem' }}
+                  />
+                  <input
+                    type="text"
+                    required
+                    disabled={!selUniId}
+                    value={newFacultyEn}
+                    onChange={(e) => setNewFacultyEn(e.target.value)}
+                    placeholder={isAr ? 'كلية جديدة (EN)' : 'New Faculty (EN)'}
+                    className="masar-input"
+                    style={{ minHeight: '36px', fontSize: '0.75rem' }}
+                  />
+                  <button
+                    type="submit"
+                    disabled={!selUniId || busy}
+                    className="btn-masar-primary w-100"
+                    style={{ minHeight: '36px' }}
+                  >
+                    <Plus size={14} />
+                    <span>{isAr ? 'إضافة كلية' : 'Add Faculty'}</span>
+                  </button>
+                </form>
+              </div>
             </div>
 
             {/* Step 2: Faculty + Add Department */}
-            <div className="p-3.5 rounded-xl border border-[#DCE6F2] bg-[#F8FAFC] space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="font-bold text-[#0F172A]">{isAr ? '2. الكلية والقسم العلمي' : '2. Faculty & Department'}</div>
-                {selectedFacultyObj && (
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingFaculty(selectedFacultyObj);
-                        setEditFacAr(selectedFacultyObj.name_ar);
-                        setEditFacEn(selectedFacultyObj.name_en);
-                        setEditFacVer(selectedFacultyObj.verification_status ?? 'verified');
-                      }}
-                      title={isAr ? 'تعديل الكلية' : 'Edit Faculty'}
-                      className="p-1 rounded bg-white border border-[#CBD5E1] text-[#334155]"
-                    >
-                      <Pencil className="w-3 h-3" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleToggleFaculty(selectedFacultyObj)}
-                      title={isAr ? 'تفعيل / تعطيل الكلية' : 'Toggle Faculty'}
-                      className={`p-1 rounded border ${
-                        selectedFacultyObj.is_active === 1
-                          ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#0F766E]'
-                          : 'bg-slate-100 border-slate-300 text-slate-600'
-                      }`}
-                    >
-                      <Power className="w-3 h-3" />
-                    </button>
+            <div className="col-12 col-md-6 col-xl-3">
+              <div className="masar-surface-subtle p-3 h-100 d-flex flex-column gap-2">
+                <div className="d-flex align-items-center justify-content-between gap-2">
+                  <div className="small fw-bold" style={{ color: '#0F172A' }}>
+                    {isAr ? '2. الكلية والقسم العلمي' : '2. Faculty & Department'}
                   </div>
-                )}
-              </div>
-              <select
-                aria-label={isAr ? 'اختر الكلية' : 'Select Faculty'}
-                disabled={!selUniId}
-                value={selFacultyId}
-                onChange={(e) => void onSelectFaculty(e.target.value)}
-                className="w-full px-2.5 py-2 rounded-lg border border-[#CBD5E1] bg-white disabled:opacity-60"
-              >
-                <option value="">{isAr ? 'اختر الكلية...' : 'Select Faculty...'}</option>
-                {faculties.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {isAr ? f.name_ar : f.name_en} ({f.departments_count})
-                    {f.is_active === 0 ? (isAr ? ' · معطلة' : ' · Disabled') : ''}
-                  </option>
-                ))}
-              </select>
-              <form onSubmit={handleCreateDepartment} className="space-y-1.5 pt-1 border-t border-[#E2E8F0]">
-                <input
-                  type="text"
-                  required
-                  disabled={!selFacultyId}
-                  value={newDeptAr}
-                  onChange={(e) => setNewDeptAr(e.target.value)}
-                  placeholder={isAr ? 'قسم جديد (عربي)' : 'New Department (AR)'}
-                  className="w-full px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] bg-white"
-                />
-                <input
-                  type="text"
-                  required
-                  disabled={!selFacultyId}
-                  value={newDeptEn}
-                  onChange={(e) => setNewDeptEn(e.target.value)}
-                  placeholder={isAr ? 'قسم جديد (EN)' : 'New Department (EN)'}
-                  className="w-full px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] bg-white"
-                />
-                <button
-                  type="submit"
-                  disabled={!selFacultyId || busy}
-                  className="w-full py-1.5 rounded-lg bg-[#1D4ED8] text-white font-semibold disabled:opacity-50 inline-flex items-center justify-center gap-1"
+                  {selectedFacultyObj && (
+                    <div className="d-flex align-items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingFaculty(selectedFacultyObj);
+                          setEditFacAr(selectedFacultyObj.name_ar);
+                          setEditFacEn(selectedFacultyObj.name_en);
+                          setEditFacVer(selectedFacultyObj.verification_status ?? 'verified');
+                        }}
+                        title={isAr ? 'تعديل الكلية' : 'Edit Faculty'}
+                        className="btn-masar-outline"
+                        style={{ minWidth: '28px', minHeight: '28px', padding: '0.25rem' }}
+                      >
+                        <Pencil size={12} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleFaculty(selectedFacultyObj)}
+                        title={isAr ? 'تفعيل / تعطيل الكلية' : 'Toggle Faculty'}
+                        className="btn-masar-outline"
+                        style={{
+                          minWidth: '28px',
+                          minHeight: '28px',
+                          padding: '0.25rem',
+                          backgroundColor: selectedFacultyObj.is_active === 1 ? '#ECFDF5' : '#F1F5F9',
+                          borderColor: selectedFacultyObj.is_active === 1 ? '#A7F3D0' : '#CBD5E1',
+                          color: selectedFacultyObj.is_active === 1 ? '#0F766E' : '#475569',
+                        }}
+                      >
+                        <Power size={12} />
+                      </button>
+                    </div>
+                  )}
+                </div>
+                <select
+                  aria-label={isAr ? 'اختر الكلية' : 'Select Faculty'}
+                  disabled={!selUniId}
+                  value={selFacultyId}
+                  onChange={(e) => void onSelectFaculty(e.target.value)}
+                  className="masar-select"
+                  style={{ minHeight: '38px', fontSize: '0.75rem' }}
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>{isAr ? 'إضافة قسم علمي' : 'Add Department'}</span>
-                </button>
-              </form>
+                  <option value="">{isAr ? 'اختر الكلية...' : 'Select Faculty...'}</option>
+                  {faculties.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {isAr ? f.name_ar : f.name_en} ({f.departments_count})
+                      {f.is_active === 0 ? (isAr ? ' · معطلة' : ' · Disabled') : ''}
+                    </option>
+                  ))}
+                </select>
+                <form onSubmit={handleCreateDepartment} className="d-flex flex-column gap-2 pt-2 border-top mt-auto">
+                  <input
+                    type="text"
+                    required
+                    disabled={!selFacultyId}
+                    value={newDeptAr}
+                    onChange={(e) => setNewDeptAr(e.target.value)}
+                    placeholder={isAr ? 'قسم جديد (عربي)' : 'New Department (AR)'}
+                    className="masar-input"
+                    style={{ minHeight: '36px', fontSize: '0.75rem' }}
+                  />
+                  <input
+                    type="text"
+                    required
+                    disabled={!selFacultyId}
+                    value={newDeptEn}
+                    onChange={(e) => setNewDeptEn(e.target.value)}
+                    placeholder={isAr ? 'قسم جديد (EN)' : 'New Department (EN)'}
+                    className="masar-input"
+                    style={{ minHeight: '36px', fontSize: '0.75rem' }}
+                  />
+                  <button
+                    type="submit"
+                    disabled={!selFacultyId || busy}
+                    className="btn-masar-primary w-100"
+                    style={{ minHeight: '36px' }}
+                  >
+                    <Plus size={14} />
+                    <span>{isAr ? 'إضافة قسم علمي' : 'Add Department'}</span>
+                  </button>
+                </form>
+              </div>
             </div>
 
             {/* Step 3: Department + Add Major */}
-            <div className="p-3.5 rounded-xl border border-[#DCE6F2] bg-[#F8FAFC] space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="font-bold text-[#0F172A]">{isAr ? '3. القسم والتخصص' : '3. Department & Major'}</div>
-                {selectedDeptObj && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingDept(selectedDeptObj);
-                      setEditDeptAr(selectedDeptObj.name_ar);
-                      setEditDeptEn(selectedDeptObj.name_en);
-                    }}
-                    title={isAr ? 'تعديل القسم' : 'Edit Department'}
-                    className="p-1 rounded bg-white border border-[#CBD5E1] text-[#334155]"
-                  >
-                    <Pencil className="w-3 h-3" />
-                  </button>
-                )}
-              </div>
-              <select
-                aria-label={isAr ? 'اختر القسم' : 'Select Department'}
-                disabled={!selFacultyId}
-                value={selDeptId}
-                onChange={(e) => void onSelectDept(e.target.value)}
-                className="w-full px-2.5 py-2 rounded-lg border border-[#CBD5E1] bg-white disabled:opacity-60"
-              >
-                <option value="">{isAr ? 'اختر القسم...' : 'Select Department...'}</option>
-                {departments.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {isAr ? d.name_ar : d.name_en} ({d.majors_count})
-                  </option>
-                ))}
-              </select>
-              <form onSubmit={handleCreateMajor} className="space-y-1.5 pt-1 border-t border-[#E2E8F0]">
-                <input
-                  type="text"
-                  required
-                  disabled={!selDeptId}
-                  value={newMajorAr}
-                  onChange={(e) => setNewMajorAr(e.target.value)}
-                  placeholder={isAr ? 'تخصص جديد (عربي)' : 'New Major (AR)'}
-                  className="w-full px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] bg-white"
-                />
-                <input
-                  type="text"
-                  required
-                  disabled={!selDeptId}
-                  value={newMajorEn}
-                  onChange={(e) => setNewMajorEn(e.target.value)}
-                  placeholder={isAr ? 'تخصص جديد (EN)' : 'New Major (EN)'}
-                  className="w-full px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] bg-white"
-                />
-                <button
-                  type="submit"
-                  disabled={!selDeptId || busy}
-                  className="w-full py-1.5 rounded-lg bg-[#0F766E] text-white font-semibold disabled:opacity-50 inline-flex items-center justify-center gap-1"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>{isAr ? 'إضافة تخصص' : 'Add Major'}</span>
-                </button>
-              </form>
-            </div>
-
-            {/* Step 4: Link Major -> AcademicProgram + Degree + Official Source */}
-            <form onSubmit={handleCreateProgram} className="p-3.5 rounded-xl border border-[#DCE6F2] bg-[#F8FAFC] space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <div className="font-bold text-[#0F172A]">{isAr ? '4. التخصص والبرنامج' : '4. Major & Program'}</div>
-                {selectedMajorObj && (
-                  <div className="flex items-center gap-1">
+            <div className="col-12 col-md-6 col-xl-3">
+              <div className="masar-surface-subtle p-3 h-100 d-flex flex-column gap-2">
+                <div className="d-flex align-items-center justify-content-between gap-2">
+                  <div className="small fw-bold" style={{ color: '#0F172A' }}>
+                    {isAr ? '3. القسم والتخصص' : '3. Department & Major'}
+                  </div>
+                  {selectedDeptObj && (
                     <button
                       type="button"
                       onClick={() => {
-                        setEditingMajor(selectedMajorObj);
-                        setEditMajAr(selectedMajorObj.name_ar);
-                        setEditMajEn(selectedMajorObj.name_en);
-                        setEditMajVer(selectedMajorObj.verification_status ?? 'verified');
+                        setEditingDept(selectedDeptObj);
+                        setEditDeptAr(selectedDeptObj.name_ar);
+                        setEditDeptEn(selectedDeptObj.name_en);
                       }}
-                      title={isAr ? 'تعديل التخصص' : 'Edit Major'}
-                      className="p-1 rounded bg-white border border-[#CBD5E1] text-[#334155]"
+                      title={isAr ? 'تعديل القسم' : 'Edit Department'}
+                      className="btn-masar-outline"
+                      style={{ minWidth: '28px', minHeight: '28px', padding: '0.25rem' }}
                     >
-                      <Pencil className="w-3 h-3" />
+                      <Pencil size={12} />
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleToggleMajor(selectedMajorObj)}
-                      title={isAr ? 'تفعيل / تعطيل التخصص' : 'Toggle Major'}
-                      className={`p-1 rounded border ${
-                        selectedMajorObj.is_active === 1
-                          ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#0F766E]'
-                          : 'bg-slate-100 border-slate-300 text-slate-600'
-                      }`}
-                    >
-                      <Power className="w-3 h-3" />
-                    </button>
+                  )}
+                </div>
+                <select
+                  aria-label={isAr ? 'اختر القسم' : 'Select Department'}
+                  disabled={!selFacultyId}
+                  value={selDeptId}
+                  onChange={(e) => void onSelectDept(e.target.value)}
+                  className="masar-select"
+                  style={{ minHeight: '38px', fontSize: '0.75rem' }}
+                >
+                  <option value="">{isAr ? 'اختر القسم...' : 'Select Department...'}</option>
+                  {departments.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {isAr ? d.name_ar : d.name_en} ({d.majors_count})
+                    </option>
+                  ))}
+                </select>
+                <form onSubmit={handleCreateMajor} className="d-flex flex-column gap-2 pt-2 border-top mt-auto">
+                  <input
+                    type="text"
+                    required
+                    disabled={!selDeptId}
+                    value={newMajorAr}
+                    onChange={(e) => setNewMajorAr(e.target.value)}
+                    placeholder={isAr ? 'تخصص جديد (عربي)' : 'New Major (AR)'}
+                    className="masar-input"
+                    style={{ minHeight: '36px', fontSize: '0.75rem' }}
+                  />
+                  <input
+                    type="text"
+                    required
+                    disabled={!selDeptId}
+                    value={newMajorEn}
+                    onChange={(e) => setNewMajorEn(e.target.value)}
+                    placeholder={isAr ? 'تخصص جديد (EN)' : 'New Major (EN)'}
+                    className="masar-input"
+                    style={{ minHeight: '36px', fontSize: '0.75rem' }}
+                  />
+                  <button
+                    type="submit"
+                    disabled={!selDeptId || busy}
+                    className="btn-masar-teal w-100"
+                    style={{ minHeight: '36px' }}
+                  >
+                    <Plus size={14} />
+                    <span>{isAr ? 'إضافة تخصص' : 'Add Major'}</span>
+                  </button>
+                </form>
+              </div>
+            </div>
+
+            {/* Step 4: Link Major -> AcademicProgram + Degree + Official Source */}
+            <div className="col-12 col-md-6 col-xl-3">
+              <form onSubmit={handleCreateProgram} className="masar-surface-subtle p-3 h-100 d-flex flex-column gap-2">
+                <div className="d-flex align-items-center justify-content-between gap-2">
+                  <div className="small fw-bold" style={{ color: '#0F172A' }}>
+                    {isAr ? '4. التخصص والبرنامج' : '4. Major & Program'}
                   </div>
-                )}
-              </div>
-              <select
-                aria-label={isAr ? 'اختر التخصص' : 'Select Major'}
-                disabled={!selDeptId}
-                value={selMajorId}
-                onChange={(e) => setSelMajorId(e.target.value)}
-                className="w-full px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] bg-white"
-              >
-                <option value="">{isAr ? 'اختر التخصص...' : 'Select Major...'}</option>
-                {majors.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {isAr ? m.name_ar : m.name_en}
-                    {m.is_active === 0 ? (isAr ? ' · معطل' : ' · Disabled') : ''}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label={isAr ? 'الدرجة' : 'Degree'}
-                value={selDegreeId}
-                onChange={(e) => setSelDegreeId(e.target.value)}
-                className="w-full px-2.5 py-2 rounded-lg border border-[#CBD5E1] bg-white"
-              >
-                {degrees.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {isAr ? d.name_ar : d.name_en}
-                  </option>
-                ))}
-              </select>
-              <div className="grid grid-cols-2 gap-1.5">
+                  {selectedMajorObj && (
+                    <div className="d-flex align-items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingMajor(selectedMajorObj);
+                          setEditMajAr(selectedMajorObj.name_ar);
+                          setEditMajEn(selectedMajorObj.name_en);
+                          setEditMajVer(selectedMajorObj.verification_status ?? 'verified');
+                        }}
+                        title={isAr ? 'تعديل التخصص' : 'Edit Major'}
+                        className="btn-masar-outline"
+                        style={{ minWidth: '28px', minHeight: '28px', padding: '0.25rem' }}
+                      >
+                        <Pencil size={12} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleMajor(selectedMajorObj)}
+                        title={isAr ? 'تفعيل / تعطيل التخصص' : 'Toggle Major'}
+                        className="btn-masar-outline"
+                        style={{
+                          minWidth: '28px',
+                          minHeight: '28px',
+                          padding: '0.25rem',
+                          backgroundColor: selectedMajorObj.is_active === 1 ? '#ECFDF5' : '#F1F5F9',
+                          borderColor: selectedMajorObj.is_active === 1 ? '#A7F3D0' : '#CBD5E1',
+                          color: selectedMajorObj.is_active === 1 ? '#0F766E' : '#475569',
+                        }}
+                      >
+                        <Power size={12} />
+                      </button>
+                    </div>
+                  )}
+                </div>
+                <select
+                  aria-label={isAr ? 'اختر التخصص' : 'Select Major'}
+                  disabled={!selDeptId}
+                  value={selMajorId}
+                  onChange={(e) => setSelMajorId(e.target.value)}
+                  className="masar-select"
+                  style={{ minHeight: '36px', fontSize: '0.75rem' }}
+                >
+                  <option value="">{isAr ? 'اختر التخصص...' : 'Select Major...'}</option>
+                  {majors.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {isAr ? m.name_ar : m.name_en}
+                      {m.is_active === 0 ? (isAr ? ' · معطل' : ' · Disabled') : ''}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label={isAr ? 'الدرجة' : 'Degree'}
+                  value={selDegreeId}
+                  onChange={(e) => setSelDegreeId(e.target.value)}
+                  className="masar-select"
+                  style={{ minHeight: '36px', fontSize: '0.75rem' }}
+                >
+                  {degrees.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {isAr ? d.name_ar : d.name_en}
+                    </option>
+                  ))}
+                </select>
+                <div className="row g-2">
+                  <div className="col-6">
+                    <input
+                      type="number"
+                      aria-label={isAr ? 'الساعات المعتمدة' : 'Credit hours'}
+                      value={progCredits}
+                      onChange={(e) => setProgCredits(e.target.value)}
+                      placeholder={isAr ? 'الساعات' : 'Credits'}
+                      className="masar-input font-tabular"
+                      style={{ minHeight: '36px', fontSize: '0.75rem' }}
+                    />
+                  </div>
+                  <div className="col-6">
+                    <input
+                      type="number"
+                      aria-label={isAr ? 'سنوات الدراسة' : 'Study years'}
+                      value={progYears}
+                      onChange={(e) => setProgYears(e.target.value)}
+                      placeholder={isAr ? 'السنوات' : 'Years'}
+                      className="masar-input font-tabular"
+                      style={{ minHeight: '36px', fontSize: '0.75rem' }}
+                    />
+                  </div>
+                </div>
                 <input
-                  type="number"
-                  aria-label={isAr ? 'الساعات المعتمدة' : 'Credit hours'}
-                  value={progCredits}
-                  onChange={(e) => setProgCredits(e.target.value)}
-                  placeholder={isAr ? 'الساعات' : 'Credits'}
-                  className="px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] bg-white font-tabular"
+                  type="text"
+                  value={progSourceName}
+                  onChange={(e) => setProgSourceName(e.target.value)}
+                  placeholder={isAr ? 'اسم المصدر الرسمي (اختياري)' : 'Official Source Name (optional)'}
+                  className="masar-input"
+                  style={{ minHeight: '36px', fontSize: '0.75rem' }}
                 />
                 <input
-                  type="number"
-                  aria-label={isAr ? 'سنوات الدراسة' : 'Study years'}
-                  value={progYears}
-                  onChange={(e) => setProgYears(e.target.value)}
-                  placeholder={isAr ? 'السنوات' : 'Years'}
-                  className="px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] bg-white font-tabular"
+                  type="url"
+                  value={progSourceUrl}
+                  onChange={(e) => setProgSourceUrl(e.target.value)}
+                  placeholder="https://..."
+                  dir="ltr"
+                  className="masar-input"
+                  style={{ minHeight: '36px', fontSize: '0.75rem' }}
                 />
-              </div>
-              <input
-                type="text"
-                value={progSourceName}
-                onChange={(e) => setProgSourceName(e.target.value)}
-                placeholder={isAr ? 'اسم المصدر الرسمي (اختياري)' : 'Official Source Name (optional)'}
-                className="w-full px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] bg-white"
-              />
-              <input
-                type="url"
-                value={progSourceUrl}
-                onChange={(e) => setProgSourceUrl(e.target.value)}
-                placeholder="https://..."
-                dir="ltr"
-                className="w-full px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] bg-white"
-              />
-              <button
-                type="submit"
-                disabled={!selUniId || !selMajorId || !selDegreeId || busy}
-                className="w-full py-1.5 rounded-lg bg-[#0F766E] text-white font-semibold disabled:opacity-50 inline-flex items-center justify-center gap-1"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>{isAr ? 'اعتماد البرنامج' : 'Publish Program'}</span>
-              </button>
-            </form>
+                <button
+                  type="submit"
+                  disabled={!selUniId || !selMajorId || !selDegreeId || busy}
+                  className="btn-masar-teal w-100 mt-auto"
+                  style={{ minHeight: '36px' }}
+                >
+                  <Plus size={14} />
+                  <span>{isAr ? 'اعتماد البرنامج' : 'Publish Program'}</span>
+                </button>
+              </form>
+            </div>
           </div>
 
-          <div className="space-y-3">
+          <div className="d-flex flex-column gap-3">
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 void loadCore(progSearch, regionFilter);
               }}
-              className="flex flex-wrap gap-2 text-xs"
+              className="d-flex flex-wrap gap-2"
             >
               <input
                 type="search"
                 value={progSearch}
                 onChange={(e) => setProgSearch(e.target.value)}
                 placeholder={isAr ? 'ابحث في البرامج (الاسم، الجامعة، الكلية)...' : 'Search programs (major, university, faculty)...'}
-                className="flex-1 min-w-[220px] px-3 py-2 rounded-xl border border-[#CBD5E1] bg-white"
+                className="masar-input flex-grow-1"
+                style={{ minWidth: '220px', width: 'auto', minHeight: '40px', fontSize: '0.8125rem' }}
               />
-              <button type="submit" className="px-4 py-2 rounded-xl bg-[#1D4ED8] text-white font-semibold">
+              <button type="submit" className="btn-masar-primary" style={{ minHeight: '40px' }}>
                 {isAr ? 'بحث' : 'Search'}
               </button>
             </form>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs text-start">
+            <div className="table-responsive">
+              <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.8125rem' }}>
                 <thead>
-                  <tr className="border-b border-[#E2E8F0] text-[#475569]">
-                    <th className="py-2 pe-3 text-start">{isAr ? 'التخصص والدرجة' : 'Major & Degree'}</th>
-                    <th className="py-2 pe-3 text-start">{isAr ? 'الجامعة · الكلية · القسم' : 'University · Faculty · Dept'}</th>
-                    <th className="py-2 pe-3 text-start">{isAr ? 'الساعات / السنوات' : 'Credits / Years'}</th>
-                    <th className="py-2 pe-3 text-start">{isAr ? 'المصدر' : 'Source'}</th>
-                    <th className="py-2 text-start">{isAr ? 'الحالة والإجراء' : 'Status & Actions'}</th>
+                  <tr className="text-secondary">
+                    <th className="py-2">{isAr ? 'التخصص والدرجة' : 'Major & Degree'}</th>
+                    <th className="py-2">{isAr ? 'الجامعة · الكلية · القسم' : 'University · Faculty · Dept'}</th>
+                    <th className="py-2">{isAr ? 'الساعات / السنوات' : 'Credits / Years'}</th>
+                    <th className="py-2">{isAr ? 'المصدر' : 'Source'}</th>
+                    <th className="py-2">{isAr ? 'الحالة والإجراء' : 'Status & Actions'}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#F1F5F9]">
+                <tbody>
                   {programs.map((p) => (
                     <tr key={p.id}>
-                      <td className="py-2.5 pe-3">
-                        <div className="font-semibold text-[#0F172A]">{isAr ? p.major_name_ar : p.major_name_en}</div>
-                        <div className="text-[11px] text-[#1D4ED8] font-medium">{isAr ? p.degree_name_ar : p.degree_name_en}</div>
+                      <td className="py-2">
+                        <div className="fw-semibold" style={{ color: '#0F172A' }}>
+                          {isAr ? p.major_name_ar : p.major_name_en}
+                        </div>
+                        <div className="fw-medium" style={{ fontSize: '0.75rem', color: '#1D4ED8' }}>
+                          {isAr ? p.degree_name_ar : p.degree_name_en}
+                        </div>
                       </td>
-                      <td className="py-2.5 pe-3 text-[#475569]">
-                        <div className="font-medium text-[#0F172A]">{isAr ? p.university_name_ar : p.university_name_en}</div>
-                        <div className="text-[11px]">
+                      <td className="py-2 text-secondary">
+                        <div className="fw-medium" style={{ color: '#0F172A' }}>
+                          {isAr ? p.university_name_ar : p.university_name_en}
+                        </div>
+                        <div style={{ fontSize: '0.75rem' }}>
                           {isAr ? `${p.faculty_name_ar} · ${p.department_name_ar}` : `${p.faculty_name_en} · ${p.department_name_en}`}
                         </div>
                       </td>
-                      <td className="py-2.5 pe-3 font-tabular whitespace-nowrap">
+                      <td className="py-2 font-tabular text-nowrap">
                         {p.total_credits ?? '—'} {isAr ? 'س' : 'cr'} · {p.study_years ?? '—'} {isAr ? 'سنوات' : 'y'}
                       </td>
-                      <td className="py-2.5 pe-3">
+                      <td className="py-2">
                         {p.sources?.[0] ? (
                           <a
                             href={p.sources[0].source_url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-[#0F766E] hover:underline"
+                            className="d-inline-flex align-items-center gap-1 text-decoration-none"
+                            style={{ color: '#0F766E' }}
                           >
-                            <span className="truncate max-w-[140px]">{p.sources[0].source_name}</span>
-                            <ExternalLink className="w-3 h-3 shrink-0" />
+                            <span className="text-truncate" style={{ maxWidth: '140px' }}>
+                              {p.sources[0].source_name}
+                            </span>
+                            <ExternalLink size={12} className="flex-shrink-0" />
                           </a>
                         ) : (
-                          <span className="text-[#94A3B8]">—</span>
+                          <span className="text-secondary">—</span>
                         )}
                       </td>
-                      <td className="py-2.5 whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1.5">
+                      <td className="py-2 text-nowrap">
+                        <div className="d-inline-flex align-items-center gap-1">
                           <button
                             type="button"
                             onClick={() => void handleToggleProgram(p.id)}
-                            className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 border ${
-                              p.is_active
-                                ? 'border-[#0F766E]/30 bg-[#ECFDF5] text-[#0F766E]'
-                                : 'border-slate-300 bg-slate-100 text-[#475569]'
-                            }`}
+                            className="btn-masar-outline"
+                            style={{
+                              minHeight: '30px',
+                              padding: '0.2rem 0.6rem',
+                              fontSize: '0.75rem',
+                              backgroundColor: p.is_active ? '#ECFDF5' : '#F1F5F9',
+                              borderColor: p.is_active ? '#A7F3D0' : '#CBD5E1',
+                              color: p.is_active ? '#0F766E' : '#475569',
+                            }}
                           >
-                            <Power className="w-3 h-3" />
+                            <Power size={12} />
                             <span>{p.is_active ? (isAr ? 'مفعّل' : 'Active') : isAr ? 'معطّل' : 'Disabled'}</span>
                           </button>
                           <button
                             type="button"
                             onClick={() => void handleDeleteProgram(p.id)}
                             aria-label={isAr ? `حذف برنامج ${p.major_name_ar}` : `Delete program ${p.major_name_en}`}
-                            className="p-1.5 rounded-lg text-[#B91C1C] hover:bg-red-50"
+                            className="btn-masar-danger-outline"
+                            style={{ minWidth: '30px', minHeight: '30px', padding: '0.25rem' }}
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Trash2 size={14} />
                           </button>
                         </div>
                       </td>
@@ -1512,44 +1644,44 @@ export const AdminAcademicHierarchyV1: React.FC<{
       )}
 
       {subTab === 'verification' && (
-        <div className="space-y-4 text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-[#475569]">
+        <div className="d-flex flex-column gap-3 small">
+          <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div className="text-secondary">
               {isAr
                 ? 'السجلات غير المكتملة أو قيد المراجعة تبقى محجوبة تلقائيًا عن الطلبة ولا تظهر في قوائم الاختيار حتى التحقق والاعتماد الرسمي.'
                 : 'Incomplete or pending records remain hidden from students until verified and approved by an admin.'}
             </div>
-            <button
-              type="button"
-              onClick={() => void loadVerificationReport()}
-              className="px-3 py-1.5 rounded-lg border border-[#CBD5E1] hover:bg-[#F8FAFC] font-semibold inline-flex items-center gap-1"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
+            <button type="button" onClick={() => void loadVerificationReport()} className="btn-masar-outline" style={{ minHeight: '36px' }}>
+              <RefreshCw size={14} />
               <span>{isAr ? 'تحديث التقرير' : 'Refresh Report'}</span>
             </button>
           </div>
 
           {verificationReport && (
             <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              <div className="row g-2">
                 {verificationReport.regionBreakdown.map((rb) => (
-                  <div key={rb.region} className="p-3 rounded-xl border border-[#DCE6F2] bg-[#F8FAFC] space-y-1">
-                    <div className="font-bold text-[#0F172A]">{regionText(rb.region)}</div>
-                    <div className="flex items-center justify-between text-[#0F766E] font-semibold">
-                      <span>{isAr ? 'موثقة ومتاحة' : 'Verified'}</span>
-                      <span className="font-tabular">{rb.verified_count}</span>
-                    </div>
-                    <div className="flex items-center justify-between text-[#B45309] font-semibold">
-                      <span>{isAr ? 'مخفية / غير مكتملة' : 'Incomplete / Hidden'}</span>
-                      <span className="font-tabular">{rb.unverified_count}</span>
+                  <div key={rb.region} className="col-12 col-sm-6 col-lg-3">
+                    <div className="masar-surface-subtle p-3 d-flex flex-column gap-1 h-100">
+                      <div className="fw-bold" style={{ color: '#0F172A' }}>
+                        {regionText(rb.region)}
+                      </div>
+                      <div className="d-flex align-items-center justify-content-between fw-semibold" style={{ color: '#0F766E' }}>
+                        <span>{isAr ? 'موثقة ومتاحة' : 'Verified'}</span>
+                        <span className="font-tabular">{rb.verified_count}</span>
+                      </div>
+                      <div className="d-flex align-items-center justify-content-between fw-semibold" style={{ color: '#B45309' }}>
+                        <span>{isAr ? 'مخفية / غير مكتملة' : 'Incomplete / Hidden'}</span>
+                        <span className="font-tabular">{rb.unverified_count}</span>
+                      </div>
                     </div>
                   </div>
                 ))}
               </div>
 
-              <div className="space-y-2.5">
-                <div className="font-bold text-[#0F172A] flex items-center gap-1.5">
-                  <ShieldAlert className="w-4 h-4 text-[#B45309]" />
+              <div className="d-flex flex-column gap-2">
+                <div className="fw-bold d-flex align-items-center gap-2" style={{ color: '#0F172A' }}>
+                  <ShieldAlert size={16} style={{ color: '#B45309' }} />
                   <span>
                     {isAr
                       ? `مؤسسات تعليم عالٍ قيد المراجعة / غير مكتملة (${verificationReport.pendingUniversities.length})`
@@ -1557,41 +1689,46 @@ export const AdminAcademicHierarchyV1: React.FC<{
                   </span>
                 </div>
                 {verificationReport.pendingUniversities.length === 0 ? (
-                  <div className="p-3 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] text-[#065F46] font-semibold">
+                  <div className="masar-banner masar-banner-success fw-semibold">
                     {isAr ? 'جميع المؤسسات المسجلة موثقة ومفعّلة حاليًا.' : 'All institutions are currently verified and active.'}
                   </div>
                 ) : (
-                  <div className="space-y-2">
+                  <div className="d-flex flex-column gap-2">
                     {verificationReport.pendingUniversities.map((u) => (
-                      <div key={u.id} className="p-3 rounded-xl border border-amber-200 bg-amber-50/60 flex flex-wrap items-center justify-between gap-3">
-                        <div className="space-y-0.5">
-                          <div className="font-bold text-[#0F172A]">
-                            {isAr ? u.name_ar : u.name_en} · <span className="text-[#B45309]">{u.verification_status}</span>
+                      <div
+                        key={u.id}
+                        className="masar-banner masar-banner-warning d-flex flex-wrap align-items-center justify-content-between gap-3"
+                      >
+                        <div>
+                          <div className="fw-bold" style={{ color: '#0F172A' }}>
+                            {isAr ? u.name_ar : u.name_en} · <span style={{ color: '#B45309' }}>{u.verification_status}</span>
                           </div>
-                          <div className="text-[#475569]">
+                          <div className="text-secondary mt-1" style={{ fontSize: '0.75rem' }}>
                             {regionText(u.region)} {u.governorate_ar || u.city ? `(${u.governorate_ar || u.city})` : ''}
                             {u.source_note ? ` · ${u.source_note}` : ''}
                           </div>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="d-flex align-items-center gap-2">
                           {u.source_url && (
                             <a
                               href={u.source_url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="px-2.5 py-1.5 rounded-lg bg-white border border-[#CBD5E1] text-[#1D4ED8] font-semibold inline-flex items-center gap-1"
+                              className="btn-masar-outline"
+                              style={{ minHeight: '34px', color: '#1D4ED8' }}
                             >
                               <span>{isAr ? 'المصدر' : 'Source'}</span>
-                              <ExternalLink className="w-3 h-3" />
+                              <ExternalLink size={12} />
                             </a>
                           )}
                           <button
                             type="button"
                             disabled={busy}
                             onClick={() => void handleApproveEntity('university', u.id)}
-                            className="px-3 py-1.5 rounded-lg bg-[#0F766E] text-white font-semibold inline-flex items-center gap-1 disabled:opacity-50"
+                            className="btn-masar-teal"
+                            style={{ minHeight: '34px' }}
                           >
-                            <ShieldCheck className="w-3.5 h-3.5" />
+                            <ShieldCheck size={14} />
                             <span>{isAr ? 'اعتماد ونشر للطلبة' : 'Verify & Publish'}</span>
                           </button>
                         </div>
@@ -1602,38 +1739,46 @@ export const AdminAcademicHierarchyV1: React.FC<{
               </div>
 
               {(verificationReport.pendingFaculties.length > 0 || verificationReport.pendingMajors.length > 0) && (
-                <div className="space-y-2">
-                  <div className="font-bold text-[#0F172A]">
+                <div className="d-flex flex-column gap-2">
+                  <div className="fw-bold" style={{ color: '#0F172A' }}>
                     {isAr ? 'كليات وتخصصات محجوبة / قيد المراجعة' : 'Hidden / Pending Faculties & Majors'}
                   </div>
-                  <div className="space-y-1.5">
+                  <div className="list-group">
                     {verificationReport.pendingFaculties.map((f) => (
-                      <div key={`pf-${f.id}`} className="p-2.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between gap-2">
+                      <div
+                        key={`pf-${f.id}`}
+                        className="list-group-item d-flex align-items-center justify-content-between gap-2"
+                      >
                         <span>
-                          <strong className="text-[#0F172A]">{isAr ? f.name_ar : f.name_en}</strong> —{' '}
+                          <strong>{isAr ? f.name_ar : f.name_en}</strong> —{' '}
                           {isAr ? f.university_name_ar : f.university_name_en} ({f.verification_status})
                         </span>
                         <button
                           type="button"
                           disabled={busy}
                           onClick={() => void handleApproveEntity('faculty', f.id)}
-                          className="px-2.5 py-1 rounded bg-[#0F766E] text-white font-semibold"
+                          className="btn-masar-teal"
+                          style={{ minHeight: '30px', padding: '0.2rem 0.6rem' }}
                         >
                           {isAr ? 'اعتماد' : 'Approve'}
                         </button>
                       </div>
                     ))}
                     {verificationReport.pendingMajors.map((m) => (
-                      <div key={`pm-${m.id}`} className="p-2.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between gap-2">
+                      <div
+                        key={`pm-${m.id}`}
+                        className="list-group-item d-flex align-items-center justify-content-between gap-2"
+                      >
                         <span>
-                          <strong className="text-[#0F172A]">{isAr ? m.name_ar : m.name_en}</strong> —{' '}
+                          <strong>{isAr ? m.name_ar : m.name_en}</strong> —{' '}
                           {isAr ? `${m.university_name_ar} · ${m.faculty_name_ar}` : m.university_name_en} ({m.verification_status})
                         </span>
                         <button
                           type="button"
                           disabled={busy}
                           onClick={() => void handleApproveEntity('major', m.id)}
-                          className="px-2.5 py-1 rounded bg-[#0F766E] text-white font-semibold"
+                          className="btn-masar-teal"
+                          style={{ minHeight: '30px', padding: '0.2rem 0.6rem' }}
                         >
                           {isAr ? 'اعتماد' : 'Approve'}
                         </button>
@@ -1648,44 +1793,55 @@ export const AdminAcademicHierarchyV1: React.FC<{
       )}
 
       {subTab === 'sources' && (
-        <div className="space-y-4 text-xs">
-          <form onSubmit={handleAddSource} className="grid grid-cols-1 md:grid-cols-4 gap-2.5 p-3.5 rounded-xl bg-[#F8FAFC] border border-[#DCE6F2]">
-            <select
-              required
-              value={srcProgId}
-              onChange={(e) => setSrcProgId(e.target.value)}
-              className="px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white"
-            >
-              <option value="">{isAr ? 'اختر البرنامج الأكاديمي...' : 'Select Academic Program...'}</option>
-              {programs.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {isAr ? `${p.major_name_ar} — ${p.university_name_ar}` : `${p.major_name_en} — ${p.university_name_en}`}
-                </option>
-              ))}
-            </select>
-            <input
-              type="text"
-              required
-              value={srcName}
-              onChange={(e) => setSrcName(e.target.value)}
-              placeholder={isAr ? 'اسم المصدر (مثلاً: دليل الجامعة الرسمي)' : 'Source Name'}
-              className="px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white"
-            />
-            <input
-              type="url"
-              required
-              dir="ltr"
-              value={srcUrl}
-              onChange={(e) => setSrcUrl(e.target.value)}
-              placeholder="https://university.edu.ps/..."
-              className="px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white"
-            />
-            <button type="submit" disabled={busy} className="px-4 py-2 rounded-lg bg-[#0F766E] text-white font-semibold">
-              {isAr ? 'إضافة وتوثيق المصدر' : 'Verify & Attach Source'}
-            </button>
+        <div className="d-flex flex-column gap-3 small">
+          <form onSubmit={handleAddSource} className="masar-surface-subtle p-3 row g-2 mx-0">
+            <div className="col-12 col-md-3">
+              <select
+                required
+                value={srcProgId}
+                onChange={(e) => setSrcProgId(e.target.value)}
+                className="masar-select"
+                style={{ fontSize: '0.8125rem' }}
+              >
+                <option value="">{isAr ? 'اختر البرنامج الأكاديمي...' : 'Select Academic Program...'}</option>
+                {programs.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {isAr ? `${p.major_name_ar} — ${p.university_name_ar}` : `${p.major_name_en} — ${p.university_name_en}`}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="col-12 col-md-3">
+              <input
+                type="text"
+                required
+                value={srcName}
+                onChange={(e) => setSrcName(e.target.value)}
+                placeholder={isAr ? 'اسم المصدر (مثلاً: دليل الجامعة الرسمي)' : 'Source Name'}
+                className="masar-input"
+                style={{ fontSize: '0.8125rem' }}
+              />
+            </div>
+            <div className="col-12 col-md-3">
+              <input
+                type="url"
+                required
+                dir="ltr"
+                value={srcUrl}
+                onChange={(e) => setSrcUrl(e.target.value)}
+                placeholder="https://university.edu.ps/..."
+                className="masar-input"
+                style={{ fontSize: '0.8125rem' }}
+              />
+            </div>
+            <div className="col-12 col-md-3">
+              <button type="submit" disabled={busy} className="btn-masar-teal masar-touch-btn w-100">
+                {isAr ? 'إضافة وتوثيق المصدر' : 'Verify & Attach Source'}
+              </button>
+            </div>
           </form>
 
-          <div className="flex items-center gap-2">
+          <div className="d-flex align-items-center gap-2">
             <select
               aria-label={isAr ? 'تصفية حالة التحقق' : 'Filter verification status'}
               value={sourceStatusFilter}
@@ -1693,7 +1849,8 @@ export const AdminAcademicHierarchyV1: React.FC<{
                 setSourceStatusFilter(e.target.value);
                 void loadSources(e.target.value);
               }}
-              className="px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white"
+              className="masar-select"
+              style={{ width: 'auto', minWidth: '180px', minHeight: '38px', fontSize: '0.8125rem' }}
             >
               <option value="">{isAr ? 'كل المصادر' : 'All Sources'}</option>
               <option value="verified">{isAr ? 'موثق' : 'Verified'}</option>
@@ -1702,51 +1859,63 @@ export const AdminAcademicHierarchyV1: React.FC<{
             </select>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs text-start">
+          <div className="table-responsive">
+            <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.8125rem' }}>
               <thead>
-                <tr className="border-b border-[#E2E8F0] text-[#475569]">
-                  <th className="py-2 pe-3 text-start">{isAr ? 'الجامعة والتخصص' : 'University & Major'}</th>
-                  <th className="py-2 pe-3 text-start">{isAr ? 'المصدر الرسمي' : 'Official Source'}</th>
-                  <th className="py-2 pe-3 text-start">{isAr ? 'حالة التوثيق' : 'Verification'}</th>
-                  <th className="py-2 text-start">{isAr ? 'إجراء' : 'Action'}</th>
+                <tr className="text-secondary">
+                  <th className="py-2">{isAr ? 'الجامعة والتخصص' : 'University & Major'}</th>
+                  <th className="py-2">{isAr ? 'المصدر الرسمي' : 'Official Source'}</th>
+                  <th className="py-2">{isAr ? 'حالة التوثيق' : 'Verification'}</th>
+                  <th className="py-2">{isAr ? 'إجراء' : 'Action'}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#F1F5F9]">
+              <tbody>
                 {sources.map((s) => (
                   <tr key={s.id}>
-                    <td className="py-2.5 pe-3">
-                      <div className="font-semibold text-[#0F172A]">{isAr ? s.major_name_ar : s.major_name_en}</div>
-                      <div className="text-[11px] text-[#475569]">{isAr ? s.university_name_ar : s.university_name_en}</div>
+                    <td className="py-2">
+                      <div className="fw-semibold" style={{ color: '#0F172A' }}>
+                        {isAr ? s.major_name_ar : s.major_name_en}
+                      </div>
+                      <div className="text-secondary" style={{ fontSize: '0.75rem' }}>
+                        {isAr ? s.university_name_ar : s.university_name_en}
+                      </div>
                     </td>
-                    <td className="py-2.5 pe-3">
-                      <a href={s.source_url} target="_blank" rel="noopener noreferrer" className="text-[#1D4ED8] hover:underline inline-flex items-center gap-1">
+                    <td className="py-2">
+                      <a
+                        href={s.source_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="d-inline-flex align-items-center gap-1 text-decoration-none"
+                        style={{ color: '#1D4ED8' }}
+                      >
                         <span>{s.source_name}</span>
-                        <ExternalLink className="w-3 h-3" />
+                        <ExternalLink size={12} />
                       </a>
                     </td>
-                    <td className="py-2.5 pe-3 font-semibold">
+                    <td className="py-2 fw-semibold">
                       {s.verification_status === 'verified' ? (
-                        <span className="text-[#0F766E]">{isAr ? 'موثق' : 'Verified'}</span>
+                        <span style={{ color: '#0F766E' }}>{isAr ? 'موثق' : 'Verified'}</span>
                       ) : s.verification_status === 'needs_update' ? (
-                        <span className="text-[#B45309]">{isAr ? 'يحتاج تحديث' : 'Needs Update'}</span>
+                        <span style={{ color: '#B45309' }}>{isAr ? 'يحتاج تحديث' : 'Needs Update'}</span>
                       ) : (
-                        <span className="text-[#475569]">{isAr ? 'قيد المراجعة' : 'Pending Review'}</span>
+                        <span className="text-secondary">{isAr ? 'قيد المراجعة' : 'Pending Review'}</span>
                       )}
                     </td>
-                    <td className="py-2.5">
-                      <div className="inline-flex gap-1.5">
+                    <td className="py-2">
+                      <div className="d-inline-flex gap-1">
                         <button
                           type="button"
                           onClick={() => void handleUpdateSourceStatus(s.id, 'verified')}
-                          className="px-2.5 py-1 rounded border border-[#CBD5E1] hover:bg-[#ECFDF5] text-[#0F766E] font-semibold"
+                          className="btn-masar-outline"
+                          style={{ minHeight: '30px', padding: '0.2rem 0.6rem', color: '#0F766E' }}
                         >
                           {isAr ? 'توثيق' : 'Verify'}
                         </button>
                         <button
                           type="button"
                           onClick={() => void handleUpdateSourceStatus(s.id, 'needs_update')}
-                          className="px-2.5 py-1 rounded border border-[#CBD5E1] hover:bg-amber-50 text-[#B45309] font-semibold"
+                          className="btn-masar-outline"
+                          style={{ minHeight: '30px', padding: '0.2rem 0.6rem', color: '#B45309' }}
                         >
                           {isAr ? 'طلب تحديث' : 'Flag Update'}
                         </button>
@@ -1761,26 +1930,22 @@ export const AdminAcademicHierarchyV1: React.FC<{
       )}
 
       {subTab === 'duplicates' && (
-        <div className="space-y-4 text-xs">
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-[#475569]">
+        <div className="d-flex flex-column gap-3 small">
+          <div className="d-flex align-items-center justify-content-between gap-3">
+            <span className="text-secondary">
               {isAr
                 ? `تم فحص ${duplicates?.totalMajorsScanned ?? 0} تخصصًا لاكتشاف التكرارات داخل نفس الجامعة أو التشابه بين الجامعات.`
                 : `Scanned ${duplicates?.totalMajorsScanned ?? 0} majors for within-university conflicts and cross-university overlaps.`}
             </span>
-            <button
-              type="button"
-              onClick={() => void loadDuplicates()}
-              className="px-3 py-1.5 rounded-lg border border-[#CBD5E1] hover:bg-[#F8FAFC] font-semibold inline-flex items-center gap-1"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
+            <button type="button" onClick={() => void loadDuplicates()} className="btn-masar-outline" style={{ minHeight: '36px' }}>
+              <RefreshCw size={14} />
               <span>{isAr ? 'إعادة الفحص' : 'Rescan'}</span>
             </button>
           </div>
 
           {duplicates && duplicates.withinUniversityDuplicates.length === 0 ? (
-            <div className="p-4 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] text-[#065F46] flex items-center gap-2 font-semibold">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <div className="masar-banner masar-banner-success d-flex align-items-center gap-2 fw-semibold">
+              <CheckCircle2 size={16} className="flex-shrink-0" />
               <span>
                 {isAr
                   ? 'ممتاز! لا توجد أي تخصصات مكررة داخل نفس الجامعة.'
@@ -1789,14 +1954,14 @@ export const AdminAcademicHierarchyV1: React.FC<{
             </div>
           ) : (
             duplicates?.withinUniversityDuplicates.map((dup) => (
-              <div key={`${dup.universityId}-${dup.normalizedName}`} className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 space-y-2">
-                <div className="font-bold text-[#92400E] flex items-center gap-1.5">
-                  <AlertTriangle className="w-4 h-4 shrink-0" />
+              <div key={`${dup.universityId}-${dup.normalizedName}`} className="masar-banner masar-banner-warning d-flex flex-column gap-2">
+                <div className="fw-bold d-flex align-items-center gap-1" style={{ color: '#92400E' }}>
+                  <AlertTriangle size={16} className="flex-shrink-0" />
                   <span>
                     {isAr ? dup.universityNameAr : dup.universityNameEn} · {dup.normalizedName} ({dup.count})
                   </span>
                 </div>
-                <ul className="space-y-1 text-[#78350F]">
+                <ul className="list-unstyled mb-0 d-flex flex-column gap-1" style={{ color: '#78350F' }}>
                   {dup.items.map((item) => (
                     <li key={item.id}>
                       #{item.id} — {isAr ? item.name_ar : item.name_en} ({isAr ? item.department_name_ar : item.department_name_en})
@@ -1808,17 +1973,24 @@ export const AdminAcademicHierarchyV1: React.FC<{
           )}
 
           {duplicates && duplicates.sharedAcrossUniversities.length > 0 && (
-            <div className="space-y-2">
-              <div className="font-bold text-[#0F172A]">
+            <div className="d-flex flex-column gap-2">
+              <div className="fw-bold" style={{ color: '#0F172A' }}>
                 {isAr ? 'تخصصات قياسية مشتركة بين الجامعات الفلسطينية' : 'Standard Majors Offered Across Multiple Universities'}
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              <div className="row g-2">
                 {duplicates.sharedAcrossUniversities.slice(0, 9).map((s) => (
-                  <div key={s.normalizedName} className="p-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between gap-2">
-                    <span className="font-medium text-[#0F172A] truncate">{isAr ? s.sampleNameAr : s.sampleNameEn}</span>
-                    <span className="px-2 py-0.5 rounded bg-[#EFF6FF] text-[#1D4ED8] font-bold font-tabular shrink-0">
-                      {s.universityCount} {isAr ? 'جامعات' : 'unis'}
-                    </span>
+                  <div key={s.normalizedName} className="col-12 col-sm-6 col-lg-4">
+                    <div className="masar-surface-subtle p-2 d-flex align-items-center justify-content-between gap-2">
+                      <span className="fw-medium text-truncate" style={{ color: '#0F172A' }}>
+                        {isAr ? s.sampleNameAr : s.sampleNameEn}
+                      </span>
+                      <span
+                        className="px-2 py-1 rounded-2 fw-bold font-tabular flex-shrink-0"
+                        style={{ backgroundColor: '#EFF6FF', color: '#1D4ED8', fontSize: '0.75rem' }}
+                      >
+                        {s.universityCount} {isAr ? 'جامعات' : 'unis'}
+                      </span>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -1828,22 +2000,30 @@ export const AdminAcademicHierarchyV1: React.FC<{
       )}
 
       {subTab === 'import' && (
-        <form onSubmit={handleImportSubmit} className="space-y-3 text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <label className="font-semibold text-[#0F172A]">{isAr ? 'الصيغة:' : 'Format:'}</label>
+        <form onSubmit={handleImportSubmit} className="d-flex flex-column gap-3 small">
+          <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div className="d-flex flex-wrap align-items-center gap-2">
+              <label className="fw-semibold" style={{ color: '#0F172A' }}>
+                {isAr ? 'الصيغة:' : 'Format:'}
+              </label>
               <select
                 value={importFormat}
                 onChange={(e) => setImportFormat(e.target.value as 'csv' | 'json')}
-                className="px-3 py-1.5 rounded-lg border border-[#CBD5E1] bg-white"
+                className="masar-select"
+                style={{ width: 'auto', minHeight: '36px', fontSize: '0.8125rem' }}
               >
                 <option value="csv">CSV (UTF-8)</option>
                 <option value="json">JSON Array</option>
               </select>
-              <label className="px-3 py-1.5 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] cursor-pointer inline-flex items-center gap-1.5 font-semibold">
-                <Upload className="w-3.5 h-3.5 text-[#1D4ED8]" />
+              <label className="btn-masar-outline mb-0" style={{ minHeight: '36px', cursor: 'pointer' }}>
+                <Upload size={14} style={{ color: '#1D4ED8' }} />
                 <span>{isAr ? 'اختيار ملف CSV/JSON' : 'Upload File'}</span>
-                <input type="file" accept=".csv,.json,text/csv,application/json" onChange={(e) => void handleImportFile(e)} className="hidden" />
+                <input
+                  type="file"
+                  accept=".csv,.json,text/csv,application/json"
+                  onChange={(e) => void handleImportFile(e)}
+                  className="d-none"
+                />
               </label>
             </div>
             <button
@@ -1852,28 +2032,35 @@ export const AdminAcademicHierarchyV1: React.FC<{
                 setImportFormat('csv');
                 setImportPayload(SAMPLE_CSV);
               }}
-              className="px-3 py-1.5 rounded-lg bg-[#EFF6FF] text-[#1D4ED8] font-semibold"
+              className="btn-masar-outline"
+              style={{ minHeight: '36px', backgroundColor: '#EFF6FF', color: '#1D4ED8', borderColor: '#BFDBFE' }}
             >
               {isAr ? 'تعبئة نموذج CSV استرشادي' : 'Load Sample CSV'}
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <input
-              type="text"
-              value={importSourceName}
-              onChange={(e) => setImportSourceName(e.target.value)}
-              placeholder={isAr ? 'اسم المصدر الافتراضي' : 'Default Source Name'}
-              className="px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white"
-            />
-            <input
-              type="url"
-              dir="ltr"
-              value={importSourceUrl}
-              onChange={(e) => setImportSourceUrl(e.target.value)}
-              placeholder="https://..."
-              className="px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white"
-            />
+          <div className="row g-2">
+            <div className="col-12 col-sm-6">
+              <input
+                type="text"
+                value={importSourceName}
+                onChange={(e) => setImportSourceName(e.target.value)}
+                placeholder={isAr ? 'اسم المصدر الافتراضي' : 'Default Source Name'}
+                className="masar-input"
+                style={{ fontSize: '0.8125rem' }}
+              />
+            </div>
+            <div className="col-12 col-sm-6">
+              <input
+                type="url"
+                dir="ltr"
+                value={importSourceUrl}
+                onChange={(e) => setImportSourceUrl(e.target.value)}
+                placeholder="https://..."
+                className="masar-input"
+                style={{ fontSize: '0.8125rem' }}
+              />
+            </div>
           </div>
 
           <textarea
@@ -1887,19 +2074,16 @@ export const AdminAcademicHierarchyV1: React.FC<{
                 ? 'university_ar,university_en,region,city,faculty_ar,faculty_en,department_ar,department_en,major_ar,major_en,degree_code,credits,study_years,source_name,source_url'
                 : '[{"university_ar":"...","university_en":"...","faculty_ar":"...","faculty_en":"...","department_ar":"...","department_en":"...","major_ar":"...","major_en":"...","degree_code":"bachelor"}]'
             }
-            className="w-full p-3 rounded-xl border border-[#CBD5E1] font-code text-xs bg-white"
+            className="masar-textarea font-code"
+            style={{ fontSize: '0.75rem' }}
           />
 
-          <div className="flex items-center justify-between gap-3">
-            <button
-              type="submit"
-              disabled={busy || !importPayload.trim()}
-              className="px-5 py-2.5 rounded-xl bg-[#1D4ED8] text-white font-semibold hover:bg-[#1E40AF] disabled:opacity-50"
-            >
+          <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
+            <button type="submit" disabled={busy || !importPayload.trim()} className="btn-masar-primary masar-touch-btn">
               {busy ? (isAr ? 'جاري الاستيراد...' : 'Importing...') : isAr ? 'استيراد وتوثيق البيانات' : 'Run Catalog Import'}
             </button>
             {importResult && (
-              <span className="font-semibold text-[#0F766E]">
+              <span className="fw-semibold" style={{ color: '#0F766E' }}>
                 {isAr
                   ? `النتيجة: +${importResult.createdPrograms} جديد · ${importResult.skippedDuplicates} مكرر · ${importResult.errors.length} أخطاء`
                   : `Result: +${importResult.createdPrograms} created · ${importResult.skippedDuplicates} skipped · ${importResult.errors.length} errors`}

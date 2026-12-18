@@ -83,7 +83,7 @@ export const GuidanceView: React.FC<{ locale: Locale }> = ({ locale }) => {
   );
 
   return (
-    <div className="space-y-6">
+    <div className="d-flex flex-column gap-4">
       <PageHeader
         eyebrow={isAr ? 'النصائح والمراجع الدراسية' : 'Study Guides & References'}
         title={isAr ? 'إرشادات الطالب والمراجع الدراسية' : 'Student Guidance & Study References'}
@@ -99,11 +99,11 @@ export const GuidanceView: React.FC<{ locale: Locale }> = ({ locale }) => {
               value={tab}
               onChange={(next) => setTab(next as typeof tab)}
               options={[
-                { id: 'guides', label: isAr ? 'الإرشادات' : 'Guidance', icon: <HelpCircle className="w-3.5 h-3.5" /> },
+                { id: 'guides', label: isAr ? 'الإرشادات' : 'Guidance', icon: <HelpCircle size={14} /> },
                 {
                   id: 'dictionary',
                   label: isAr ? 'القاموس الطبي' : 'Medical Dictionary',
-                  icon: <Stethoscope className="w-3.5 h-3.5" />,
+                  icon: <Stethoscope size={14} />,
                 },
               ]}
             />
@@ -111,9 +111,14 @@ export const GuidanceView: React.FC<{ locale: Locale }> = ({ locale }) => {
         }
       />
 
-      <div className="relative max-w-md">
-        <Search className="w-4 h-4 text-[#475569] absolute top-1/2 -translate-y-1/2 start-3.5" aria-hidden="true" />
-        <label htmlFor="guidance-search" className="sr-only">
+      <div className="position-relative" style={{ maxWidth: '28rem' }}>
+        <Search
+          size={16}
+          className="position-absolute top-50 translate-middle-y pointer-events-none"
+          style={{ insetInlineStart: '0.875rem', color: '#475569' }}
+          aria-hidden="true"
+        />
+        <label htmlFor="guidance-search" className="visually-hidden">
           {isAr ? 'بحث في الإرشادات' : 'Search guidance'}
         </label>
         <input
@@ -122,7 +127,8 @@ export const GuidanceView: React.FC<{ locale: Locale }> = ({ locale }) => {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder={isAr ? 'ابحث في الإرشادات أو المصطلحات...' : 'Search guidance or medical terms...'}
-          className="w-full ps-10 pe-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm min-h-[44px] sm:min-h-[42px]"
+          className="masar-input"
+          style={{ paddingInlineStart: '2.5rem' }}
         />
       </div>
 
@@ -135,20 +141,26 @@ export const GuidanceView: React.FC<{ locale: Locale }> = ({ locale }) => {
             />
           </Surface>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="row g-3">
             {filteredGuides.map((g) => (
-              <Surface key={g.id}>
-                <div className="text-xs font-semibold text-[#1D4ED8] mb-1.5">
-                  {translateEnum('guidanceType', g.guidance_type, locale)}
-                </div>
-                <h2 className="text-base font-bold text-[#0F172A]">{isAr ? g.title_ar : g.title_en}</h2>
-                <p className="text-sm text-[#475569] mt-2 leading-relaxed">{isAr ? g.content_ar : g.content_en}</p>
-              </Surface>
+              <div key={g.id} className="col-12 col-md-6">
+                <Surface className="h-100">
+                  <div className="fw-semibold mb-1" style={{ fontSize: '0.75rem', color: '#1D4ED8' }}>
+                    {translateEnum('guidanceType', g.guidance_type, locale)}
+                  </div>
+                  <h2 className="fs-6 fw-bold mb-0" style={{ color: '#0F172A' }}>
+                    {isAr ? g.title_ar : g.title_en}
+                  </h2>
+                  <p className="small mt-2 mb-0" style={{ color: '#475569', lineHeight: 1.65 }}>
+                    {isAr ? g.content_ar : g.content_en}
+                  </p>
+                </Surface>
+              </div>
             ))}
           </div>
         )
       ) : (
-        <div className="space-y-4">
+        <div className="d-flex flex-column gap-3">
           <SubtleBanner tone="warning">
             {isAr
               ? 'تنبيه مهم: هذا القاموس الطبي مخصص للمراجعة الدراسية لطلبة الطب والتمريض فقط، ولا يقدم تشخيصًا أو علاجًا طبيًا ولا يغني عن المختص.'
@@ -163,15 +175,21 @@ export const GuidanceView: React.FC<{ locale: Locale }> = ({ locale }) => {
               />
             </Surface>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="row g-3">
               {filteredMed.map((m) => (
-                <Surface key={m.id}>
-                  <div className="text-xs font-semibold text-[#0F766E] mb-1">
-                    {translateEnum('guidanceType', m.guidance_type, locale)}
-                  </div>
-                  <h2 className="text-base font-bold text-[#0F172A]">{isAr ? m.title_ar : m.title_en}</h2>
-                  <p className="text-sm text-[#475569] mt-2 leading-relaxed">{isAr ? m.content_ar : m.content_en}</p>
-                </Surface>
+                <div key={m.id} className="col-12 col-md-6">
+                  <Surface className="h-100">
+                    <div className="fw-semibold mb-1" style={{ fontSize: '0.75rem', color: '#0F766E' }}>
+                      {translateEnum('guidanceType', m.guidance_type, locale)}
+                    </div>
+                    <h2 className="fs-6 fw-bold mb-0" style={{ color: '#0F172A' }}>
+                      {isAr ? m.title_ar : m.title_en}
+                    </h2>
+                    <p className="small mt-2 mb-0" style={{ color: '#475569', lineHeight: 1.65 }}>
+                      {isAr ? m.content_ar : m.content_en}
+                    </p>
+                  </Surface>
+                </div>
               ))}
             </div>
           )}

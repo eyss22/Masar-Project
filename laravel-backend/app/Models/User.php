@@ -21,6 +21,9 @@ class User extends Authenticatable
         'timezone',
         'session_version',
         'must_change_password',
+        'password_changed_at',
+        'password_reset_by',
+        'terms_version',
         'email_verified_at',
         'terms_accepted_at',
     ];
@@ -32,6 +35,7 @@ class User extends Authenticatable
     protected $casts = [
         'must_change_password' => 'boolean',
         'email_verified_at' => 'datetime',
+        'password_changed_at' => 'datetime',
         'terms_accepted_at' => 'datetime',
     ];
 

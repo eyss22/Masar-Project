@@ -137,7 +137,7 @@ export const ExploreView: React.FC<{ locale: Locale }> = ({ locale }) => {
   const activePath = selectedPathId ? data.paths.find((p) => p.id === selectedPathId) : null;
 
   return (
-    <div className="space-y-6">
+    <div className="d-flex flex-column gap-4">
       <PageHeader
         eyebrow={isAr ? 'التعلم الذاتي والتطوير المهني' : 'Skill Paths · Courses · Certificates'}
         title={isAr ? 'اكتشف مسارك المهني والمهاري' : 'Explore Your Career & Skill Path'}
@@ -148,8 +148,7 @@ export const ExploreView: React.FC<{ locale: Locale }> = ({ locale }) => {
         }
       />
 
-      {/* Minimalist Workspace Toolbar (Replaces cartoon banner & 11-pill grid) */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
         <SegmentedControl
           ariaLabel={isAr ? 'أقسام اكتشف مسارك' : 'Explore tabs'}
           value={tab}
@@ -165,12 +164,13 @@ export const ExploreView: React.FC<{ locale: Locale }> = ({ locale }) => {
           ]}
         />
 
-        <div className="min-w-[220px]">
+        <div style={{ minWidth: '220px' }}>
           <select
             aria-label={isAr ? 'تصفية حسب المجال' : 'Filter by field'}
             value={selectedFieldId ?? ''}
             onChange={(e) => setSelectedFieldId(e.target.value ? Number(e.target.value) : null)}
-            className="w-full px-3.5 py-2 rounded-xl border border-[#CBD5E1] bg-white text-xs font-semibold text-[#0F172A] min-h-[40px]"
+            className="masar-select small fw-semibold"
+            style={{ minHeight: '40px' }}
           >
             <option value="">{isAr ? 'كل المجالات المهنية' : 'All Career Fields'}</option>
             {data.fields.map((f) => (
@@ -185,7 +185,6 @@ export const ExploreView: React.FC<{ locale: Locale }> = ({ locale }) => {
       {notice && <SubtleBanner tone="success">{notice}</SubtleBanner>}
       {actionError && <SubtleBanner tone="error">{actionError}</SubtleBanner>}
 
-      {/* Paths / My Paths */}
       {(tab === 'paths' || tab === 'my_paths') && !activePath && (
         visiblePaths.length === 0 ? (
           <Surface>
@@ -212,7 +211,7 @@ export const ExploreView: React.FC<{ locale: Locale }> = ({ locale }) => {
                   <button
                     type="button"
                     onClick={() => setTab('paths')}
-                    className="px-4 py-2 min-h-[44px] sm:min-h-[38px] rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold"
+                    className="btn-masar-primary masar-touch-btn"
                   >
                     {isAr ? 'استعراض كل المسارات' : 'Browse All Paths'}
                   </button>
@@ -221,71 +220,85 @@ export const ExploreView: React.FC<{ locale: Locale }> = ({ locale }) => {
             />
           </Surface>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="row g-3">
             {visiblePaths.map((p) => {
               const prog = data.progressByPath[p.id] ?? { completedRequired: 0, totalRequired: 0, percent: 0 };
               return (
-                <Surface key={p.id} className="flex flex-col justify-between gap-4">
-                  <div>
-                    <h2 className="text-base font-bold text-[#0F172A]">{isAr ? p.title_ar : p.title_en}</h2>
-                    <p className="text-xs text-[#475569] mt-1.5 leading-relaxed">
-                      {isAr ? p.description_ar : p.description_en}
-                    </p>
-                    {Boolean(p.enrolled) && (
-                      <div className="mt-4">
-                        <div className="flex justify-between text-xs font-tabular text-[#475569] mb-1.5">
-                          <span>{isAr ? 'التقدم في المسار' : 'Path Progress'}</span>
-                          <span className="font-semibold text-[#0F172A]">
-                            {prog.completedRequired} / {prog.totalRequired} ({prog.percent}%)
-                          </span>
+                <div key={p.id} className="col-12 col-md-6">
+                  <Surface className="h-100 d-flex flex-column justify-content-between gap-3">
+                    <div>
+                      <h2 className="fs-6 fw-bold mb-0" style={{ color: '#0F172A' }}>
+                        {isAr ? p.title_ar : p.title_en}
+                      </h2>
+                      <p className="small mt-2 mb-0" style={{ color: '#475569', lineHeight: 1.65 }}>
+                        {isAr ? p.description_ar : p.description_en}
+                      </p>
+                      {Boolean(p.enrolled) && (
+                        <div className="mt-3">
+                          <div className="d-flex justify-content-between small font-tabular mb-1" style={{ color: '#475569', fontSize: '0.75rem' }}>
+                            <span>{isAr ? 'التقدم في المسار' : 'Path Progress'}</span>
+                            <span className="fw-semibold" style={{ color: '#0F172A' }}>
+                              {prog.completedRequired} / {prog.totalRequired} ({prog.percent}%)
+                            </span>
+                          </div>
+                          <div className="progress" style={{ height: '6px', backgroundColor: '#E2E8F0' }}>
+                            <div
+                              className="progress-bar"
+                              role="progressbar"
+                              aria-valuenow={prog.percent}
+                              aria-valuemin={0}
+                              aria-valuemax={100}
+                              style={{ width: `${prog.percent}%`, backgroundColor: '#0F766E' }}
+                            />
+                          </div>
                         </div>
-                        <div className="w-full h-1.5 rounded-full bg-[#E2E8F0] overflow-hidden">
-                          <div className="h-full bg-[#0F766E]" style={{ width: `${prog.percent}%` }} />
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex items-center justify-between gap-2 pt-3 border-t border-[#F1F5F9]">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedPathId(p.id)}
-                      className="px-3.5 py-2 rounded-xl border border-[#CBD5E1] text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC] min-h-[44px] sm:min-h-[38px]"
-                    >
-                      {isAr ? 'استعراض الدروس' : 'View Curriculum'}
-                    </button>
-                    {!p.enrolled ? (
+                      )}
+                    </div>
+                    <div className="d-flex align-items-center justify-content-between gap-2 pt-3 border-top">
                       <button
                         type="button"
-                        onClick={() => void handleEnroll(p.id)}
-                        className="px-4 py-2 rounded-xl bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF] min-h-[44px] sm:min-h-[38px]"
+                        onClick={() => setSelectedPathId(p.id)}
+                        className="btn-masar-outline masar-touch-btn"
                       >
-                        {isAr ? 'الالتحاق بالمسار' : 'Enroll in Path'}
+                        {isAr ? 'استعراض الدروس' : 'View Curriculum'}
                       </button>
-                    ) : (
-                      <span className="text-xs font-semibold text-[#0F766E]">
-                        {isAr ? 'ملتحق بالمسار' : 'Enrolled'}
-                      </span>
-                    )}
-                  </div>
-                </Surface>
+                      {!p.enrolled ? (
+                        <button
+                          type="button"
+                          onClick={() => void handleEnroll(p.id)}
+                          className="btn-masar-primary masar-touch-btn"
+                        >
+                          {isAr ? 'الالتحاق بالمسار' : 'Enroll in Path'}
+                        </button>
+                      ) : (
+                        <span className="small fw-semibold" style={{ color: '#0F766E', fontSize: '0.75rem' }}>
+                          {isAr ? 'ملتحق بالمسار' : 'Enrolled'}
+                        </span>
+                      )}
+                    </div>
+                  </Surface>
+                </div>
               );
             })}
           </div>
         )
       )}
 
-      {/* Path Curriculum Drilldown */}
       {activePath && (
-        <Surface className="space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] pb-4">
+        <Surface className="d-flex flex-column gap-4">
+          <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 border-bottom pb-3">
             <div className="min-w-0">
-              <h2 className="text-lg font-bold text-[#0F172A]">{isAr ? activePath.title_ar : activePath.title_en}</h2>
-              <p className="text-xs text-[#475569] mt-1">{isAr ? activePath.description_ar : activePath.description_en}</p>
+              <h2 className="fs-5 fw-bold mb-0" style={{ color: '#0F172A' }}>
+                {isAr ? activePath.title_ar : activePath.title_en}
+              </h2>
+              <p className="small mt-1 mb-0" style={{ color: '#475569' }}>
+                {isAr ? activePath.description_ar : activePath.description_en}
+              </p>
             </div>
             <button
               type="button"
               onClick={() => setSelectedPathId(null)}
-              className="px-4 py-2 rounded-xl border border-[#CBD5E1] text-xs font-semibold hover:bg-[#F8FAFC] min-h-[44px] sm:min-h-[38px]"
+              className="btn-masar-outline masar-touch-btn"
             >
               {isAr ? 'عودة للمسارات' : 'Back to Paths'}
             </button>
@@ -298,7 +311,7 @@ export const ExploreView: React.FC<{ locale: Locale }> = ({ locale }) => {
                 <button
                   type="button"
                   onClick={() => void handleEnroll(activePath.id)}
-                  className="px-3.5 py-2 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold min-h-[44px] sm:min-h-[38px]"
+                  className="btn-masar-primary masar-touch-btn"
                 >
                   {isAr ? 'الالتحاق الآن' : 'Enroll Now'}
                 </button>
@@ -308,33 +321,35 @@ export const ExploreView: React.FC<{ locale: Locale }> = ({ locale }) => {
             </SubtleBanner>
           )}
 
-          <div className="space-y-6">
+          <div className="d-flex flex-column gap-4">
             {data.levels
               .filter((lv) => lv.path_id === activePath.id)
               .map((lv) => (
-                <div key={lv.id} className="space-y-4">
-                  <h3 className="text-sm font-bold text-[#1D4ED8]">{isAr ? lv.title_ar : lv.title_en}</h3>
-                  <div className="space-y-4 ps-3 sm:ps-4">
+                <div key={lv.id} className="d-flex flex-column gap-3">
+                  <h3 className="small fw-bold mb-0" style={{ color: '#1D4ED8', fontSize: '0.875rem' }}>
+                    {isAr ? lv.title_ar : lv.title_en}
+                  </h3>
+                  <div className="d-flex flex-column gap-3 ps-2 ps-sm-3">
                     {data.stages
                       .filter((st) => st.level_id === lv.id)
                       .map((st) => (
-                        <div key={st.id} className="space-y-2">
-                          <div className="text-xs font-bold text-[#475569]">
+                        <div key={st.id} className="d-flex flex-column gap-2">
+                          <div className="fw-bold" style={{ color: '#475569', fontSize: '0.75rem' }}>
                             {isAr ? st.title_ar : st.title_en}
                           </div>
-                          <ul className="divide-y divide-[#F1F5F9] border border-[#E2E8F0] rounded-xl bg-white">
+                          <ul className="list-group rounded-3 bg-white">
                             {data.lessons
                               .filter((ls) => ls.stage_id === st.id)
                               .map((ls) => (
                                 <li
                                   key={ls.id}
-                                  className="p-4 flex flex-wrap items-center justify-between gap-3"
+                                  className="list-group-item p-3 d-flex flex-wrap align-items-center justify-content-between gap-3"
                                 >
-                                  <div className="min-w-0 flex-1">
-                                    <div className="text-sm font-semibold text-[#0F172A]">
+                                  <div className="min-w-0 flex-grow-1">
+                                    <div className="small fw-semibold" style={{ color: '#0F172A' }}>
                                       {isAr ? ls.title_ar : ls.title_en}
                                     </div>
-                                    <div className="text-xs text-[#475569] mt-1 leading-relaxed">
+                                    <div className="mt-1" style={{ color: '#475569', fontSize: '0.75rem', lineHeight: 1.6 }}>
                                       {isAr ? ls.content_ar : ls.content_en}
                                     </div>
                                   </div>
@@ -342,13 +357,20 @@ export const ExploreView: React.FC<{ locale: Locale }> = ({ locale }) => {
                                     <button
                                       type="button"
                                       onClick={() => void handleCompleteLesson(ls.id)}
-                                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold shrink-0 min-h-[44px] sm:min-h-[38px] ${
-                                        ls.completed
-                                          ? 'bg-[#F0FDFA] text-[#0F766E] border border-[#99F6E4]'
-                                          : 'bg-[#0F766E] text-white hover:bg-[#115E59]'
+                                      className={`masar-touch-btn flex-shrink-0 ${
+                                        ls.completed ? 'btn-masar-outline' : 'btn-masar-teal'
                                       }`}
+                                      style={
+                                        ls.completed
+                                          ? {
+                                              backgroundColor: '#F0FDFA',
+                                              color: '#0F766E',
+                                              borderColor: '#99F6E4',
+                                            }
+                                          : undefined
+                                      }
                                     >
-                                      <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                      <CheckCircle2 size={14} aria-hidden="true" />
                                       <span>
                                         {ls.completed
                                           ? isAr
@@ -372,7 +394,6 @@ export const ExploreView: React.FC<{ locale: Locale }> = ({ locale }) => {
         </Surface>
       )}
 
-      {/* Courses & Professional Certificates */}
       {(tab === 'courses' || tab === 'certificates') && (
         filteredOpps.length === 0 ? (
           <Surface>
@@ -382,48 +403,51 @@ export const ExploreView: React.FC<{ locale: Locale }> = ({ locale }) => {
             />
           </Surface>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="row g-3">
             {filteredOpps.map((o) => (
-              <Surface key={o.id} className="flex flex-col justify-between gap-4">
-                <div>
-                  <div className="flex items-center gap-1.5 text-xs text-[#475569] mb-1.5">
-                    <span className="font-semibold text-[#0F172A]">{o.provider_name}</span>
-                    <span>·</span>
-                    <span>{translateEnum('level', o.level, locale)}</span>
+              <div key={o.id} className="col-12 col-md-6 col-lg-4">
+                <Surface className="h-100 d-flex flex-column justify-content-between gap-3">
+                  <div>
+                    <div className="d-flex align-items-center gap-1 mb-1" style={{ fontSize: '0.75rem', color: '#475569' }}>
+                      <span className="fw-semibold" style={{ color: '#0F172A' }}>{o.provider_name}</span>
+                      <span>·</span>
+                      <span>{translateEnum('level', o.level, locale)}</span>
+                    </div>
+                    <h3 className="small fw-bold mb-0" style={{ color: '#0F172A' }}>{isAr ? o.title_ar : o.title_en}</h3>
+                    <p className="mt-2 mb-0" style={{ fontSize: '0.75rem', color: '#475569', lineHeight: 1.65 }}>
+                      {isAr ? o.description_ar : o.description_en}
+                    </p>
                   </div>
-                  <h3 className="text-sm font-bold text-[#0F172A]">{isAr ? o.title_ar : o.title_en}</h3>
-                  <p className="text-xs text-[#475569] mt-1.5 leading-relaxed">
-                    {isAr ? o.description_ar : o.description_en}
-                  </p>
-                </div>
 
-                <div className="pt-3 border-t border-[#F1F5F9] flex items-center justify-between text-xs gap-2">
-                  <span className="font-tabular font-semibold text-[#0F172A]">
-                    {o.cost_type === 'free'
-                      ? isAr
-                        ? 'مجاني'
-                        : 'Free'
-                      : o.price
-                      ? `${o.price} ${o.currency ?? 'USD'}`
-                      : isAr
-                      ? 'مدفوع / غير محدد'
-                      : 'Paid / Unspecified'}
-                  </span>
-                  {/^https?:\/\//i.test(o.external_url) ? (
-                    <a
-                      href={o.external_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-[#1D4ED8] font-semibold hover:underline"
-                    >
-                      <span>{isAr ? 'الرابط الرسمي' : 'Official Link'}</span>
-                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                    </a>
-                  ) : (
-                    <span className="text-[#475569]">{isAr ? 'رابط غير متاح' : 'Link unavailable'}</span>
-                  )}
-                </div>
-              </Surface>
+                  <div className="pt-3 border-top d-flex align-items-center justify-content-between gap-2" style={{ fontSize: '0.75rem' }}>
+                    <span className="font-tabular fw-semibold" style={{ color: '#0F172A' }}>
+                      {o.cost_type === 'free'
+                        ? isAr
+                          ? 'مجاني'
+                          : 'Free'
+                        : o.price
+                        ? `${o.price} ${o.currency ?? 'USD'}`
+                        : isAr
+                        ? 'مدفوع / غير محدد'
+                        : 'Paid / Unspecified'}
+                    </span>
+                    {/^https?:\/\//i.test(o.external_url) ? (
+                      <a
+                        href={o.external_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="d-inline-flex align-items-center gap-1 fw-semibold text-decoration-none"
+                        style={{ color: '#1D4ED8' }}
+                      >
+                        <span>{isAr ? 'الرابط الرسمي' : 'Official Link'}</span>
+                        <ExternalLink size={14} aria-hidden="true" />
+                      </a>
+                    ) : (
+                      <span style={{ color: '#475569' }}>{isAr ? 'رابط غير متاح' : 'Link unavailable'}</span>
+                    )}
+                  </div>
+                </Surface>
+              </div>
             ))}
           </div>
         )

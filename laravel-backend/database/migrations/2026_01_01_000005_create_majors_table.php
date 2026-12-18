@@ -14,12 +14,16 @@ return new class extends Migration
             $table->string('name_ar', 200);
             $table->string('name_en', 200);
             $table->string('slug', 220);
+            $table->enum('verification_status', ['verified', 'partial', 'unverified'])->default('verified');
+            $table->string('source_name', 200)->nullable();
+            $table->string('source_url', 500)->nullable();
+            $table->timestamp('verified_at')->nullable();
             $table->boolean('is_active')->default(true);
             $table->enum('status', ['draft', 'published', 'archived'])->default('published');
             $table->timestamps();
 
             $table->unique(['department_id', 'slug'], 'uq_majors_dept_slug');
-            $table->index(['department_id', 'is_active', 'status'], 'idx_majors_dept_active');
+            $table->index(['department_id', 'verification_status', 'is_active', 'status'], 'idx_majors_dept_active');
         });
     }
 

@@ -19,6 +19,8 @@ class AcademicProgram extends Model
         'total_credits',
         'study_years',
         'language',
+        'verification_status',
+        'verified_at',
         'is_active',
         'status',
     ];
@@ -27,6 +29,7 @@ class AcademicProgram extends Model
         'total_credits' => 'float',
         'study_years' => 'integer',
         'is_active' => 'boolean',
+        'verified_at' => 'datetime',
     ];
 
     public function university(): BelongsTo

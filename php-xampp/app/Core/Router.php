@@ -51,7 +51,6 @@ final class Router
             'login'        => [\Masar\Controllers\AuthController::class, 'login'],
             'register'     => [\Masar\Controllers\AuthController::class, 'register'],
             'logout'       => [\Masar\Controllers\AuthController::class, 'logout'],
-            'admin-mfa'    => [\Masar\Controllers\AuthController::class, 'adminMfa'],
             'onboarding'   => [\Masar\Controllers\DashboardController::class, 'onboarding'],
             'dashboard'    => [\Masar\Controllers\DashboardController::class, 'index'],
             'plan'         => [\Masar\Controllers\PlanProgressController::class, 'plan'],

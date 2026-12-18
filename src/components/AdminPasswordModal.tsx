@@ -4,7 +4,7 @@ import type { Locale } from '../types/masar';
 import { apiFetch, ApiError } from '../utils/api';
 import { translateError } from '../i18n/translations';
 import { evaluatePasswordStrength } from '../shared/academicMath';
-import { SubtleBanner } from './ui/DesignSystem';
+import { SegmentedControl, SubtleBanner } from './ui/DesignSystem';
 import { PasswordInputWithToggle, PasswordStrengthMeter } from './ui/PasswordFields';
 
 export interface AdminUserSummary {
@@ -118,19 +118,22 @@ export const AdminPasswordModal: React.FC<{
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/50 flex items-center justify-center p-4"
+      className="masar-modal-backdrop"
       role="dialog"
       aria-modal="true"
       aria-labelledby="admin-pw-modal-title"
     >
-      <div className="bg-white border border-[#DCE6F2] rounded-2xl max-w-lg w-full p-6 max-h-[90vh] overflow-y-auto space-y-5">
-        <div className="flex items-start justify-between gap-3 pb-3 border-b border-[#F1F5F9]">
+      <div
+        className="masar-modal-card p-4 d-flex flex-column gap-3"
+        style={{ maxWidth: 520, maxHeight: '90vh', overflowY: 'auto' }}
+      >
+        <div className="d-flex align-items-start justify-content-between gap-3 pb-3 border-bottom" style={{ borderColor: '#F1F5F9' }}>
           <div className="min-w-0">
-            <h2 id="admin-pw-modal-title" className="text-base font-bold text-[#0F172A] flex items-center gap-2">
-              <KeyRound className="w-4 h-4 text-[#1D4ED8] shrink-0" aria-hidden="true" />
+            <h2 id="admin-pw-modal-title" className="h6 fw-bold mb-0 d-flex align-items-center gap-2" style={{ color: '#0F172A' }}>
+              <KeyRound size={16} className="flex-shrink-0" style={{ color: '#1D4ED8' }} aria-hidden="true" />
               <span>{isAr ? 'إدارة كلمة مرور المستخدم' : 'Manage User Password'}</span>
             </h2>
-            <p className="text-xs text-[#475569] mt-1 truncate">
+            <p className="small mb-0 mt-1 text-truncate" style={{ color: '#475569' }}>
               {user.full_name} · <span className="font-tabular">{user.email}</span>
             </p>
           </div>
@@ -138,42 +141,40 @@ export const AdminPasswordModal: React.FC<{
             type="button"
             onClick={onClose}
             aria-label={isAr ? 'إغلاق' : 'Close'}
-            className="p-2 rounded-lg text-[#475569] hover:bg-[#F1F5F9] min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0"
+            className="btn-masar-outline p-2 flex-shrink-0"
+            style={{ minWidth: 44, minHeight: 44 }}
           >
-            <X className="w-5 h-5" />
+            <X size={18} />
           </button>
         </div>
 
         {generatedPassword ? (
-          <div className="space-y-4">
+          <div className="d-flex flex-column gap-3">
             <SubtleBanner tone="success">
               {isAr
                 ? 'تم إنشاء كلمة المرور المؤقتة القوية وإلغاء جميع جلسات الطالب النشطة. انسخها الآن لأنها لن تُعرض مجددًا.'
                 : 'Strong temporary password created and all active sessions revoked. Copy it now—it will not be shown again.'}
             </SubtleBanner>
 
-            <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#DCE6F2] space-y-2">
-              <div className="text-xs font-semibold text-[#475569]">
+            <div className="p-3 rounded-3 border d-flex flex-column gap-2" style={{ backgroundColor: '#F8FAFC', borderColor: '#DCE6F2' }}>
+              <div className="small fw-semibold" style={{ color: '#475569' }}>
                 {isAr ? 'كلمة المرور المؤقتة (تُعرض لمرة واحدة)' : 'One-Time Temporary Password'}
               </div>
-              <div className="flex items-center justify-between gap-2">
-                <code
-                  dir="ltr"
-                  className="font-code text-sm font-bold text-[#0F172A] break-all select-all"
-                >
+              <div className="d-flex align-items-center justify-content-between gap-2">
+                <code dir="ltr" className="font-code small fw-bold text-break user-select-all" style={{ color: '#0F172A' }}>
                   {generatedPassword}
                 </code>
                 <button
                   type="button"
                   onClick={() => void handleCopy()}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white text-xs font-semibold text-[#0F172A] hover:bg-[#F1F5F9] min-h-[44px] sm:min-h-[36px] shrink-0"
+                  className="btn-masar-outline masar-touch-btn flex-shrink-0"
                 >
-                  {copied ? <Check className="w-3.5 h-3.5 text-[#0F766E]" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copied ? <Check size={14} style={{ color: '#0F766E' }} /> : <Copy size={14} />}
                   <span>{copied ? (isAr ? 'تم النسخ' : 'Copied') : isAr ? 'نسخ' : 'Copy'}</span>
                 </button>
               </div>
               {forceChange && (
-                <div className="text-xs text-[#0F766E] font-medium pt-1">
+                <div className="small fw-medium pt-1" style={{ color: '#0F766E' }}>
                   {isAr
                     ? 'سيُطلب من الطالب تعيين كلمة مرور جديدة فور تسجيل الدخول.'
                     : 'The student will be required to set a new password upon sign-in.'}
@@ -181,44 +182,27 @@ export const AdminPasswordModal: React.FC<{
               )}
             </div>
 
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-5 py-2.5 rounded-xl bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF] min-h-[44px]"
-              >
+            <div className="d-flex justify-content-end">
+              <button type="button" onClick={onClose} className="btn-masar-primary masar-touch-btn px-4">
                 {isAr ? 'تم' : 'Done'}
               </button>
             </div>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#F1F5F9] border border-[#E2E8F0]">
-              <button
-                type="button"
-                onClick={() => setMode('manual')}
-                className={`py-2 px-3 rounded-lg text-xs font-semibold min-h-[44px] sm:min-h-[38px] ${
-                  mode === 'manual' ? 'bg-white text-[#0F172A] border border-[#E2E8F0]' : 'text-[#475569] hover:text-[#0F172A]'
-                }`}
-              >
-                {isAr ? 'تعديل يدوي' : 'Manual Password'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode('generate')}
-                className={`py-2 px-3 rounded-lg text-xs font-semibold min-h-[44px] sm:min-h-[38px] inline-flex items-center justify-center gap-1.5 ${
-                  mode === 'generate' ? 'bg-white text-[#0F172A] border border-[#E2E8F0]' : 'text-[#475569] hover:text-[#0F172A]'
-                }`}
-              >
-                <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{isAr ? 'توليد كلمة مؤقتة' : 'Generate Temp'}</span>
-              </button>
-            </div>
+          <form onSubmit={handleSubmit} className="d-flex flex-column gap-3">
+            <SegmentedControl
+              value={mode}
+              onChange={(id) => setMode(id as 'manual' | 'generate')}
+              options={[
+                { id: 'manual', label: isAr ? 'تعديل يدوي' : 'Manual Password' },
+                { id: 'generate', label: isAr ? 'توليد كلمة مؤقتة' : 'Generate Temp', icon: <RefreshCw size={14} /> },
+              ]}
+            />
 
             {error && <SubtleBanner tone="error">{error}</SubtleBanner>}
 
             {mode === 'manual' ? (
-              <div className="space-y-3.5">
+              <div className="d-flex flex-column gap-3">
                 <PasswordInputWithToggle
                   id="admin-set-pw"
                   label={isAr ? 'كلمة المرور الجديدة (8 أحرف فأكثر)' : 'New Password (min 8 chars)'}
@@ -240,12 +224,12 @@ export const AdminPasswordModal: React.FC<{
                 />
               </div>
             ) : (
-              <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#DCE6F2] space-y-1.5 text-xs text-[#334155]">
-                <div className="font-semibold text-[#0F172A] flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4 text-[#0F766E]" aria-hidden="true" />
+              <div className="p-3 rounded-3 border d-flex flex-column gap-2 small" style={{ backgroundColor: '#F8FAFC', borderColor: '#DCE6F2', color: '#334155' }}>
+                <div className="fw-semibold d-flex align-items-center gap-2" style={{ color: '#0F172A' }}>
+                  <ShieldCheck size={16} style={{ color: '#0F766E' }} aria-hidden="true" />
                   <span>{isAr ? 'إعادة تعيين آمنة لمرة واحدة' : 'Secure One-Time Reset'}</span>
                 </div>
-                <p className="leading-relaxed text-[#475569]">
+                <p className="mb-0" style={{ color: '#475569', lineHeight: 1.65 }}>
                   {isAr
                     ? 'سيقوم النظام بتوليد كلمة مرور عشوائية قوية مكونة من 16 خانة وعرضها لك لمرة واحدة لتسليمها للطالب، مع إنهاء أي جلسات مفتوحة حاليًا.'
                     : 'Generates a strong 16-character random passphrase shown once for delivery to the student, and immediately terminates all active sessions.'}
@@ -253,33 +237,26 @@ export const AdminPasswordModal: React.FC<{
               </div>
             )}
 
-            <label className="flex items-start gap-2.5 text-xs text-[#0F172A] cursor-pointer pt-1">
+            <div className="form-check pt-1">
               <input
+                id="admin-force-pw-change"
                 type="checkbox"
                 checked={forceChange}
                 onChange={(e) => setForceChange(e.target.checked)}
-                className="mt-0.5 w-4 h-4 accent-[#1D4ED8]"
+                className="form-check-input"
               />
-              <span className="leading-relaxed font-medium">
+              <label htmlFor="admin-force-pw-change" className="form-check-label small fw-medium" style={{ color: '#0F172A' }}>
                 {isAr
                   ? 'إلزام الطالب بتغيير كلمة المرور فور تسجيل الدخول القادم'
                   : 'Force student to change password on next login'}
-              </span>
-            </label>
+              </label>
+            </div>
 
-            <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[#F1F5F9]">
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-4 py-2.5 rounded-xl border border-[#CBD5E1] text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC] min-h-[44px]"
-              >
+            <div className="d-flex flex-wrap align-items-center justify-content-end gap-2 pt-2 border-top" style={{ borderColor: '#F1F5F9' }}>
+              <button type="button" onClick={onClose} className="btn-masar-outline masar-touch-btn">
                 {isAr ? 'إلغاء' : 'Cancel'}
               </button>
-              <button
-                type="submit"
-                disabled={busy}
-                className="px-5 py-2.5 rounded-xl bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF] disabled:bg-slate-200 disabled:text-slate-600 disabled:cursor-not-allowed min-h-[44px]"
-              >
+              <button type="submit" disabled={busy} className="btn-masar-primary masar-touch-btn">
                 {busy
                   ? isAr
                     ? 'جاري الحفظ...'

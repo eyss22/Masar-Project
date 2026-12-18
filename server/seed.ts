@@ -1,9 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { runInTransaction } from './db.ts';
-import { auditLog, decryptSecret, encryptSecret, hashPassword, sha256Hex, validateNewPassword } from './security.ts';
+import { auditLog, hashPassword, validateNewPassword } from './security.ts';
 import { seedPalestinianCatalog, upgradeLegacySyntheticCatalogIfNeeded } from './palestinianCatalog.ts';
-
-export const DEMO_ADMIN_TOTP_SECRET = 'JBSWY3DPEHPK3PXP';
 
 export function ensureReferenceSeed(db: DatabaseSync): void {
   const nowIso = new Date().toISOString();
@@ -169,19 +167,6 @@ export function ensureDemoSeed(db: DatabaseSync): void {
 
   const existing = db.prepare('SELECT id FROM users WHERE email = ?').get('admin@masar.test') as { id: number } | undefined;
   if (existing) {
-    const mfaRow = db.prepare('SELECT secret_encrypted FROM admin_mfa WHERE user_id = ?').get(existing.id) as
-      | { secret_encrypted: string }
-      | undefined;
-    if (mfaRow) {
-      try {
-        decryptSecret(mfaRow.secret_encrypted);
-      } catch {
-        db.prepare('UPDATE admin_mfa SET secret_encrypted = ? WHERE user_id = ?').run(
-          encryptSecret(DEMO_ADMIN_TOTP_SECRET),
-          existing.id
-        );
-      }
-    }
     runInTransaction(db, () => {
       upgradeLegacySyntheticCatalogIfNeeded(db);
     });
@@ -606,15 +591,6 @@ export function ensureDemoSeed(db: DatabaseSync): void {
     ).run(adminPassHash, nowIso, nowIso, nowIso, nowIso);
     const adminId = Number(adminRes.lastInsertRowid);
     db.prepare('INSERT INTO user_preferences (user_id, updated_at) VALUES (?, ?)').run(adminId, nowIso);
-    db.prepare(
-      `INSERT INTO admin_mfa (user_id, secret_encrypted, enabled_at, last_used_step, recovery_codes_json)
-       VALUES (?, ?, ?, NULL, ?)`
-    ).run(
-      adminId,
-      encryptSecret(DEMO_ADMIN_TOTP_SECRET),
-      nowIso,
-      JSON.stringify([sha256Hex('MASAR-REC-1001'), sha256Hex('MASAR-REC-1002')])
-    );
 
     const studentPassHash = hashPassword('Masar@Student2026!');
     const studentsDef = [

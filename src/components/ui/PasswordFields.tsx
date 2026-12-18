@@ -31,10 +31,10 @@ export const PasswordInputWithToggle: React.FC<{
 
   return (
     <div>
-      <label htmlFor={id} className="block text-xs font-semibold text-[#0F172A] mb-1.5">
+      <label htmlFor={id} className="form-label fw-semibold mb-1" style={{ fontSize: '0.75rem', color: '#0F172A' }}>
         {label}
       </label>
-      <div className="relative">
+      <div className="position-relative">
         <input
           id={id}
           type={visible ? 'text' : 'password'}
@@ -45,15 +45,16 @@ export const PasswordInputWithToggle: React.FC<{
           minLength={minLength}
           autoComplete={autoComplete}
           disabled={disabled}
-          className="w-full ps-3 pe-11 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm text-[#0F172A] min-h-[44px] focus:outline-none focus:border-[#1D4ED8]"
+          className="masar-input pe-5"
         />
         <button
           type="button"
           onClick={() => setVisible((v) => !v)}
           aria-label={visible ? (isAr ? 'إخفاء كلمة المرور' : 'Hide password') : isAr ? 'إظهار كلمة المرور' : 'Show password'}
-          className="absolute inset-y-0 end-0 px-3 flex items-center justify-center text-[#475569] hover:text-[#0F172A] min-w-[44px]"
+          className="position-absolute top-0 bottom-0 end-0 btn border-0 bg-transparent d-flex align-items-center justify-content-center px-3 text-secondary"
+          style={{ minWidth: '44px' }}
         >
-          {visible ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
+          {visible ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
         </button>
       </div>
     </div>
@@ -72,18 +73,18 @@ export const PasswordStrengthMeter: React.FC<{
     : { weak: 'Weak', fair: 'Fair', good: 'Good', strong: 'Strong' }[res.label];
 
   const barColors: Record<number, string> = {
-    0: 'bg-[#E2E8F0]',
-    1: 'bg-[#DC2626]',
-    2: 'bg-[#B45309]',
-    3: 'bg-[#0284C7]',
-    4: 'bg-[#0F766E]',
+    0: '#E2E8F0',
+    1: '#DC2626',
+    2: '#B45309',
+    3: '#0284C7',
+    4: '#0F766E',
   };
 
   const textColors: Record<string, string> = {
-    weak: 'text-[#B91C1C]',
-    fair: 'text-[#B45309]',
-    good: 'text-[#0369A1]',
-    strong: 'text-[#0F766E]',
+    weak: '#B91C1C',
+    fair: '#B45309',
+    good: '#0369A1',
+    strong: '#0F766E',
   };
 
   const activeSegments = password.length === 0 ? 0 : Math.max(1, res.score);
@@ -96,32 +97,42 @@ export const PasswordStrengthMeter: React.FC<{
   ];
 
   return (
-    <div className="space-y-2 pt-1" aria-live="polite">
-      <div className="flex items-center justify-between text-xs">
-        <span className="text-[#475569] font-medium">
+    <div className="d-flex flex-column gap-2 pt-1" aria-live="polite">
+      <div className="d-flex align-items-center justify-content-between" style={{ fontSize: '0.75rem' }}>
+        <span className="text-secondary fw-medium">
           {isAr ? 'مؤشر قوة كلمة المرور' : 'Password strength'}
         </span>
-        <span className={`font-bold ${password ? textColors[res.label] : 'text-[#475569]'}`}>
+        <span className="fw-bold" style={{ color: password ? textColors[res.label] : '#475569' }}>
           {password ? labelText : isAr ? 'أدخل كلمة المرور' : 'Enter password'}
         </span>
       </div>
-      <div className="grid grid-cols-4 gap-1.5" role="progressbar" aria-valuenow={res.score} aria-valuemin={0} aria-valuemax={4}>
+      <div
+        className="row g-1"
+        role="progressbar"
+        aria-valuenow={res.score}
+        aria-valuemin={0}
+        aria-valuemax={4}
+      >
         {[1, 2, 3, 4].map((seg) => (
-          <div
-            key={seg}
-            className={`h-1.5 rounded-full transition-colors ${
-              seg <= activeSegments ? barColors[activeSegments] : 'bg-[#E2E8F0]'
-            }`}
-          />
+          <div key={seg} className="col-3">
+            <div
+              className="rounded-pill"
+              style={{
+                height: '6px',
+                backgroundColor: seg <= activeSegments ? barColors[activeSegments] : '#E2E8F0',
+              }}
+            />
+          </div>
         ))}
       </div>
-      <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
+      <div className="d-flex flex-wrap gap-3" style={{ fontSize: '0.75rem' }}>
         {checks.map((c) => (
           <span
             key={c.label}
-            className={`inline-flex items-center gap-1 ${c.ok ? 'text-[#0F766E] font-semibold' : 'text-[#475569]'}`}
+            className={`d-inline-flex align-items-center gap-1 ${c.ok ? 'fw-semibold' : 'text-secondary'}`}
+            style={c.ok ? { color: '#0F766E' } : undefined}
           >
-            <Check className={`w-3 h-3 ${c.ok ? 'opacity-100' : 'opacity-30'}`} aria-hidden="true" />
+            <Check size={12} style={{ opacity: c.ok ? 1 : 0.3 }} aria-hidden="true" />
             <span>{c.label}</span>
           </span>
         ))}

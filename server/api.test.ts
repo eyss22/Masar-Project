@@ -170,6 +170,7 @@ test('Auth, MFA, RBAC, Medical Dictionary gating, Subscription expiry, and Idemp
     });
     assert.equal(adm.status, 200);
     assert.equal(adm.json.requiresMfa, false);
+    assert.equal((adm.json.user as { role: string }).role, 'super_admin');
 
     const admReports = await apiReq(srv.baseUrl, '/api/admin/reports', { cookie: adm.cookie });
     assert.equal(admReports.status, 200);

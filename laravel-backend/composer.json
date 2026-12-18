@@ -1,16 +1,18 @@
 {
   "name": "masar/laravel-backend",
   "type": "project",
-  "description": "MASAR Academic Productivity Platform - Laravel 11 + MySQL Backend & Palestinian Academic Hierarchy API v1",
+  "description": "MASAR Academic Productivity Platform - Laravel 13 + PHP 8.3+ + MySQL 8 Backend & REST API",
   "license": "MIT",
   "require": {
-    "php": "^8.2",
-    "laravel/framework": "^11.0",
+    "php": "^8.3",
+    "laravel/framework": "^13.0",
     "laravel/sanctum": "^4.0"
   },
   "require-dev": {
     "fakerphp/faker": "^1.23",
-    "phpunit/phpunit": "^11.0"
+    "mockery/mockery": "^1.6",
+    "nunomaduro/collision": "^8.6",
+    "phpunit/phpunit": "^12.0"
   },
   "autoload": {
     "psr-4": {
@@ -28,7 +30,15 @@
     "post-autoload-dump": [
       "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
       "@php artisan package:discover --ansi"
+    ],
+    "test": [
+      "@php artisan test"
     ]
+  },
+  "config": {
+    "optimize-autoloader": true,
+    "preferred-install": "dist",
+    "sort-packages": true
   },
   "minimum-stability": "stable",
   "prefer-stable": true

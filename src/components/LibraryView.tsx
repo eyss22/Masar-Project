@@ -160,7 +160,6 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
         const res = await apiFetch<LibraryResponse>(`/api/library?${params.toString()}`);
         setData(res);
 
-        // Expand top 3 courses automatically if user hasn't manually toggled them yet
         setExpandedCourseIds((prev) => {
           if (Object.keys(prev).length > 0) return prev;
           const initial: Record<number, boolean> = {};
@@ -202,7 +201,6 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
 
   const openResourceReader = (item: LibraryResourceItem) => {
     setActiveResource({ ...item, view_count: (item.view_count ?? 0) + 1 });
-    // Reflect immediate local view count increment
     setData((prev) => {
       if (!prev) return prev;
       const bump = (list?: LibraryResourceItem[]) =>
@@ -252,7 +250,6 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
     setFavoriteBusyId(resId);
     const nextVal = isFav ? 0 : 1;
 
-    // Optimistic update without full-page skeleton flash
     setData((prev) => {
       if (!prev) return prev;
       const updateList = (list?: LibraryResourceItem[]) =>
@@ -452,7 +449,6 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
     [coursesList, topicsList]
   );
 
-  // Deduplicated favorites list for the Favorites shelf (books + course study resources)
   const favoriteItems = useMemo(() => {
     const map = new Map<number, LibraryResourceItem>();
     for (const b of booksList) {
@@ -488,7 +484,7 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
           loading="lazy"
           decoding="async"
           onError={() => setBrokenCovers((prev) => ({ ...prev, [book.id]: true }))}
-          className="w-full h-full object-cover"
+          className="w-100 h-100 object-fit-cover"
         />
       );
     }
@@ -497,21 +493,31 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
       book.language === 'ar' ? 'AR' : book.language === 'en' ? 'EN' : 'AR·EN';
     return (
       <div
-        className={`w-full h-full flex flex-col justify-between p-1.5 relative ${
-          isRel ? 'bg-[#F0FDFA] text-[#0F766E]' : 'bg-[#EFF6FF] text-[#1E40AF]'
-        }`}
+        className="w-100 h-100 d-flex flex-column justify-content-between p-1 position-relative"
+        style={{
+          backgroundColor: isRel ? '#F0FDFA' : '#EFF6FF',
+          color: isRel ? '#0F766E' : '#1E40AF',
+        }}
       >
         <span
           aria-hidden="true"
-          className={`absolute inset-y-0 start-0 w-1 ${isRel ? 'bg-[#0F766E]' : 'bg-[#1D4ED8]'}`}
+          className="position-absolute top-0 bottom-0"
+          style={{
+            insetInlineStart: 0,
+            width: '4px',
+            backgroundColor: isRel ? '#0F766E' : '#1D4ED8',
+          }}
         />
-        <span className="text-[10px] font-bold tracking-wider uppercase ps-1 font-tabular opacity-85">
+        <span
+          className="fw-bold text-uppercase ps-1 font-tabular"
+          style={{ fontSize: '10px', letterSpacing: '0.05em', opacity: 0.85 }}
+        >
           {langTag}
         </span>
-        <div className="flex justify-center">
-          <BookOpen className="w-5 h-5" aria-hidden="true" />
+        <div className="d-flex justify-content-center">
+          <BookOpen size={20} aria-hidden="true" />
         </div>
-        <span className="text-[10px] font-semibold ps-1 opacity-85">
+        <span className="fw-semibold ps-1" style={{ fontSize: '10px', opacity: 0.85 }}>
           {book.hasFile
             ? 'PDF'
             : book.resource_type === 'book'
@@ -543,88 +549,105 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
   const renderBookCard = (book: LibraryResourceItem) => {
     const isRel = Number(book.is_relevant) === 1;
     return (
-      <article
-        key={book.id}
-        className="bg-white border border-[#DCE6F2] rounded-xl p-4 flex flex-col justify-between gap-3.5 hover:border-[#94A3B8] transition-colors"
-      >
-        <div className="flex items-start gap-3.5">
-          <div className="w-15 h-22 rounded-lg border border-[#DCE6F2] overflow-hidden shrink-0">
-            {renderEditorialCover(book)}
+      <div key={book.id} className="col-12 col-md-6 col-lg-4">
+        <article className="masar-surface h-100 p-3 d-flex flex-column justify-content-between gap-3">
+          <div className="d-flex align-items-start gap-3">
+            <div
+              className="rounded-3 border overflow-hidden flex-shrink-0"
+              style={{ width: '3.75rem', height: '5.5rem' }}
+            >
+              {renderEditorialCover(book)}
+            </div>
+            <div className="min-w-0 flex-grow-1 d-flex flex-column gap-1">
+              {isRel && (
+                <div className="d-flex align-items-center gap-1 fw-semibold" style={{ fontSize: '11px', color: '#0F766E' }}>
+                  <Sparkles size={12} className="flex-shrink-0" aria-hidden="true" />
+                  <span>{isAr ? 'مرتبط بتخصصك' : 'Major match'}</span>
+                </div>
+              )}
+              <h3 className="small fw-bold mb-0" style={{ color: '#0F172A', lineHeight: 1.4 }}>
+                {isAr ? book.title_ar : book.title_en}
+              </h3>
+              {(book.description_ar || book.description_en || book.content_text) && (
+                <p
+                  className="mb-0"
+                  style={{
+                    fontSize: '0.75rem',
+                    color: '#475569',
+                    lineHeight: 1.55,
+                    display: '-webkit-box',
+                    WebkitLineClamp: 2,
+                    WebkitBoxOrient: 'vertical',
+                    overflow: 'hidden',
+                  }}
+                >
+                  {(isAr ? book.description_ar : book.description_en) || book.content_text}
+                </p>
+              )}
+              <div style={{ fontSize: '0.75rem', color: '#475569', lineHeight: 1.5 }}>{formatBookMeta(book)}</div>
+            </div>
           </div>
-          <div className="min-w-0 flex-1 space-y-1.5">
-            {isRel && (
-              <div className="flex items-center gap-1 text-[11px] font-semibold text-[#0F766E]">
-                <Sparkles className="w-3 h-3 shrink-0" aria-hidden="true" />
-                <span>{isAr ? 'مرتبط بتخصصك' : 'Major match'}</span>
+
+          <div className="d-flex flex-column gap-2 pt-2 border-top">
+            <div className="d-flex align-items-center justify-content-between font-tabular" style={{ fontSize: '11px', color: '#64748B' }}>
+              <span>
+                {isAr
+                  ? `${book.view_count ?? 0} معاينة · ${book.download_count ?? 0} تحميل`
+                  : `${book.view_count ?? 0} views · ${book.download_count ?? 0} downloads`}
+              </span>
+              {book.hasFile && <span className="font-code" style={{ color: '#334155' }}>PDF</span>}
+            </div>
+
+            <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+              <div className="d-flex align-items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => openResourceReader(book)}
+                  className="btn-masar-primary masar-touch-btn px-3"
+                >
+                  <Eye size={14} aria-hidden="true" />
+                  <span>{isAr ? 'معاينة وقراءة' : 'Read & Preview'}</span>
+                </button>
+                <a
+                  href={`/api/library/resources/${book.id}/download`}
+                  onClick={() => trackDownloadCount(book.id)}
+                  className="btn-masar-outline masar-touch-btn px-3"
+                >
+                  <Download size={14} aria-hidden="true" />
+                  <span>{isAr ? 'تحميل' : 'Download'}</span>
+                </a>
               </div>
-            )}
-            <h3 className="text-sm font-bold text-[#0F172A] leading-snug line-clamp-2">
-              {isAr ? book.title_ar : book.title_en}
-            </h3>
-            {(book.description_ar || book.description_en || book.content_text) && (
-              <p className="text-xs text-[#475569] leading-relaxed line-clamp-2">
-                {(isAr ? book.description_ar : book.description_en) || book.content_text}
-              </p>
-            )}
-            <div className="text-xs text-[#475569] leading-relaxed">{formatBookMeta(book)}</div>
-          </div>
-        </div>
 
-        <div className="space-y-2.5 pt-2.5 border-t border-[#F1F5F9]">
-          <div className="flex items-center justify-between text-[11px] text-[#64748B] font-tabular">
-            <span>
-              {isAr
-                ? `${book.view_count ?? 0} معاينة · ${book.download_count ?? 0} تحميل`
-                : `${book.view_count ?? 0} views · ${book.download_count ?? 0} downloads`}
-            </span>
-            {book.hasFile && <span className="font-code text-[#334155]">PDF</span>}
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => openResourceReader(book)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF] min-h-[44px] sm:min-h-[38px]"
-              >
-                <Eye className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{isAr ? 'معاينة وقراءة' : 'Read & Preview'}</span>
-              </button>
-              <a
-                href={`/api/library/resources/${book.id}/download`}
-                onClick={() => trackDownloadCount(book.id)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white text-[#0F172A] text-xs font-semibold hover:bg-[#F8FAFC] min-h-[44px] sm:min-h-[38px]"
-              >
-                <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{isAr ? 'تحميل' : 'Download'}</span>
-              </a>
-            </div>
-
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                disabled={favoriteBusyId === book.id}
-                onClick={() => void toggleFavorite(book.id, Boolean(book.is_favorite))}
-                aria-label={isAr ? `تبديل مفضلة ${book.title_ar}` : `Toggle favorite ${book.title_en}`}
-                aria-pressed={Boolean(book.is_favorite)}
-                className={`p-2 rounded-lg hover:bg-[#F1F5F9] min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-[38px] flex items-center justify-center ${
-                  book.is_favorite ? 'text-[#B91C1C]' : 'text-[#475569]'
-                }`}
-              >
-                <Heart className="w-4 h-4" fill={book.is_favorite ? 'currentColor' : 'none'} />
-              </button>
-              <button
-                type="button"
-                onClick={() => setReportResId(book.id)}
-                aria-label={isAr ? `إبلاغ عن ${book.title_ar}` : `Report ${book.title_en}`}
-                className="p-2 rounded-lg text-[#475569] hover:text-[#B45309] hover:bg-[#F1F5F9] min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-[38px] flex items-center justify-center"
-              >
-                <Flag className="w-4 h-4" />
-              </button>
+              <div className="d-flex align-items-center gap-1">
+                <button
+                  type="button"
+                  disabled={favoriteBusyId === book.id}
+                  onClick={() => void toggleFavorite(book.id, Boolean(book.is_favorite))}
+                  aria-label={isAr ? `تبديل مفضلة ${book.title_ar}` : `Toggle favorite ${book.title_en}`}
+                  aria-pressed={Boolean(book.is_favorite)}
+                  className="btn btn-sm border-0 d-flex align-items-center justify-content-center"
+                  style={{
+                    minWidth: '38px',
+                    minHeight: '38px',
+                    color: book.is_favorite ? '#B91C1C' : '#475569',
+                  }}
+                >
+                  <Heart size={16} fill={book.is_favorite ? 'currentColor' : 'none'} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReportResId(book.id)}
+                  aria-label={isAr ? `إبلاغ عن ${book.title_ar}` : `Report ${book.title_en}`}
+                  className="btn btn-sm border-0 d-flex align-items-center justify-content-center"
+                  style={{ minWidth: '38px', minHeight: '38px', color: '#475569' }}
+                >
+                  <Flag size={16} />
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      </article>
+        </article>
+      </div>
     );
   };
 
@@ -639,17 +662,17 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
     {
       id: 'books',
       label: isAr ? `الكتب (${tabBooksCount})` : `Books (${tabBooksCount})`,
-      icon: <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />,
+      icon: <BookOpen size={14} aria-hidden="true" />,
     },
     {
       id: 'courses',
       label: isAr ? `المقررات (${tabCoursesCount})` : `Courses (${tabCoursesCount})`,
-      icon: <Layers className="w-3.5 h-3.5" aria-hidden="true" />,
+      icon: <Layers size={14} aria-hidden="true" />,
     },
     {
       id: 'favorites',
       label: isAr ? `المفضلة (${stats.favoritesCount})` : `Favorites (${stats.favoritesCount})`,
-      icon: <Heart className="w-3.5 h-3.5" aria-hidden="true" />,
+      icon: <Heart size={14} aria-hidden="true" />,
     },
   ];
 
@@ -659,7 +682,7 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
       : 0;
 
   return (
-    <div className="space-y-5">
+    <div className="d-flex flex-column gap-4">
       <PageHeader
         title={isAr ? 'المكتبة التعليمية' : 'Learning Library'}
         subtitle={
@@ -676,7 +699,7 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
             <button
               type="button"
               onClick={() => setSelectedCourseId(null)}
-              className="px-3.5 py-2 min-h-[44px] sm:min-h-[38px] rounded-xl border border-[#CBD5E1] bg-white text-xs font-semibold hover:bg-[#F8FAFC]"
+              className="btn-masar-outline masar-touch-btn"
             >
               {isAr ? 'عرض جميع المقررات' : 'Show All Courses'}
             </button>
@@ -684,93 +707,100 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
         }
       />
 
-      {/* Library Overview Strip */}
       {!loading && data && (
-        <section
-          aria-label={isAr ? 'ملخص المكتبة' : 'Library Summary'}
-          className="grid grid-cols-2 lg:grid-cols-4 gap-3"
-        >
-          <div className="bg-white border border-[#DCE6F2] rounded-xl p-3.5 flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="text-xs text-[#475569]">{isAr ? 'الكتب والمراجع' : 'Available Books'}</div>
-              <div className="text-lg font-bold text-[#0F172A] font-tabular mt-0.5">
-                {stats.totalEligibleBooks}
+        <section aria-label={isAr ? 'ملخص المكتبة' : 'Library Summary'}>
+          <div className="row g-3">
+            <div className="col-6 col-lg-3">
+              <div className="masar-surface p-3 d-flex align-items-center justify-content-between gap-2 h-100">
+                <div className="min-w-0">
+                  <div style={{ fontSize: '0.75rem', color: '#475569' }}>{isAr ? 'الكتب والمراجع' : 'Available Books'}</div>
+                  <div className="fs-5 fw-bold font-tabular mt-1" style={{ color: '#0F172A' }}>
+                    {stats.totalEligibleBooks}
+                  </div>
+                </div>
+                <BookOpen size={20} className="flex-shrink-0" style={{ color: '#1D4ED8' }} aria-hidden="true" />
               </div>
             </div>
-            <BookOpen className="w-5 h-5 text-[#1D4ED8] shrink-0" aria-hidden="true" />
+
+            <div className="col-6 col-lg-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('books');
+                  setRelevantOnly((prev) => !prev);
+                }}
+                aria-pressed={relevantOnly}
+                className="w-100 h-100 text-start masar-surface p-3 d-flex align-items-center justify-content-between gap-2"
+                style={{
+                  backgroundColor: relevantOnly ? '#F0FDFA' : '#FFFFFF',
+                  borderColor: relevantOnly ? '#0F766E' : undefined,
+                }}
+              >
+                <div className="min-w-0">
+                  <div style={{ fontSize: '0.75rem', color: '#475569' }}>{isAr ? 'ذات صلة بتخصصك' : 'Major Relevant'}</div>
+                  <div className="fs-5 fw-bold font-tabular mt-1" style={{ color: '#0F766E' }}>
+                    {stats.relevantBooksCount}
+                  </div>
+                </div>
+                <Sparkles size={20} className="flex-shrink-0" style={{ color: '#0F766E' }} aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="col-6 col-lg-3">
+              <button
+                type="button"
+                onClick={() => setActiveTab('courses')}
+                className="w-100 h-100 text-start masar-surface p-3 d-flex align-items-center justify-content-between gap-2"
+              >
+                <div className="min-w-0">
+                  <div style={{ fontSize: '0.75rem', color: '#475569' }}>{isAr ? 'إنجاز الموضوعات' : 'Topic Progress'}</div>
+                  <div className="fs-5 fw-bold font-tabular mt-1" style={{ color: '#0F172A' }}>
+                    {stats.completedTopicsCount}/{stats.totalTopicsCount}{' '}
+                    <span style={{ fontSize: '0.75rem', color: '#0F766E' }}>({topicCompletionPct}%)</span>
+                  </div>
+                </div>
+                <GraduationCap size={20} className="flex-shrink-0" style={{ color: '#1D4ED8' }} aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="col-6 col-lg-3">
+              <button
+                type="button"
+                onClick={() => setActiveTab((prev) => (prev === 'favorites' ? 'books' : 'favorites'))}
+                className="w-100 h-100 text-start masar-surface p-3 d-flex align-items-center justify-content-between gap-2"
+                style={{
+                  backgroundColor: activeTab === 'favorites' ? '#FEF2F2' : '#FFFFFF',
+                  borderColor: activeTab === 'favorites' ? '#FCA5A5' : undefined,
+                }}
+              >
+                <div className="min-w-0">
+                  <div style={{ fontSize: '0.75rem', color: '#475569' }}>{isAr ? 'المحفوظة بالمفضلة' : 'Saved Favorites'}</div>
+                  <div className="fs-5 fw-bold font-tabular mt-1" style={{ color: '#B91C1C' }}>
+                    {stats.favoritesCount}
+                  </div>
+                </div>
+                <Heart
+                  size={20}
+                  className="flex-shrink-0"
+                  style={{ color: '#B91C1C' }}
+                  fill={stats.favoritesCount > 0 ? 'currentColor' : 'none'}
+                  aria-hidden="true"
+                />
+              </button>
+            </div>
           </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab('books');
-              setRelevantOnly((prev) => !prev);
-            }}
-            aria-pressed={relevantOnly}
-            className={`text-start border rounded-xl p-3.5 flex items-center justify-between gap-2 transition-colors ${
-              relevantOnly
-                ? 'bg-[#F0FDFA] border-[#0F766E]'
-                : 'bg-white border-[#DCE6F2] hover:border-[#94A3B8]'
-            }`}
-          >
-            <div className="min-w-0">
-              <div className="text-xs text-[#475569]">{isAr ? 'ذات صلة بتخصصك' : 'Major Relevant'}</div>
-              <div className="text-lg font-bold text-[#0F766E] font-tabular mt-0.5">
-                {stats.relevantBooksCount}
-              </div>
-            </div>
-            <Sparkles className="w-5 h-5 text-[#0F766E] shrink-0" aria-hidden="true" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('courses')}
-            className="text-start bg-white border border-[#DCE6F2] hover:border-[#94A3B8] rounded-xl p-3.5 flex items-center justify-between gap-2 transition-colors"
-          >
-            <div className="min-w-0">
-              <div className="text-xs text-[#475569]">{isAr ? 'إنجاز الموضوعات' : 'Topic Progress'}</div>
-              <div className="text-lg font-bold text-[#0F172A] font-tabular mt-0.5">
-                {stats.completedTopicsCount}/{stats.totalTopicsCount}{' '}
-                <span className="text-xs font-semibold text-[#0F766E]">({topicCompletionPct}%)</span>
-              </div>
-            </div>
-            <GraduationCap className="w-5 h-5 text-[#1D4ED8] shrink-0" aria-hidden="true" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab((prev) => (prev === 'favorites' ? 'books' : 'favorites'))}
-            className={`text-start border rounded-xl p-3.5 flex items-center justify-between gap-2 transition-colors ${
-              activeTab === 'favorites'
-                ? 'bg-[#FEF2F2] border-[#FCA5A5]'
-                : 'bg-white border-[#DCE6F2] hover:border-[#94A3B8]'
-            }`}
-          >
-            <div className="min-w-0">
-              <div className="text-xs text-[#475569]">{isAr ? 'المحفوظة بالمفضلة' : 'Saved Favorites'}</div>
-              <div className="text-lg font-bold text-[#B91C1C] font-tabular mt-0.5">
-                {stats.favoritesCount}
-              </div>
-            </div>
-            <Heart
-              className="w-5 h-5 text-[#B91C1C] shrink-0"
-              fill={stats.favoritesCount > 0 ? 'currentColor' : 'none'}
-              aria-hidden="true"
-            />
-          </button>
         </section>
       )}
 
-      {/* Companion guidance banner when student has no academic profile yet */}
       {!loading && data && !profileSummary && (
-        <Surface padding="sm" className="bg-[#F8FAFC]">
-          <div className="flex items-center gap-3">
+        <Surface padding="sm" className="bg-light">
+          <div className="d-flex align-items-center gap-3">
             <MasarCompanion mood="welcome" size={48} />
             <div className="min-w-0">
-              <div className="text-xs font-bold text-[#0F172A]">
+              <div className="fw-bold" style={{ fontSize: '0.75rem', color: '#0F172A' }}>
                 {isAr ? 'المكتبة العامة مفتوحة لك بالكامل' : 'The General Library is fully open to you'}
               </div>
-              <p className="text-xs text-[#475569] mt-0.5 leading-relaxed">
+              <p className="mt-1 mb-0" style={{ fontSize: '0.75rem', color: '#475569', lineHeight: 1.6 }}>
                 {isAr
                   ? 'يمكنك تصفح وقراءة جميع الكتب العامة مباشرة. وإذا أضفت تخصصك أو جامعتك في ملفك الشخصي فستظهر لك الكتب والمقررات ذات الصلة بتخصصك تلقائيًا.'
                   : 'You can browse and download all open books directly. Optionally add your university or major in your profile to surface major-specific references.'}
@@ -780,9 +810,8 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
         </Surface>
       )}
 
-      {/* Navigation Tabs + Unified Search & Filters */}
-      <Surface padding="sm" className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <Surface padding="sm" className="d-flex flex-column gap-3">
+        <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
           <SegmentedControl
             options={tabOptions}
             value={activeTab}
@@ -798,20 +827,25 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
             <button
               type="button"
               onClick={resetAllFilters}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white text-xs font-semibold text-[#334155] hover:bg-[#F8FAFC] min-h-[40px]"
+              className="btn-masar-outline masar-touch-btn"
             >
-              <FilterX className="w-3.5 h-3.5" aria-hidden="true" />
+              <FilterX size={14} aria-hidden="true" />
               <span>{isAr ? 'مسح التصفية' : 'Clear Filters'}</span>
             </button>
           )}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 pt-2 border-t border-[#F1F5F9]">
-          <div className={`${activeTab === 'courses' ? 'lg:col-span-6' : 'lg:col-span-5'} relative`}>
-            <label htmlFor="library-search" className="sr-only">
+        <div className="row g-2 pt-2 border-top">
+          <div className={`${activeTab === 'courses' ? 'col-12 col-lg-6' : 'col-12 col-lg-5'} position-relative`}>
+            <label htmlFor="library-search" className="visually-hidden">
               {isAr ? 'البحث في المكتبة' : 'Search library'}
             </label>
-            <Search className="w-4 h-4 text-[#475569] absolute top-1/2 -translate-y-1/2 start-3" aria-hidden="true" />
+            <Search
+              size={16}
+              className="position-absolute top-50 translate-middle-y pointer-events-none"
+              style={{ insetInlineStart: '0.75rem', color: '#475569' }}
+              aria-hidden="true"
+            />
             <input
               id="library-search"
               type="search"
@@ -822,30 +856,32 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
                   ? 'ابحث بعنوان الكتاب أو المقرر أو الرمز أو المؤلف...'
                   : 'Search books, courses, codes, or authors...'
               }
-              className="w-full ps-9 pe-9 py-2 rounded-xl border border-[#CBD5E1] bg-white text-xs sm:text-sm min-h-[44px]"
+              className="masar-input"
+              style={{ paddingInlineStart: '2.25rem', paddingInlineEnd: '2.25rem' }}
             />
             {query && (
               <button
                 type="button"
                 onClick={() => setQuery('')}
                 aria-label={isAr ? 'مسح البحث' : 'Clear search'}
-                className="absolute top-1/2 -translate-y-1/2 end-2 p-1.5 rounded-md text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9]"
+                className="btn btn-sm border-0 position-absolute top-50 translate-middle-y p-1"
+                style={{ insetInlineEnd: '0.5rem', color: '#64748B' }}
               >
-                <X className="w-3.5 h-3.5" aria-hidden="true" />
+                <X size={14} aria-hidden="true" />
               </button>
             )}
           </div>
 
           {activeTab === 'courses' ? (
-            <div className="lg:col-span-3">
-              <label htmlFor="library-type-filter" className="sr-only">
+            <div className="col-12 col-sm-6 col-lg-3">
+              <label htmlFor="library-type-filter" className="visually-hidden">
                 {isAr ? 'تصفية حسب نوع المصدر' : 'Filter by resource type'}
               </label>
               <select
                 id="library-type-filter"
                 value={typeFilter}
                 onChange={(e) => setTypeFilter(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-xs sm:text-sm bg-white min-h-[44px]"
+                className="masar-select"
               >
                 <option value="">{isAr ? 'كل أنواع المصادر' : 'All Resource Types'}</option>
                 <option value="summary">{translateEnum('resourceType', 'summary', locale)}</option>
@@ -857,15 +893,15 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
             </div>
           ) : (
             <>
-              <div className="lg:col-span-3">
-                <label htmlFor="library-category-filter" className="sr-only">
+              <div className="col-12 col-sm-6 col-lg-3">
+                <label htmlFor="library-category-filter" className="visually-hidden">
                   {isAr ? 'تصفية حسب التصنيف' : 'Filter by category'}
                 </label>
                 <select
                   id="library-category-filter"
                   value={selectedCategoryId}
                   onChange={(e) => setSelectedCategoryId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-xs sm:text-sm bg-white min-h-[44px]"
+                  className="masar-select"
                 >
                   <option value="">
                     {isAr
@@ -880,20 +916,23 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
                 </select>
               </div>
 
-              <div className="lg:col-span-2">
-                <label htmlFor="library-sort" className="sr-only">
+              <div className="col-12 col-sm-6 col-lg-2">
+                <label htmlFor="library-sort" className="visually-hidden">
                   {isAr ? 'ترتيب الكتب' : 'Sort books'}
                 </label>
-                <div className="relative">
+                <div className="position-relative">
                   <ArrowUpDown
-                    className="w-3.5 h-3.5 text-[#64748B] absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none"
+                    size={14}
+                    className="position-absolute top-50 translate-middle-y pointer-events-none"
+                    style={{ insetInlineStart: '0.75rem', color: '#64748B' }}
                     aria-hidden="true"
                   />
                   <select
                     id="library-sort"
                     value={sortBy}
                     onChange={(e) => setSortBy(e.target.value as LibrarySortOption)}
-                    className="w-full ps-8 pe-3 py-2 rounded-xl border border-[#CBD5E1] text-xs sm:text-sm bg-white min-h-[44px]"
+                    className="masar-select"
+                    style={{ paddingInlineStart: '2rem' }}
                   >
                     <option value="relevant">{isAr ? 'الأكثر صلة بتخصصك' : 'Most Relevant'}</option>
                     <option value="popular">{isAr ? 'الأكثر قراءة وتحميلًا' : 'Most Popular'}</option>
@@ -905,15 +944,15 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
             </>
           )}
 
-          <div className={activeTab === 'courses' ? 'lg:col-span-3' : 'lg:col-span-2'}>
-            <label htmlFor="library-language-filter" className="sr-only">
+          <div className={activeTab === 'courses' ? 'col-12 col-sm-6 col-lg-3' : 'col-12 col-sm-6 col-lg-2'}>
+            <label htmlFor="library-language-filter" className="visually-hidden">
               {isAr ? 'تصفية حسب اللغة' : 'Filter by language'}
             </label>
             <select
               id="library-language-filter"
               value={languageFilter}
               onChange={(e) => setLanguageFilter(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-xs sm:text-sm bg-white min-h-[44px]"
+              className="masar-select"
             >
               <option value="">{isAr ? 'كل اللغات' : 'All Languages'}</option>
               <option value="ar">{translateEnum('resourceLang', 'ar', locale)}</option>
@@ -932,9 +971,10 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
               type="button"
               onClick={() => setNotice(null)}
               aria-label={isAr ? 'إغلاق الإشعار' : 'Dismiss'}
-              className="p-2 rounded-lg min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center"
+              className="btn btn-sm border-0 d-flex align-items-center justify-content-center"
+              style={{ minWidth: '36px', minHeight: '36px' }}
             >
-              <X className="w-4 h-4" aria-hidden="true" />
+              <X size={16} aria-hidden="true" />
             </button>
           }
         >
@@ -961,7 +1001,7 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
                 <button
                   type="button"
                   onClick={() => setActiveTab('books')}
-                  className="px-4 py-2 rounded-xl bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF] min-h-[44px]"
+                  className="btn-masar-primary masar-touch-btn"
                 >
                   {isAr ? 'استكشف الكتب والمراجع' : 'Browse Books & References'}
                 </button>
@@ -969,15 +1009,13 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
             />
           </Surface>
         ) : (
-          <section className="space-y-4" aria-labelledby="favorites-heading">
-            <h2 id="favorites-heading" className="text-base font-bold text-[#0F172A]">
+          <section className="d-flex flex-column gap-3" aria-labelledby="favorites-heading">
+            <h2 id="favorites-heading" className="fs-6 fw-bold mb-0" style={{ color: '#0F172A' }}>
               {isAr
                 ? `المصادر المحفوظة في المفضلة (${favoriteItems.length})`
                 : `Saved Library Favorites (${favoriteItems.length})`}
             </h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {favoriteItems.map(renderBookCard)}
-            </div>
+            <div className="row g-3">{favoriteItems.map(renderBookCard)}</div>
           </section>
         )
       ) : activeTab === 'books' ? (
@@ -991,7 +1029,7 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
                   <button
                     type="button"
                     onClick={resetAllFilters}
-                    className="px-4 py-2 rounded-xl border border-[#CBD5E1] bg-white text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC] min-h-[44px]"
+                    className="btn-masar-outline masar-touch-btn"
                   >
                     {isAr ? 'إعادة ضبط البحث والتصفية' : 'Reset Search & Filters'}
                   </button>
@@ -1000,13 +1038,13 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
             />
           </Surface>
         ) : (
-          <div className="space-y-6">
+          <div className="d-flex flex-column gap-4">
             {relevantBooks.length > 0 && (
-              <section className="space-y-3.5" aria-labelledby="relevant-books-heading">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-[#0F766E]" aria-hidden="true" />
-                    <h2 id="relevant-books-heading" className="text-base font-bold text-[#0F172A]">
+              <section className="d-flex flex-column gap-3" aria-labelledby="relevant-books-heading">
+                <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                  <div className="d-flex align-items-center gap-2">
+                    <Sparkles size={16} style={{ color: '#0F766E' }} aria-hidden="true" />
+                    <h2 id="relevant-books-heading" className="fs-6 fw-bold mb-0" style={{ color: '#0F172A' }}>
                       {isAr
                         ? `مقترحة لمقرراتك وتخصصك (${relevantBooks.length})`
                         : `Tailored to Your Courses & Major (${relevantBooks.length})`}
@@ -1016,22 +1054,21 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
                     <button
                       type="button"
                       onClick={() => setRelevantOnly(true)}
-                      className="text-xs font-semibold text-[#0F766E] hover:underline min-h-[36px]"
+                      className="btn btn-link p-0 text-decoration-none fw-semibold"
+                      style={{ fontSize: '0.75rem', color: '#0F766E' }}
                     >
                       {isAr ? 'عرض كتب تخصصي فقط' : 'Show major matches only'}
                     </button>
                   )}
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {relevantBooks.slice(0, booksLimit).map(renderBookCard)}
-                </div>
+                <div className="row g-3">{relevantBooks.slice(0, booksLimit).map(renderBookCard)}</div>
               </section>
             )}
 
             {generalBooks.length > 0 && !relevantOnly && (
-              <section className="space-y-3.5" aria-labelledby="student-books-heading">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h2 id="student-books-heading" className="text-base font-bold text-[#0F172A]">
+              <section className="d-flex flex-column gap-3" aria-labelledby="student-books-heading">
+                <div className="d-flex flex-wrap align-items-baseline justify-content-between gap-2">
+                  <h2 id="student-books-heading" className="fs-6 fw-bold mb-0" style={{ color: '#0F172A' }}>
                     {relevantBooks.length > 0
                       ? isAr
                         ? `المكتبة العامة لجميع الطلاب (${generalBooks.length})`
@@ -1041,15 +1078,13 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
                       : `Available Books & References (${generalBooks.length})`}
                   </h2>
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {generalBooks.slice(0, booksLimit).map(renderBookCard)}
-                </div>
+                <div className="row g-3">{generalBooks.slice(0, booksLimit).map(renderBookCard)}</div>
                 {generalBooks.length > booksLimit && (
-                  <div className="flex justify-center pt-2">
+                  <div className="d-flex justify-content-center pt-2">
                     <button
                       type="button"
                       onClick={() => setBooksLimit((prev) => prev + BOOKS_PAGE_STEP)}
-                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC] min-h-[44px]"
+                      className="btn-masar-outline masar-touch-btn"
                     >
                       <span>
                         {isAr
@@ -1073,7 +1108,7 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
                 <button
                   type="button"
                   onClick={resetAllFilters}
-                  className="px-4 py-2 rounded-xl border border-[#CBD5E1] bg-white text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC] min-h-[44px]"
+                  className="btn-masar-outline masar-touch-btn"
                 >
                   {isAr ? 'عرض جميع المقررات' : 'Show All Courses'}
                 </button>
@@ -1082,7 +1117,7 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
           />
         </Surface>
       ) : (
-        <div className="space-y-4">
+        <div className="d-flex flex-column gap-3">
           {coursesList.slice(0, coursesLimit).map((course) => {
             const cTopics = topicsList.filter((t) => t.course_id === course.id);
             const prog = courseProgress.byCourse[course.id] ?? {
@@ -1095,44 +1130,39 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
 
             return (
               <Surface key={course.id} padding="md">
-                <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
                   <button
                     type="button"
                     onClick={() => toggleCourseAccordion(course.id)}
                     aria-expanded={isExpanded}
-                    className="flex-1 min-w-0 text-start flex flex-wrap items-center gap-x-3 gap-y-1.5 min-h-[44px]"
+                    className="btn border-0 p-0 flex-grow-1 min-w-0 text-start d-flex flex-wrap align-items-center gap-2"
+                    style={{ minHeight: '44px' }}
                   >
                     {course.code && (
-                      <span className="text-xs font-code text-[#1D4ED8] font-bold shrink-0">
+                      <span className="font-code fw-bold flex-shrink-0" style={{ fontSize: '0.75rem', color: '#1D4ED8' }}>
                         {course.code}
                       </span>
                     )}
-                    <h2 className="text-base font-bold text-[#0F172A]">
+                    <h2 className="fs-6 fw-bold mb-0" style={{ color: '#0F172A' }}>
                       {isAr ? course.title_ar : course.title_en}
                     </h2>
                     {course.isInMyPlan ? (
-                      <span className="text-xs font-semibold text-[#0F766E]">
+                      <span className="fw-semibold" style={{ fontSize: '0.75rem', color: '#0F766E' }}>
                         · {isAr ? 'ضمن خطتك الدراسية' : 'In Your Study Plan'}
                       </span>
                     ) : course.isProgramCourse ? (
-                      <span className="text-xs font-semibold text-[#1D4ED8]">
+                      <span className="fw-semibold" style={{ fontSize: '0.75rem', color: '#1D4ED8' }}>
                         · {isAr ? 'مقرر تخصصك' : 'Major Curriculum'}
                       </span>
                     ) : null}
                   </button>
 
-                  <div className="flex items-center gap-3 shrink-0">
-                    <div className="flex items-center gap-2">
-                      <div
-                        className="w-20 h-1.5 rounded-full bg-[#E2E8F0] overflow-hidden"
-                        aria-hidden="true"
-                      >
-                        <div
-                          className="h-full bg-[#0F766E] transition-all"
-                          style={{ width: `${prog.progressPercent}%` }}
-                        />
+                  <div className="d-flex align-items-center gap-3 flex-shrink-0">
+                    <div className="d-flex align-items-center gap-2">
+                      <div className="progress" style={{ width: '5rem', height: '6px', backgroundColor: '#E2E8F0' }} aria-hidden="true">
+                        <div className="progress-bar" style={{ width: `${prog.progressPercent}%`, backgroundColor: '#0F766E' }} />
                       </div>
-                      <span className="text-xs text-[#475569] font-tabular">
+                      <span className="font-tabular" style={{ fontSize: '0.75rem', color: '#475569' }}>
                         {prog.completedTopics}/{prog.totalTopics}
                       </span>
                     </div>
@@ -1140,7 +1170,8 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
                     <button
                       type="button"
                       onClick={() => setSelectedCourseId(selectedCourseId === course.id ? null : course.id)}
-                      className="text-xs font-semibold text-[#1D4ED8] hover:underline min-h-[40px] px-1"
+                      className="btn btn-link p-0 text-decoration-none fw-semibold"
+                      style={{ fontSize: '0.75rem', color: '#1D4ED8' }}
                     >
                       {selectedCourseId === course.id
                         ? isAr
@@ -1163,38 +1194,41 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
                           ? `توسيع وحدات ${course.title_ar}`
                           : `Expand ${course.title_en}`
                       }
-                      className="p-2 rounded-lg text-[#475569] hover:bg-[#F1F5F9] min-h-[40px] min-w-[40px] flex items-center justify-center"
+                      className="btn btn-sm border-0 d-flex align-items-center justify-content-center"
+                      style={{ minWidth: '40px', minHeight: '40px', color: '#475569' }}
                     >
-                      {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                      {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                     </button>
                   </div>
                 </div>
 
                 {isExpanded && (
-                  <div className="divide-y divide-[#E2E8F0] mt-3 pt-3 border-t border-[#E2E8F0]">
-                    {cTopics.map((topic) => {
+                  <div className="mt-3 pt-3 border-top d-flex flex-column gap-3">
+                    {cTopics.map((topic, idx) => {
                       const tRes = resourcesList.filter((r) => r.topic_id === topic.id);
                       if (tRes.length === 0 && (typeFilter || languageFilter || query)) return null;
                       return (
-                        <div key={topic.id} className="py-3.5 first:pt-1 last:pb-1 space-y-2.5">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="text-sm font-bold text-[#0F172A]">
+                        <div key={topic.id} className={`d-flex flex-column gap-2 ${idx > 0 ? 'pt-3 border-top' : ''}`}>
+                          <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                            <div className="small fw-bold" style={{ color: '#0F172A' }}>
                               {isAr ? topic.title_ar : topic.title_en}
                             </div>
                             <button
                               type="button"
                               disabled={completingTopicId === topic.id}
                               onClick={() => void completeTopic(topic.id)}
-                              className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[44px] sm:min-h-[36px] rounded-xl text-xs font-semibold ${
-                                topic.completed
-                                  ? 'bg-[#F0FDFA] text-[#0F766E] border border-[#99F6E4]'
-                                  : 'bg-white border border-[#CBD5E1] text-[#0F172A] hover:border-[#0F766E]'
-                              }`}
+                              className="masar-touch-btn px-3 py-1 rounded-3 border fw-semibold d-inline-flex align-items-center gap-2"
+                              style={{
+                                fontSize: '0.75rem',
+                                backgroundColor: topic.completed ? '#F0FDFA' : '#FFFFFF',
+                                color: topic.completed ? '#0F766E' : '#0F172A',
+                                borderColor: topic.completed ? '#99F6E4' : '#CBD5E1',
+                              }}
                             >
                               {completingTopicId === topic.id ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                                <Loader2 size={14} aria-hidden="true" />
                               ) : (
-                                <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                <CheckCircle2 size={14} aria-hidden="true" />
                               )}
                               <span>
                                 {topic.completed
@@ -1208,21 +1242,22 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
                             </button>
                           </div>
 
-                          <ul className="divide-y divide-[#F1F5F9] ps-2">
+                          <ul className="list-group list-group-flush ps-2">
                             {tRes.map((res) => (
                               <li
                                 key={res.id}
-                                className="py-2 flex items-center justify-between gap-3 hover:bg-[#F8FAFC] px-2 rounded-lg"
+                                className="list-group-item px-2 py-2 d-flex align-items-center justify-content-between gap-3 border-0 border-bottom"
                               >
                                 <button
                                   type="button"
                                   onClick={() => openResourceReader(res)}
-                                  className="text-start min-w-0 flex-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 min-h-[40px] py-1"
+                                  className="btn border-0 p-0 text-start min-w-0 flex-grow-1 d-flex flex-wrap align-items-baseline gap-2"
+                                  style={{ minHeight: '40px' }}
                                 >
-                                  <span className="text-xs font-semibold text-[#0F172A] hover:text-[#1D4ED8] truncate">
+                                  <span className="fw-semibold text-truncate" style={{ fontSize: '0.75rem', color: '#0F172A' }}>
                                     {isAr ? res.title_ar : res.title_en}
                                   </span>
-                                  <span className="text-xs text-[#475569] shrink-0">
+                                  <span className="flex-shrink-0" style={{ fontSize: '0.75rem', color: '#475569' }}>
                                     {translateEnum('resourceType', res.resource_type, locale)}
                                     {res.author ? ` · ${res.author}` : ''}
                                     {' · '}
@@ -1230,26 +1265,30 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
                                   </span>
                                 </button>
 
-                                <div className="flex items-center gap-1 shrink-0">
+                                <div className="d-flex align-items-center gap-1 flex-shrink-0">
                                   <button
                                     type="button"
                                     disabled={favoriteBusyId === res.id}
                                     onClick={() => void toggleFavorite(res.id, Boolean(res.is_favorite))}
                                     aria-label={isAr ? 'تبديل المفضلة' : 'Toggle favorite'}
                                     aria-pressed={Boolean(res.is_favorite)}
-                                    className={`p-2 rounded-lg hover:bg-[#F1F5F9] min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center ${
-                                      res.is_favorite ? 'text-[#B91C1C]' : 'text-[#475569]'
-                                    }`}
+                                    className="btn btn-sm border-0 d-flex align-items-center justify-content-center"
+                                    style={{
+                                      minWidth: '36px',
+                                      minHeight: '36px',
+                                      color: res.is_favorite ? '#B91C1C' : '#475569',
+                                    }}
                                   >
-                                    <Heart className="w-4 h-4" fill={res.is_favorite ? 'currentColor' : 'none'} />
+                                    <Heart size={16} fill={res.is_favorite ? 'currentColor' : 'none'} />
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => setReportResId(res.id)}
                                     aria-label={isAr ? 'إبلاغ عن مصدر' : 'Report resource'}
-                                    className="p-2 rounded-lg text-[#475569] hover:text-[#B45309] hover:bg-[#F1F5F9] min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center"
+                                    className="btn btn-sm border-0 d-flex align-items-center justify-content-center"
+                                    style={{ minWidth: '36px', minHeight: '36px', color: '#475569' }}
                                   >
-                                    <Flag className="w-4 h-4" />
+                                    <Flag size={16} />
                                   </button>
                                 </div>
                               </li>
@@ -1265,11 +1304,11 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
           })}
 
           {coursesList.length > coursesLimit && (
-            <div className="flex justify-center pt-2">
+            <div className="d-flex justify-content-center pt-2">
               <button
                 type="button"
                 onClick={() => setCoursesLimit((prev) => prev + COURSES_PAGE_STEP)}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC] min-h-[44px]"
+                className="btn-masar-outline masar-touch-btn"
               >
                 <span>
                   {isAr
@@ -1282,32 +1321,38 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
         </div>
       )}
 
-      {/* Upgraded In-App Reader / Preview Modal */}
+      {/* In-App Reader / Preview Modal */}
       {activeResource && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/55 flex items-center justify-center p-4"
+          className="masar-modal-backdrop"
           role="dialog"
           aria-modal="true"
           aria-labelledby="library-reader-title"
         >
-          <div className="bg-white border border-[#DCE6F2] rounded-2xl max-w-3xl w-full p-5 sm:p-6 max-h-[90vh] overflow-y-auto space-y-4">
-            <div className="flex items-start justify-between gap-3 pb-3.5 border-b border-[#E2E8F0]">
-              <div className="flex items-start gap-3.5 min-w-0">
-                <div className="w-14 h-20 rounded-lg border border-[#DCE6F2] overflow-hidden shrink-0">
+          <div
+            className="masar-modal-card p-4 d-flex flex-column gap-3 overflow-y-auto"
+            style={{ maxWidth: '48rem', maxHeight: '90vh' }}
+          >
+            <div className="d-flex align-items-start justify-content-between gap-3 pb-3 border-bottom">
+              <div className="d-flex align-items-start gap-3 min-w-0">
+                <div
+                  className="rounded-3 border overflow-hidden flex-shrink-0"
+                  style={{ width: '3.5rem', height: '5rem' }}
+                >
                   {renderEditorialCover(activeResource)}
                 </div>
-                <div className="min-w-0 space-y-1">
-                  <div className="text-xs font-semibold text-[#1D4ED8]">
+                <div className="min-w-0 d-flex flex-column gap-1">
+                  <div className="fw-semibold" style={{ fontSize: '0.75rem', color: '#1D4ED8' }}>
                     {translateEnum('resourceType', activeResource.resource_type, locale)}
                     {activeResource.license ? ` · ${activeResource.license}` : ''}
                   </div>
-                  <h2 id="library-reader-title" className="text-lg font-bold text-[#0F172A] leading-snug">
+                  <h2 id="library-reader-title" className="fs-5 fw-bold mb-0" style={{ color: '#0F172A' }}>
                     {isAr ? activeResource.title_ar : activeResource.title_en}
                   </h2>
-                  <div className="text-xs text-[#475569] leading-relaxed">
+                  <div style={{ fontSize: '0.75rem', color: '#475569', lineHeight: 1.55 }}>
                     {formatBookMeta(activeResource)}
                   </div>
-                  <div className="text-[11px] text-[#64748B] font-tabular">
+                  <div className="font-tabular" style={{ fontSize: '11px', color: '#64748B' }}>
                     {isAr
                       ? `${activeResource.view_count ?? 0} معاينة · ${activeResource.download_count ?? 0} تحميل`
                       : `${activeResource.view_count ?? 0} views · ${activeResource.download_count ?? 0} downloads`}
@@ -1318,9 +1363,10 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
                 type="button"
                 onClick={() => setActiveResource(null)}
                 aria-label={isAr ? 'إغلاق' : 'Close'}
-                className="p-2 rounded-lg hover:bg-[#F1F5F9] min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0"
+                className="btn btn-sm border-0 d-flex align-items-center justify-content-center flex-shrink-0"
+                style={{ minWidth: '44px', minHeight: '44px', color: '#475569' }}
               >
-                <X className="w-5 h-5" />
+                <X size={20} />
               </button>
             </div>
 
@@ -1328,20 +1374,24 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
               <iframe
                 title={isAr ? activeResource.title_ar : activeResource.title_en}
                 src={`/api/library/resources/${activeResource.id}/view`}
-                className="w-full h-[56vh] rounded-xl border border-[#DCE6F2] bg-[#F8FAFC]"
+                className="w-100 rounded-3 border"
+                style={{ height: '56vh', backgroundColor: '#F8FAFC' }}
               />
             ) : previewLoading ? (
-              <div className="p-8 rounded-xl bg-[#F8FAFC] border border-[#DCE6F2] flex items-center justify-center gap-2 text-xs text-[#475569]">
-                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+              <div
+                className="p-4 rounded-3 border d-flex align-items-center justify-content-center gap-2"
+                style={{ backgroundColor: '#F8FAFC', fontSize: '0.75rem', color: '#475569' }}
+              >
+                <Loader2 size={16} aria-hidden="true" />
                 <span>{isAr ? 'جاري تجهيز محتوى القراءة...' : 'Loading study content...'}</span>
               </div>
             ) : (
-              <div className="p-5 rounded-xl bg-[#F8FAFC] border border-[#DCE6F2] space-y-3">
-                <div className="flex items-center gap-2 text-xs font-semibold text-[#475569]">
-                  <FileText className="w-3.5 h-3.5 text-[#1D4ED8]" aria-hidden="true" />
+              <div className="p-4 rounded-3 border d-flex flex-column gap-2" style={{ backgroundColor: '#F8FAFC' }}>
+                <div className="d-flex align-items-center gap-2 fw-semibold" style={{ fontSize: '0.75rem', color: '#475569' }}>
+                  <FileText size={14} style={{ color: '#1D4ED8' }} aria-hidden="true" />
                   <span>{isAr ? 'نص المرجع والمحتوى الدراسي' : 'Reference Study Content'}</span>
                 </div>
-                <div dir="auto" className="text-sm whitespace-pre-wrap leading-7 text-[#0F172A]">
+                <div dir="auto" className="small" style={{ whiteSpace: 'pre-wrap', lineHeight: 1.75, color: '#0F172A' }}>
                   {previewText ??
                     activeResource.content_text ??
                     (isAr ? 'مصدر خارجي أو مرجع متاح للتحميل.' : 'External link or downloadable reference.')}
@@ -1349,20 +1399,21 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
               </div>
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-[#F1F5F9]">
-              <div className="flex flex-wrap items-center gap-2">
+            <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-2 border-top">
+              <div className="d-flex flex-wrap align-items-center gap-2">
                 <button
                   type="button"
                   disabled={favoriteBusyId === activeResource.id}
                   onClick={() => void toggleFavorite(activeResource.id, Boolean(activeResource.is_favorite))}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold min-h-[44px] sm:min-h-[40px] ${
+                  className="btn-masar-outline masar-touch-btn"
+                  style={
                     activeResource.is_favorite
-                      ? 'border-[#FCA5A5] bg-[#FEF2F2] text-[#B91C1C]'
-                      : 'border-[#CBD5E1] bg-white text-[#334155] hover:bg-[#F8FAFC]'
-                  }`}
+                      ? { borderColor: '#FCA5A5', backgroundColor: '#FEF2F2', color: '#B91C1C' }
+                      : undefined
+                  }
                 >
                   <Heart
-                    className="w-3.5 h-3.5"
+                    size={14}
                     fill={activeResource.is_favorite ? 'currentColor' : 'none'}
                     aria-hidden="true"
                   />
@@ -1380,9 +1431,9 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
                 <button
                   type="button"
                   onClick={() => setReportResId(activeResource.id)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#CBD5E1] bg-white text-xs font-semibold text-[#475569] hover:text-[#B45309] hover:bg-[#F8FAFC] min-h-[44px] sm:min-h-[40px]"
+                  className="btn-masar-outline masar-touch-btn"
                 >
-                  <Flag className="w-3.5 h-3.5" aria-hidden="true" />
+                  <Flag size={14} aria-hidden="true" />
                   <span>{isAr ? 'إبلاغ' : 'Report'}</span>
                 </button>
 
@@ -1391,13 +1442,14 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
                     type="button"
                     disabled={completingTopicId === activeTopicForReader.id}
                     onClick={() => void completeTopic(activeTopicForReader.id)}
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold min-h-[44px] sm:min-h-[40px] ${
+                    className="btn-masar-outline masar-touch-btn"
+                    style={
                       activeTopicForReader.completed
-                        ? 'bg-[#F0FDFA] text-[#0F766E] border border-[#99F6E4]'
-                        : 'bg-white border border-[#0F766E] text-[#0F766E] hover:bg-[#F0FDFA]'
-                    }`}
+                        ? { backgroundColor: '#F0FDFA', color: '#0F766E', borderColor: '#99F6E4' }
+                        : { borderColor: '#0F766E', color: '#0F766E' }
+                    }
                   >
-                    <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    <CheckCircle2 size={14} aria-hidden="true" />
                     <span>
                       {activeTopicForReader.completed
                         ? isAr
@@ -1411,24 +1463,24 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="d-flex flex-wrap align-items-center gap-2">
                 {activeResource.external_url && /^https?:\/\//i.test(activeResource.external_url) && (
                   <a
                     href={activeResource.external_url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[44px] sm:min-h-[40px] rounded-xl border border-[#CBD5E1] text-[#0F172A] text-xs font-semibold hover:bg-[#F8FAFC]"
+                    className="btn-masar-outline masar-touch-btn"
                   >
-                    <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                    <ExternalLink size={14} aria-hidden="true" />
                     <span>{isAr ? 'فتح الرابط الخارجي' : 'Open External Link'}</span>
                   </a>
                 )}
                 <a
                   href={`/api/library/resources/${activeResource.id}/download`}
                   onClick={() => trackDownloadCount(activeResource.id)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[44px] sm:min-h-[40px] rounded-xl bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF]"
+                  className="btn-masar-primary masar-touch-btn"
                 >
-                  <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                  <Download size={14} aria-hidden="true" />
                   <span>{isAr ? 'تنزيل الكتاب / المصدر' : 'Download Resource'}</span>
                 </a>
               </div>
@@ -1439,23 +1491,24 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
 
       {/* Report Resource Modal */}
       {reportResId && (
-        <div className="fixed inset-0 z-50 bg-slate-950/45 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-          <form onSubmit={submitReport} className="bg-white border border-[#E2E8F0] rounded-xl max-w-md w-full p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold text-[#0F172A]">
+        <div className="masar-modal-backdrop" role="dialog" aria-modal="true">
+          <form onSubmit={submitReport} className="masar-modal-card p-4 d-flex flex-column gap-3" style={{ maxWidth: '28rem' }}>
+            <div className="d-flex align-items-center justify-content-between">
+              <h2 className="fs-6 fw-bold mb-0" style={{ color: '#0F172A' }}>
                 {isAr ? 'الإبلاغ عن مصدر معطل أو غير دقيق' : 'Report Resource Issue'}
               </h2>
               <button
                 type="button"
                 onClick={() => setReportResId(null)}
                 aria-label={isAr ? 'إغلاق' : 'Close'}
-                className="p-2 rounded-lg hover:bg-[#F1F5F9] min-h-[44px] min-w-[44px] flex items-center justify-center"
+                className="btn btn-sm border-0 d-flex align-items-center justify-content-center"
+                style={{ minWidth: '44px', minHeight: '44px', color: '#475569' }}
               >
-                <X className="w-5 h-5" />
+                <X size={20} />
               </button>
             </div>
             <div>
-              <label htmlFor="library-report-notes" className="block text-xs font-semibold text-[#0F172A] mb-1.5">
+              <label htmlFor="library-report-notes" className="form-label fw-semibold mb-1" style={{ fontSize: '0.75rem', color: '#0F172A' }}>
                 {isAr ? 'تفاصيل البلاغ' : 'Issue Details'}
               </label>
               <textarea
@@ -1465,15 +1518,15 @@ export const LibraryView: React.FC<{ locale: Locale }> = ({ locale }) => {
                 value={reportText}
                 onChange={(e) => setReportText(e.target.value)}
                 placeholder={isAr ? 'صف المشكلة باختصار...' : 'Describe the issue briefly...'}
-                className="w-full p-3 rounded-xl border border-[#CBD5E1] text-sm"
+                className="masar-textarea"
               />
             </div>
             <button
               type="submit"
               disabled={submittingReport}
-              className="w-full inline-flex items-center justify-center gap-2 py-2.5 min-h-[44px] rounded-xl bg-[#1D4ED8] text-white text-xs font-semibold hover:bg-[#1E40AF] disabled:bg-slate-200 disabled:text-slate-600"
+              className="btn-masar-primary masar-touch-btn w-100"
             >
-              {submittingReport && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
+              {submittingReport && <Loader2 size={14} aria-hidden="true" />}
               <span>{isAr ? 'إرسال البلاغ' : 'Submit Report'}</span>
             </button>
           </form>

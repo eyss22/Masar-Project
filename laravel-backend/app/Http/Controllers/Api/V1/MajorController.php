@@ -33,6 +33,17 @@ class MajorController extends Controller
         return MajorResource::collection($query->paginate((int) $request->input('per_page', 50)));
     }
 
+    public function byFaculty(Request $request, \App\Models\Faculty $faculty)
+    {
+        $query = $faculty->majors()->with('academicPrograms.academicDegree');
+        if (! ($request->user()?->isSuperAdmin() && $request->boolean('include_inactive'))) {
+            $query->where('majors.status', 'published')
+                ->where('majors.is_active', true)
+                ->where('majors.verification_status', 'verified');
+        }
+        return MajorResource::collection($query->orderBy('majors.id')->get());
+    }
+
     public function byDepartment(Request $request, Department $department)
     {
         $query = $department->majors()->with('academicPrograms.academicDegree');

@@ -77,7 +77,6 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
       setUniversities(uniRes.data);
       setDegrees(degRes.data);
 
-      // Hydrate cascade if editing an existing academic profile
       if (existingProfile?.universityId) {
         const matchedUni = uniRes.data.find((u) => u.id === existingProfile.universityId);
         if (matchedUni) {
@@ -272,7 +271,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   };
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6">
+    <div className="mx-auto d-flex flex-column gap-4" style={{ maxWidth: '48rem' }}>
       <PageHeader
         eyebrow={isAr ? 'إعداد الرحلة الجامعية · دليل مؤسسات التعليم العالي الفلسطينية' : 'Academic Setup · Palestinian Higher Education Directory'}
         title={
@@ -318,8 +317,8 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
       {error && <SubtleBanner tone="error">{error}</SubtleBanner>}
 
-      <Surface padding="lg" className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <Surface padding="lg" className="d-flex flex-column gap-4">
+        <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
           <SegmentedControl
             value={useCustom ? 'custom' : 'catalog'}
             onChange={(val) => setUseCustom(val === 'custom')}
@@ -328,183 +327,189 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               { id: 'custom', label: isAr ? 'إدخال يدوي' : 'Enter Manually' },
             ]}
           />
-          <div className="flex items-center gap-2 text-xs text-[#475569]">
-            <GraduationCap className="w-4 h-4 text-[#1D4ED8]" aria-hidden="true" />
+          <div className="d-flex align-items-center gap-2 small" style={{ color: '#475569' }}>
+            <GraduationCap size={16} style={{ color: '#1D4ED8' }} aria-hidden="true" />
             <span>{isAr ? 'المنطقة ← الجامعة ← الكلية ← التخصص' : 'Region → University → College → Major'}</span>
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-5">
+        <form onSubmit={handleSubmit} className="d-flex flex-column gap-4">
           {!useCustom ? (
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label htmlFor="onb-region" className="block text-xs font-semibold mb-1.5 text-[#0F172A]">
-                    {isAr ? '1. المنطقة' : '1. Region'}
-                  </label>
-                  <select
-                    id="onb-region"
-                    value={regionFilter}
-                    onChange={(e) => handleRegionChange(e.target.value as RegionOption)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] text-sm bg-white"
-                  >
-                    <option value="all">{isAr ? 'جميع المناطق (غزة، الضفة، القدس، الوطنية)' : 'All Regions'}</option>
-                    <option value="gaza">{isAr ? 'قطاع غزة' : 'Gaza Strip'}</option>
-                    <option value="west_bank">{isAr ? 'الضفة الغربية' : 'West Bank'}</option>
-                    <option value="jerusalem">{isAr ? 'القدس' : 'Jerusalem'}</option>
-                    <option value="national">{isAr ? 'جامعات وطنية / مفتوحة' : 'National / Open Universities'}</option>
-                  </select>
-                </div>
+            <div className="row g-3">
+              <div className="col-12 col-sm-6">
+                <label htmlFor="onb-region" className="form-label small fw-semibold" style={{ color: '#0F172A' }}>
+                  {isAr ? '1. المنطقة' : '1. Region'}
+                </label>
+                <select
+                  id="onb-region"
+                  value={regionFilter}
+                  onChange={(e) => handleRegionChange(e.target.value as RegionOption)}
+                  className="masar-select"
+                >
+                  <option value="all">{isAr ? 'جميع المناطق (غزة، الضفة، القدس، الوطنية)' : 'All Regions'}</option>
+                  <option value="gaza">{isAr ? 'قطاع غزة' : 'Gaza Strip'}</option>
+                  <option value="west_bank">{isAr ? 'الضفة الغربية' : 'West Bank'}</option>
+                  <option value="jerusalem">{isAr ? 'القدس' : 'Jerusalem'}</option>
+                  <option value="national">{isAr ? 'جامعات وطنية / مفتوحة' : 'National / Open Universities'}</option>
+                </select>
+              </div>
 
-                <div>
-                  <label htmlFor="onb-uni" className="block text-xs font-semibold mb-1.5 text-[#0F172A]">
-                    {isAr ? '2. الجامعة أو الكلية الجامعية' : '2. University / College'}
-                  </label>
-                  <select
-                    id="onb-uni"
-                    required
-                    value={universityId}
-                    onChange={(e) => void handleUniversityChange(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] text-sm bg-white"
-                  >
-                    <option value="">
-                      {visibleUniversities.length === 0
-                        ? isAr
-                          ? 'لا توجد مؤسسات موثقة في هذه المنطقة'
-                          : 'No verified institutions in this region'
-                        : isAr
-                        ? 'اختر الجامعة...'
-                        : 'Select University...'}
-                    </option>
-                    {visibleUniversities.map((u) => {
-                      const loc = isAr ? u.governorate_ar || u.city : u.governorate_en || u.city;
-                      return (
-                        <option key={u.id} value={u.id}>
-                          {isAr ? u.name_ar : u.name_en}
-                          {loc ? ` (${loc})` : ''}
-                        </option>
-                      );
-                    })}
-                  </select>
-                </div>
+              <div className="col-12 col-sm-6">
+                <label htmlFor="onb-uni" className="form-label small fw-semibold" style={{ color: '#0F172A' }}>
+                  {isAr ? '2. الجامعة أو الكلية الجامعية' : '2. University / College'}
+                </label>
+                <select
+                  id="onb-uni"
+                  required
+                  value={universityId}
+                  onChange={(e) => void handleUniversityChange(e.target.value)}
+                  className="masar-select"
+                >
+                  <option value="">
+                    {visibleUniversities.length === 0
+                      ? isAr
+                        ? 'لا توجد مؤسسات موثقة في هذه المنطقة'
+                        : 'No verified institutions in this region'
+                      : isAr
+                      ? 'اختر الجامعة...'
+                      : 'Select University...'}
+                  </option>
+                  {visibleUniversities.map((u) => {
+                    const loc = isAr ? u.governorate_ar || u.city : u.governorate_en || u.city;
+                    return (
+                      <option key={u.id} value={u.id}>
+                        {isAr ? u.name_ar : u.name_en}
+                        {loc ? ` (${loc})` : ''}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
 
-                <div>
-                  <label htmlFor="onb-faculty" className="block text-xs font-semibold mb-1.5 text-[#0F172A]">
-                    {isAr ? '3. الكلية' : '3. College / Faculty'}
+              <div className="col-12 col-sm-6">
+                <label htmlFor="onb-faculty" className="form-label small fw-semibold" style={{ color: '#0F172A' }}>
+                  {isAr ? '3. الكلية' : '3. College / Faculty'}
+                </label>
+                <select
+                  id="onb-faculty"
+                  required
+                  disabled={!universityId || loadingFaculties}
+                  value={facultyId}
+                  onChange={(e) => void handleFacultyChange(e.target.value)}
+                  className="masar-select"
+                >
+                  <option value="">
+                    {loadingFaculties
+                      ? isAr
+                        ? 'جاري تحميل الكليات...'
+                        : 'Loading colleges...'
+                      : !universityId
+                      ? isAr
+                        ? 'اختر الجامعة أولًا'
+                        : 'Select university first'
+                      : faculties.length === 0
+                      ? isAr
+                        ? 'لا توجد كليات موثقة لهذه الجامعة'
+                        : 'No verified colleges for this university'
+                      : isAr
+                      ? 'اختر الكلية...'
+                      : 'Select College...'}
+                  </option>
+                  {faculties.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {isAr ? f.name_ar : f.name_en}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="col-12 col-sm-6">
+                <label htmlFor="onb-major" className="form-label small fw-semibold" style={{ color: '#0F172A' }}>
+                  {isAr ? '4. التخصص' : '4. Specialization / Major'}
+                </label>
+                <select
+                  id="onb-major"
+                  required
+                  disabled={!facultyId || loadingMajors}
+                  value={majorId}
+                  onChange={(e) => handleMajorChange(e.target.value)}
+                  className="masar-select"
+                >
+                  <option value="">
+                    {loadingMajors
+                      ? isAr
+                        ? 'جاري تحميل التخصصات...'
+                        : 'Loading specializations...'
+                      : !facultyId
+                      ? isAr
+                        ? 'اختر الكلية أولًا'
+                        : 'Select college first'
+                      : filteredMajors.length === 0
+                      ? isAr
+                        ? 'لا توجد تخصصات مطابقة داخل هذه الكلية'
+                        : 'No verified specializations match inside this college'
+                      : isAr
+                      ? 'اختر التخصص...'
+                      : 'Select Specialization...'}
+                  </option>
+                  {filteredMajors.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {isAr ? m.name_ar : m.name_en}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="col-12 d-flex flex-wrap align-items-end justify-content-between gap-3 pt-1">
+                <div className="flex-grow-1" style={{ minWidth: 200 }}>
+                  <label htmlFor="onb-degree" className="form-label small fw-semibold mb-1" style={{ color: '#475569' }}>
+                    {isAr ? 'تصفية التخصصات حسب الدرجة العلمية (اختياري)' : 'Filter Specializations by Degree (Optional)'}
                   </label>
                   <select
-                    id="onb-faculty"
-                    required
-                    disabled={!universityId || loadingFaculties}
-                    value={facultyId}
-                    onChange={(e) => void handleFacultyChange(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] text-sm bg-white disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
+                    id="onb-degree"
+                    value={degreeId}
+                    onChange={(e) => handleDegreeFilterChange(e.target.value)}
+                    className="masar-select"
                   >
-                    <option value="">
-                      {loadingFaculties
-                        ? isAr
-                          ? 'جاري تحميل الكليات...'
-                          : 'Loading colleges...'
-                        : !universityId
-                        ? isAr
-                          ? 'اختر الجامعة أولًا'
-                          : 'Select university first'
-                        : faculties.length === 0
-                        ? isAr
-                          ? 'لا توجد كليات موثقة لهذه الجامعة'
-                          : 'No verified colleges for this university'
-                        : isAr
-                        ? 'اختر الكلية...'
-                        : 'Select College...'}
-                    </option>
-                    {faculties.map((f) => (
-                      <option key={f.id} value={f.id}>
-                        {isAr ? f.name_ar : f.name_en}
+                    <option value="">{isAr ? 'جميع الدرجات العلمية (دبلوم · بكالوريوس · ماجستير)' : 'All Degrees'}</option>
+                    {degrees.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {isAr ? d.name_ar : d.name_en}
                       </option>
                     ))}
                   </select>
                 </div>
-
-                <div>
-                  <label htmlFor="onb-major" className="block text-xs font-semibold mb-1.5 text-[#0F172A]">
-                    {isAr ? '4. التخصص' : '4. Specialization / Major'}
-                  </label>
-                  <select
-                    id="onb-major"
-                    required
-                    disabled={!facultyId || loadingMajors}
-                    value={majorId}
-                    onChange={(e) => handleMajorChange(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] text-sm bg-white disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
+                {selectedUniversity && (
+                  <div
+                    className="small d-inline-flex align-items-center gap-2 px-3 py-2 rounded-3 border"
+                    style={{ color: '#475569', backgroundColor: '#F8FAFC', borderColor: '#E2E8F0' }}
                   >
-                    <option value="">
-                      {loadingMajors
-                        ? isAr
-                          ? 'جاري تحميل التخصصات...'
-                          : 'Loading specializations...'
-                        : !facultyId
-                        ? isAr
-                          ? 'اختر الكلية أولًا'
-                          : 'Select college first'
-                        : filteredMajors.length === 0
-                        ? isAr
-                          ? 'لا توجد تخصصات مطابقة داخل هذه الكلية'
-                          : 'No verified specializations match inside this college'
-                        : isAr
-                        ? 'اختر التخصص...'
-                        : 'Select Specialization...'}
-                    </option>
-                    {filteredMajors.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {isAr ? m.name_ar : m.name_en}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3 pt-1">
-                  <div className="flex-1 min-w-[200px]">
-                    <label htmlFor="onb-degree" className="block text-xs font-semibold mb-1 text-[#475569]">
-                      {isAr ? 'تصفية التخصصات حسب الدرجة العلمية (اختياري)' : 'Filter Specializations by Degree (Optional)'}
-                    </label>
-                    <select
-                      id="onb-degree"
-                      value={degreeId}
-                      onChange={(e) => handleDegreeFilterChange(e.target.value)}
-                      className="w-full px-3.5 py-2 rounded-xl border border-[#CBD5E1] text-xs bg-white"
-                    >
-                      <option value="">{isAr ? 'جميع الدرجات العلمية (دبلوم · بكالوريوس · ماجستير)' : 'All Degrees'}</option>
-                      {degrees.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {isAr ? d.name_ar : d.name_en}
-                        </option>
-                      ))}
-                    </select>
+                    <MapPin size={14} style={{ color: '#1D4ED8' }} aria-hidden="true" />
+                    <span>
+                      {regionLabel(selectedUniversity.region)}
+                      {(isAr ? selectedUniversity.governorate_ar : selectedUniversity.governorate_en)
+                        ? ` · ${isAr ? selectedUniversity.governorate_ar : selectedUniversity.governorate_en}`
+                        : selectedUniversity.city
+                        ? ` · ${selectedUniversity.city}`
+                        : ''}
+                    </span>
                   </div>
-                  {selectedUniversity && (
-                    <div className="text-xs text-[#475569] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
-                      <MapPin className="w-3.5 h-3.5 text-[#1D4ED8]" aria-hidden="true" />
-                      <span>
-                        {regionLabel(selectedUniversity.region)}
-                        {(isAr ? selectedUniversity.governorate_ar : selectedUniversity.governorate_en)
-                          ? ` · ${isAr ? selectedUniversity.governorate_ar : selectedUniversity.governorate_en}`
-                          : selectedUniversity.city
-                          ? ` · ${selectedUniversity.city}`
-                          : ''}
-                      </span>
-                    </div>
-                  )}
-                </div>
+                )}
+              </div>
 
-                {selectedMajor && availableProgramsForMajor.length > 0 && (
-                  <div className="sm:col-span-2 p-3.5 rounded-xl bg-[#F8FAFC] border border-[#DCE6F2] flex flex-wrap items-center justify-between gap-3">
-                    <div className="space-y-1">
-                      <div className="text-xs font-bold text-[#0F172A] inline-flex items-center gap-1.5">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-[#0F766E]" aria-hidden="true" />
+              {selectedMajor && availableProgramsForMajor.length > 0 && (
+                <div className="col-12">
+                  <div
+                    className="p-3 rounded-3 border d-flex flex-wrap align-items-center justify-content-between gap-3"
+                    style={{ backgroundColor: '#F8FAFC', borderColor: '#DCE6F2' }}
+                  >
+                    <div className="d-flex flex-column gap-1">
+                      <div className="small fw-bold d-inline-flex align-items-center gap-2" style={{ color: '#0F172A' }}>
+                        <CheckCircle2 size={14} style={{ color: '#0F766E' }} aria-hidden="true" />
                         <span>{isAr ? 'البرنامج الأكاديمي الموثق' : 'Verified Academic Program'}</span>
                       </div>
-                      <div className="text-xs text-[#475569]">
-                        <span className="font-semibold text-[#0F172A]">
+                      <div className="small" style={{ color: '#475569' }}>
+                        <span className="fw-semibold" style={{ color: '#0F172A' }}>
                           {isAr ? selectedMajor.name_ar : selectedMajor.name_en}
                         </span>
                         {(isAr ? selectedMajor.department_name_ar : selectedMajor.department_name_en) && (
@@ -529,7 +534,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                             setDegreeId(String(p.academic_degree_id));
                           }
                         }}
-                        className="px-3 py-2 rounded-lg border border-[#CBD5E1] text-xs bg-white font-semibold"
+                        className="masar-select w-auto fw-semibold"
                       >
                         {availableProgramsForMajor.map((p) => (
                           <option key={p.id} value={p.id}>
@@ -538,18 +543,18 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                         ))}
                       </select>
                     ) : (
-                      <span className="px-3 py-1 rounded-lg bg-[#EFF6FF] text-[#1D4ED8] text-xs font-bold">
+                      <span className="px-3 py-1 rounded-2 small fw-bold" style={{ backgroundColor: '#EFF6FF', color: '#1D4ED8' }}>
                         {isAr ? selectedProgramObj?.degree_name_ar : selectedProgramObj?.degree_name_en}
                       </span>
                     )}
                   </div>
-                )}
-              </div>
+                </div>
+              )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label htmlFor="onb-custom-degree" className="block text-xs font-semibold mb-1.5">
+            <div className="row g-3">
+              <div className="col-12 col-sm-6">
+                <label htmlFor="onb-custom-degree" className="form-label small fw-semibold">
                   {isAr ? 'الدرجة الأكاديمية' : 'Academic Degree'}
                 </label>
                 <select
@@ -557,7 +562,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   required
                   value={degreeId}
                   onChange={(e) => setDegreeId(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] text-sm bg-white"
+                  className="masar-select"
                 >
                   <option value="">{isAr ? 'اختر الدرجة' : 'Select Degree'}</option>
                   {degrees.map((d) => (
@@ -567,8 +572,8 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   ))}
                 </select>
               </div>
-              <div>
-                <label htmlFor="onb-custom-uni" className="block text-xs font-semibold mb-1.5">
+              <div className="col-12 col-sm-6">
+                <label htmlFor="onb-custom-uni" className="form-label small fw-semibold">
                   {isAr ? 'اسم الجامعة (اختياري)' : 'University Name (Optional)'}
                 </label>
                 <input
@@ -576,11 +581,11 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   type="text"
                   value={universityCustom}
                   onChange={(e) => setUniversityCustom(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] text-sm"
+                  className="masar-input"
                 />
               </div>
-              <div>
-                <label htmlFor="onb-custom-college" className="block text-xs font-semibold mb-1.5">
+              <div className="col-12 col-sm-6">
+                <label htmlFor="onb-custom-college" className="form-label small fw-semibold">
                   {isAr ? 'اسم الكلية (اختياري)' : 'Faculty / College Name (Optional)'}
                 </label>
                 <input
@@ -588,11 +593,11 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   type="text"
                   value={collegeCustom}
                   onChange={(e) => setCollegeCustom(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] text-sm"
+                  className="masar-input"
                 />
               </div>
-              <div>
-                <label htmlFor="onb-custom-major" className="block text-xs font-semibold mb-1.5">
+              <div className="col-12 col-sm-6">
+                <label htmlFor="onb-custom-major" className="form-label small fw-semibold">
                   {isAr ? 'اسم التخصص الشخصي' : 'Personal Major Name'}
                 </label>
                 <input
@@ -602,15 +607,15 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   minLength={2}
                   value={majorCustom}
                   onChange={(e) => setMajorCustom(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] text-sm"
+                  className="masar-input"
                 />
               </div>
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-[#E2E8F0]">
-            <div>
-              <label htmlFor="onb-year" className="block text-xs font-semibold mb-1.5">
+          <div className="row g-3 pt-3 border-top" style={{ borderColor: '#E2E8F0' }}>
+            <div className="col-12 col-sm-4">
+              <label htmlFor="onb-year" className="form-label small fw-semibold">
                 {isAr ? 'سنة الالتحاق' : 'Admission Year'}
               </label>
               <input
@@ -620,11 +625,11 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 max={2035}
                 value={admissionYear}
                 onChange={(e) => setAdmissionYear(e.target.value)}
-                className="w-full px-3.5 py-2 rounded-xl border border-[#CBD5E1] text-sm font-tabular"
+                className="masar-input font-tabular"
               />
             </div>
-            <div>
-              <label htmlFor="onb-level" className="block text-xs font-semibold mb-1.5">
+            <div className="col-12 col-sm-4">
+              <label htmlFor="onb-level" className="form-label small fw-semibold">
                 {isAr ? 'المستوى / السنة الحالية' : 'Current Level / Year'}
               </label>
               <input
@@ -634,18 +639,18 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 max={8}
                 value={currentLevel}
                 onChange={(e) => setCurrentLevel(e.target.value)}
-                className="w-full px-3.5 py-2 rounded-xl border border-[#CBD5E1] text-sm font-tabular"
+                className="masar-input font-tabular"
               />
             </div>
-            <div>
-              <label htmlFor="onb-term" className="block text-xs font-semibold mb-1.5">
+            <div className="col-12 col-sm-4">
+              <label htmlFor="onb-term" className="form-label small fw-semibold">
                 {isAr ? 'الفصل الحالي' : 'Current Term'}
               </label>
               <select
                 id="onb-term"
                 value={currentTerm}
                 onChange={(e) => setCurrentTerm(e.target.value)}
-                className="w-full px-3.5 py-2 rounded-xl border border-[#CBD5E1] text-sm bg-white"
+                className="masar-select"
               >
                 <option value="1">{isAr ? 'الفصل الأول' : 'Term 1 (Fall)'}</option>
                 <option value="2">{isAr ? 'الفصل الثاني' : 'Term 2 (Spring)'}</option>
@@ -654,12 +659,12 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#F1F5F9]">
+          <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 pt-3 border-top" style={{ borderColor: '#F1F5F9' }}>
             {onSkip && (
               <button
                 type="button"
                 onClick={() => void onSkip()}
-                className="px-4 py-2.5 min-h-[42px] rounded-xl text-sm font-medium text-[#475569] hover:bg-[#F1F5F9]"
+                className="btn-masar-outline masar-touch-btn"
               >
                 {isAr ? 'تجاوز مؤقتًا ومتابعة للأدوات' : 'Skip for now'}
               </button>
@@ -667,9 +672,9 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
             <button
               type="submit"
               disabled={busy || (!useCustom && !selectedProgramObj)}
-              className="px-6 py-2.5 min-h-[44px] rounded-xl bg-[#1D4ED8] text-white text-sm font-semibold hover:bg-[#1E40AF] disabled:bg-slate-200 disabled:text-slate-600 disabled:cursor-not-allowed ms-auto inline-flex items-center gap-2"
+              className="btn-masar-primary masar-touch-btn ms-auto"
             >
-              <Building2 className="w-4 h-4" aria-hidden="true" />
+              <Building2 size={16} aria-hidden="true" />
               <span>{busy ? (isAr ? 'جاري الحفظ...' : 'Saving...') : isAr ? 'حفظ السياق الأكاديمي' : 'Save Academic Context'}</span>
             </button>
           </div>
