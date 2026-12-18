@@ -17,14 +17,41 @@ import {
 export function createAcademicRouter(): Router {
   const router = Router();
 
-  // Directory catalog (published items only; safe for onboarding)
+  // Directory catalog (verified & published items only; safe for onboarding)
   router.get('/directory/catalog', requireAuth, (req, res) => {
     const db = (req as AuthenticatedRequest).db;
     const countries = db.prepare("SELECT id, code, name_ar, name_en FROM countries WHERE status = 'published'").all();
-    const universities = db.prepare("SELECT id, country_id, name_ar, name_en FROM universities WHERE status = 'published'").all();
-    const colleges = db.prepare("SELECT id, university_id, name_ar, name_en FROM colleges WHERE status = 'published'").all();
+    const universities = db
+      .prepare(
+        `SELECT id, country_id, name_ar, name_en, region, city, governorate_ar, governorate_en
+         FROM universities
+         WHERE status = 'published' AND COALESCE(is_active, 1) = 1 AND COALESCE(verification_status, 'verified') = 'verified'`
+      )
+      .all();
+    const colleges = db
+      .prepare(
+        `SELECT c.id, c.university_id, c.name_ar, c.name_en
+         FROM colleges c
+         JOIN universities u ON u.id = c.university_id
+         LEFT JOIN faculties f ON f.legacy_college_id = c.id
+         WHERE c.status = 'published'
+           AND u.status = 'published' AND COALESCE(u.is_active, 1) = 1 AND COALESCE(u.verification_status, 'verified') = 'verified'
+           AND (f.id IS NULL OR (f.is_active = 1 AND f.status = 'published' AND COALESCE(f.verification_status, 'verified') = 'verified'))`
+      )
+      .all();
     const degrees = db.prepare('SELECT id, code, name_ar, name_en FROM academic_degrees ORDER BY id').all();
-    const programs = db.prepare("SELECT id, college_id, degree_id, name_ar, name_en FROM programs WHERE status = 'published'").all();
+    const programs = db
+      .prepare(
+        `SELECT p.id, p.college_id, p.degree_id, p.name_ar, p.name_en
+         FROM programs p
+         JOIN colleges c ON c.id = p.college_id
+         JOIN universities u ON u.id = c.university_id
+         LEFT JOIN academic_programs ap ON ap.legacy_program_id = p.id
+         WHERE p.status = 'published'
+           AND u.status = 'published' AND COALESCE(u.is_active, 1) = 1 AND COALESCE(u.verification_status, 'verified') = 'verified'
+           AND (ap.id IS NULL OR (ap.is_active = 1 AND ap.status = 'published' AND COALESCE(ap.verification_status, 'verified') = 'verified'))`
+      )
+      .all();
     res.json({ countries, universities, colleges, degrees, programs });
   });
 
@@ -99,7 +126,7 @@ export function createAcademicRouter(): Router {
     );
 
     if (usesV1Hierarchy && !majorCustom) {
-      // Strict relational verification for Palestinian Academic Hierarchy
+      // Strict relational & verification guard for Palestinian Academic Hierarchy
       if (resolvedAcademicProgramId) {
         const acadProg = db
           .prepare(
@@ -109,7 +136,13 @@ export function createAcademicRouter(): Router {
              JOIN majors m ON m.id = ap.major_id
              JOIN departments dept ON dept.id = m.department_id
              JOIN faculties f ON f.id = dept.faculty_id
-             WHERE ap.id = ? AND ap.status = 'published' AND ap.is_active = 1`
+             JOIN universities u ON u.id = ap.university_id
+             WHERE ap.id = ?
+               AND ap.status = 'published' AND ap.is_active = 1 AND COALESCE(ap.verification_status, 'verified') = 'verified'
+               AND m.status = 'published' AND m.is_active = 1 AND COALESCE(m.verification_status, 'verified') = 'verified'
+               AND dept.status = 'published' AND dept.is_active = 1 AND COALESCE(dept.verification_status, 'verified') = 'verified'
+               AND f.status = 'published' AND f.is_active = 1 AND COALESCE(f.verification_status, 'verified') = 'verified'
+               AND u.status = 'published' AND u.is_active = 1 AND COALESCE(u.verification_status, 'verified') = 'verified'`
           )
           .get(resolvedAcademicProgramId) as
           | {
@@ -147,19 +180,19 @@ export function createAcademicRouter(): Router {
           cleanProgramId = acadProg.legacy_program_id;
         }
       } else {
-        if (!resolvedUniversityId || !resolvedFacultyId || !resolvedDepartmentId || !resolvedMajorId) {
+        if (!resolvedUniversityId || !resolvedFacultyId || !resolvedMajorId) {
           res.status(400).json({ error: 'program_or_custom_major_required' });
           return;
         }
         const uniRow = db
-          .prepare("SELECT id FROM universities WHERE id = ? AND status = 'published' AND is_active = 1")
+          .prepare("SELECT id FROM universities WHERE id = ? AND status = 'published' AND is_active = 1 AND COALESCE(verification_status, 'verified') = 'verified'")
           .get(resolvedUniversityId);
         if (!uniRow) {
           res.status(400).json({ error: 'invalid_university' });
           return;
         }
         const facRow = db
-          .prepare("SELECT id, university_id FROM faculties WHERE id = ? AND status = 'published' AND is_active = 1")
+          .prepare("SELECT id, university_id FROM faculties WHERE id = ? AND status = 'published' AND is_active = 1 AND COALESCE(verification_status, 'verified') = 'verified'")
           .get(resolvedFacultyId) as { id: number; university_id: number } | undefined;
         if (!facRow) {
           res.status(400).json({ error: 'invalid_faculty' });
@@ -169,8 +202,21 @@ export function createAcademicRouter(): Router {
           res.status(422).json({ error: 'academic_hierarchy_mismatch' });
           return;
         }
+        const majorRow = db
+          .prepare("SELECT id, department_id FROM majors WHERE id = ? AND status = 'published' AND is_active = 1 AND COALESCE(verification_status, 'verified') = 'verified'")
+          .get(resolvedMajorId) as { id: number; department_id: number } | undefined;
+        if (!majorRow) {
+          res.status(400).json({ error: 'invalid_major' });
+          return;
+        }
+        if (!resolvedDepartmentId) {
+          resolvedDepartmentId = majorRow.department_id;
+        } else if (majorRow.department_id !== resolvedDepartmentId) {
+          res.status(422).json({ error: 'academic_hierarchy_mismatch' });
+          return;
+        }
         const deptRow = db
-          .prepare("SELECT id, faculty_id FROM departments WHERE id = ? AND status = 'published' AND is_active = 1")
+          .prepare("SELECT id, faculty_id FROM departments WHERE id = ? AND status = 'published' AND is_active = 1 AND COALESCE(verification_status, 'verified') = 'verified'")
           .get(resolvedDepartmentId) as { id: number; faculty_id: number } | undefined;
         if (!deptRow) {
           res.status(400).json({ error: 'invalid_department' });
@@ -180,24 +226,14 @@ export function createAcademicRouter(): Router {
           res.status(422).json({ error: 'academic_hierarchy_mismatch' });
           return;
         }
-        const majorRow = db
-          .prepare("SELECT id, department_id FROM majors WHERE id = ? AND status = 'published' AND is_active = 1")
-          .get(resolvedMajorId) as { id: number; department_id: number } | undefined;
-        if (!majorRow) {
-          res.status(400).json({ error: 'invalid_major' });
-          return;
-        }
-        if (majorRow.department_id !== resolvedDepartmentId) {
-          res.status(422).json({ error: 'academic_hierarchy_mismatch' });
-          return;
-        }
 
         const matchedAcadProg = (resolvedDegreeId
           ? db
               .prepare(
                 `SELECT id, academic_degree_id, legacy_program_id
                  FROM academic_programs
-                 WHERE university_id = ? AND major_id = ? AND academic_degree_id = ? AND status = 'published' AND is_active = 1
+                 WHERE university_id = ? AND major_id = ? AND academic_degree_id = ?
+                   AND status = 'published' AND is_active = 1 AND COALESCE(verification_status, 'verified') = 'verified'
                  LIMIT 1`
               )
               .get(resolvedUniversityId, resolvedMajorId, resolvedDegreeId)
@@ -205,7 +241,8 @@ export function createAcademicRouter(): Router {
               .prepare(
                 `SELECT id, academic_degree_id, legacy_program_id
                  FROM academic_programs
-                 WHERE university_id = ? AND major_id = ? AND status = 'published' AND is_active = 1
+                 WHERE university_id = ? AND major_id = ?
+                   AND status = 'published' AND is_active = 1 AND COALESCE(verification_status, 'verified') = 'verified'
                  ORDER BY id ASC LIMIT 1`
               )
               .get(resolvedUniversityId, resolvedMajorId)) as

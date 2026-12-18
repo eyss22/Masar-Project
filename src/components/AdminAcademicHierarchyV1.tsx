@@ -5,11 +5,15 @@ import {
   CheckCircle2,
   ExternalLink,
   Layers,
+  Pencil,
   Plus,
   Power,
   RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import type {
   Locale,
@@ -20,6 +24,7 @@ import type {
   V1Major,
   V1SourceRow,
   V1University,
+  V1VerificationStatus,
 } from '../types/masar';
 import { apiFetch, ApiError } from '../utils/api';
 import { translateError } from '../i18n/translations';
@@ -27,14 +32,68 @@ import { SegmentedControl, SubtleBanner, Surface } from './ui/DesignSystem';
 
 interface OverviewCounts {
   universities: number;
+  verifiedUniversities?: number;
+  unverifiedUniversities?: number;
   faculties: number;
+  verifiedFaculties?: number;
   departments: number;
   majors: number;
+  verifiedMajors?: number;
   academicDegrees: number;
   academicPrograms: number;
   activeAcademicPrograms: number;
   sources: number;
   verifiedSources: number;
+}
+
+interface VerificationReport {
+  regionBreakdown: Array<{
+    region: string;
+    total: number;
+    verified_count: number;
+    unverified_count: number;
+  }>;
+  pendingUniversities: Array<{
+    id: number;
+    name_ar: string;
+    name_en: string;
+    region: string;
+    city: string;
+    governorate_ar?: string;
+    institution_type?: string;
+    official_website: string | null;
+    source_url: string | null;
+    source_note: string | null;
+    verification_status: V1VerificationStatus;
+    is_active: number;
+    status: string;
+  }>;
+  pendingFaculties: Array<{
+    id: number;
+    university_id: number;
+    name_ar: string;
+    name_en: string;
+    verification_status: V1VerificationStatus;
+    source_url: string | null;
+    is_active: number;
+    status: string;
+    university_name_ar: string;
+    university_name_en: string;
+  }>;
+  pendingMajors: Array<{
+    id: number;
+    department_id: number;
+    name_ar: string;
+    name_en: string;
+    verification_status: V1VerificationStatus;
+    source_url: string | null;
+    is_active: number;
+    status: string;
+    department_name_ar: string;
+    faculty_name_ar: string;
+    university_name_ar: string;
+    university_name_en: string;
+  }>;
 }
 
 interface DuplicatesResponse {
@@ -72,13 +131,14 @@ export const AdminAcademicHierarchyV1: React.FC<{
   onRefreshParent: () => Promise<void>;
 }> = ({ locale, onRefreshParent }) => {
   const isAr = locale === 'ar';
-  const [subTab, setSubTab] = useState<'hierarchy' | 'sources' | 'duplicates' | 'import'>('hierarchy');
+  const [subTab, setSubTab] = useState<'hierarchy' | 'verification' | 'sources' | 'duplicates' | 'import'>('hierarchy');
   const [overview, setOverview] = useState<OverviewCounts | null>(null);
   const [universities, setUniversities] = useState<V1University[]>([]);
   const [degrees, setDegrees] = useState<V1Degree[]>([]);
   const [programs, setPrograms] = useState<V1AcademicProgram[]>([]);
   const [sources, setSources] = useState<V1SourceRow[]>([]);
   const [duplicates, setDuplicates] = useState<DuplicatesResponse | null>(null);
+  const [verificationReport, setVerificationReport] = useState<VerificationReport | null>(null);
 
   const [regionFilter, setRegionFilter] = useState<string>('');
   const [progSearch, setProgSearch] = useState('');
@@ -93,6 +153,34 @@ export const AdminAcademicHierarchyV1: React.FC<{
   const [majors, setMajors] = useState<V1Major[]>([]);
   const [selMajorId, setSelMajorId] = useState('');
   const [selDegreeId, setSelDegreeId] = useState('');
+
+  // Add / Edit University panel state
+  const [uniEditorMode, setUniEditorMode] = useState<'closed' | 'create' | 'edit'>('closed');
+  const [uniFormAr, setUniFormAr] = useState('');
+  const [uniFormEn, setUniFormEn] = useState('');
+  const [uniFormRegion, setUniFormRegion] = useState<'gaza' | 'west_bank' | 'jerusalem' | 'national'>('gaza');
+  const [uniFormGovAr, setUniFormGovAr] = useState('');
+  const [uniFormGovEn, setUniFormGovEn] = useState('');
+  const [uniFormCity, setUniFormCity] = useState('');
+  const [uniFormType, setUniFormType] = useState<'university' | 'university_college' | 'community_college'>('university');
+  const [uniFormWebsite, setUniFormWebsite] = useState('');
+  const [uniFormSourceUrl, setUniFormSourceUrl] = useState('');
+  const [uniFormVerStatus, setUniFormVerStatus] = useState<V1VerificationStatus>('verified');
+
+  // Inline Edit Faculty / Department / Major modals
+  const [editingFaculty, setEditingFaculty] = useState<V1Faculty | null>(null);
+  const [editFacAr, setEditFacAr] = useState('');
+  const [editFacEn, setEditFacEn] = useState('');
+  const [editFacVer, setEditFacVer] = useState<V1VerificationStatus>('verified');
+
+  const [editingDept, setEditingDept] = useState<V1Department | null>(null);
+  const [editDeptAr, setEditDeptAr] = useState('');
+  const [editDeptEn, setEditDeptEn] = useState('');
+
+  const [editingMajor, setEditingMajor] = useState<V1Major | null>(null);
+  const [editMajAr, setEditMajAr] = useState('');
+  const [editMajEn, setEditMajEn] = useState('');
+  const [editMajVer, setEditMajVer] = useState<V1VerificationStatus>('verified');
 
   // Quick creation fields
   const [newFacultyAr, setNewFacultyAr] = useState('');
@@ -126,12 +214,17 @@ export const AdminAcademicHierarchyV1: React.FC<{
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ tone: 'success' | 'error'; message: string } | null>(null);
 
-  const loadCore = async (searchQ = progSearch, region = regionFilter) => {
+  const selectedUniObj = universities.find((u) => String(u.id) === selUniId) ?? null;
+  const selectedFacultyObj = faculties.find((f) => String(f.id) === selFacultyId) ?? null;
+  const selectedDeptObj = departments.find((d) => String(d.id) === selDeptId) ?? null;
+  const selectedMajorObj = majors.find((m) => String(m.id) === selMajorId) ?? null;
+
+  const loadCore = async (searchQ = progSearch, region = regionFilter, uniIdOverride = selUniId) => {
     try {
       const qs = new URLSearchParams({ activeOnly: 'false', perPage: '60' });
       if (searchQ.trim()) qs.set('q', searchQ.trim());
       if (region) qs.set('region', region);
-      if (selUniId) qs.set('universityId', selUniId);
+      if (uniIdOverride) qs.set('universityId', uniIdOverride);
 
       const uniQs = new URLSearchParams({ includeInactive: 'true', perPage: '200' });
       if (region) uniQs.set('region', region);
@@ -150,6 +243,15 @@ export const AdminAcademicHierarchyV1: React.FC<{
         const bach = dRes.data.find((d) => d.code === 'bachelor') ?? dRes.data[0];
         setSelDegreeId(String(bach.id));
       }
+    } catch (err) {
+      setFeedback({ tone: 'error', message: err instanceof ApiError ? translateError(locale, err.code) : String(err) });
+    }
+  };
+
+  const loadVerificationReport = async () => {
+    try {
+      const res = await apiFetch<{ data: VerificationReport }>('/api/v1/admin/verification-report');
+      setVerificationReport(res.data);
     } catch (err) {
       setFeedback({ tone: 'error', message: err instanceof ApiError ? translateError(locale, err.code) : String(err) });
     }
@@ -176,10 +278,11 @@ export const AdminAcademicHierarchyV1: React.FC<{
   };
 
   useEffect(() => {
-    void loadCore('', '');
+    void loadCore('', '', '');
   }, []);
 
   useEffect(() => {
+    if (subTab === 'verification') void loadVerificationReport();
     if (subTab === 'sources') void loadSources();
     if (subTab === 'duplicates') void loadDuplicates();
   }, [subTab]);
@@ -192,13 +295,14 @@ export const AdminAcademicHierarchyV1: React.FC<{
     setFaculties([]);
     setDepartments([]);
     setMajors([]);
+    setUniEditorMode('closed');
     if (!nextId) {
-      void loadCore(progSearch, regionFilter);
+      void loadCore(progSearch, regionFilter, '');
       return;
     }
     const res = await apiFetch<{ data: V1Faculty[] }>(`/api/v1/universities/${nextId}/faculties?includeInactive=true`);
     setFaculties(res.data);
-    void loadCore(progSearch, regionFilter);
+    void loadCore(progSearch, regionFilter, nextId);
   };
 
   const onSelectFaculty = async (nextId: string) => {
@@ -221,6 +325,97 @@ export const AdminAcademicHierarchyV1: React.FC<{
     setMajors(res.data);
   };
 
+  const openCreateUniversity = () => {
+    setUniEditorMode('create');
+    setUniFormAr('');
+    setUniFormEn('');
+    setUniFormRegion((regionFilter as typeof uniFormRegion) || 'gaza');
+    setUniFormGovAr('');
+    setUniFormGovEn('');
+    setUniFormCity('');
+    setUniFormType('university');
+    setUniFormWebsite('');
+    setUniFormSourceUrl('');
+    setUniFormVerStatus('verified');
+  };
+
+  const openEditUniversity = () => {
+    if (!selectedUniObj) return;
+    setUniEditorMode('edit');
+    setUniFormAr(selectedUniObj.name_ar);
+    setUniFormEn(selectedUniObj.name_en);
+    setUniFormRegion(selectedUniObj.region);
+    setUniFormGovAr(selectedUniObj.governorate_ar ?? '');
+    setUniFormGovEn(selectedUniObj.governorate_en ?? '');
+    setUniFormCity(selectedUniObj.city ?? '');
+    setUniFormType(selectedUniObj.institution_type ?? 'university');
+    setUniFormWebsite(selectedUniObj.official_website ?? '');
+    setUniFormSourceUrl(selectedUniObj.source_url ?? '');
+    setUniFormVerStatus(selectedUniObj.verification_status ?? 'verified');
+  };
+
+  const handleSaveUniversity = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const payload = {
+        nameAr: uniFormAr,
+        nameEn: uniFormEn,
+        region: uniFormRegion,
+        governorateAr: uniFormGovAr,
+        governorateEn: uniFormGovEn,
+        city: uniFormCity,
+        institutionType: uniFormType,
+        officialWebsite: uniFormWebsite.trim() || null,
+        sourceUrl: uniFormSourceUrl.trim() || null,
+        verificationStatus: uniFormVerStatus,
+        isActive: uniFormVerStatus === 'verified',
+        status: uniFormVerStatus === 'verified' ? 'published' : 'draft',
+      };
+      if (uniEditorMode === 'edit' && selUniId) {
+        await apiFetch(`/api/v1/admin/universities/${selUniId}`, { method: 'PATCH', body: payload });
+        setFeedback({ tone: 'success', message: isAr ? 'تم تحديث بيانات الجامعة بنجاح.' : 'University updated successfully.' });
+      } else {
+        const res = await apiFetch<{ id: number }>('/api/v1/admin/universities', { method: 'POST', body: payload });
+        setSelUniId(String(res.id));
+        setFeedback({ tone: 'success', message: isAr ? 'تمت إضافة المؤسسة إلى الدليل الموحد.' : 'Institution added to directory.' });
+      }
+      setUniEditorMode('closed');
+      await Promise.all([loadCore(), onRefreshParent()]);
+    } catch (err) {
+      setFeedback({ tone: 'error', message: err instanceof ApiError ? translateError(locale, err.code) : String(err) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleToggleUniversityActive = async () => {
+    if (!selectedUniObj || busy) return;
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const nextActive = !(selectedUniObj.is_active === 1);
+      await apiFetch(`/api/v1/admin/universities/${selectedUniObj.id}`, {
+        method: 'PATCH',
+        body: {
+          isActive: nextActive,
+          status: nextActive ? 'published' : 'draft',
+        },
+      });
+      await Promise.all([loadCore(), onRefreshParent()]);
+      setFeedback({
+        tone: 'success',
+        message: nextActive ? (isAr ? 'تم تفعيل الجامعة للطلبة.' : 'University activated.') : isAr ? 'تم تعطيل الجامعة.' : 'University disabled.',
+      });
+    } catch (err) {
+      setFeedback({ tone: 'error', message: err instanceof ApiError ? translateError(locale, err.code) : String(err) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleCreateFaculty = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selUniId || busy) return;
@@ -238,6 +433,57 @@ export const AdminAcademicHierarchyV1: React.FC<{
       setSelFacultyId(String(res.id));
       await Promise.all([loadCore(), onRefreshParent()]);
       setFeedback({ tone: 'success', message: isAr ? 'تمت إضافة الكلية في الهيكل الموحد.' : 'Faculty added to academic hierarchy.' });
+    } catch (err) {
+      setFeedback({ tone: 'error', message: err instanceof ApiError ? translateError(locale, err.code) : String(err) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveEditFaculty = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingFaculty || busy) return;
+    setBusy(true);
+    setFeedback(null);
+    try {
+      await apiFetch(`/api/v1/admin/faculties/${editingFaculty.id}`, {
+        method: 'PATCH',
+        body: {
+          nameAr: editFacAr,
+          nameEn: editFacEn,
+          verificationStatus: editFacVer,
+          isActive: editFacVer === 'verified',
+          status: editFacVer === 'verified' ? 'published' : 'draft',
+        },
+      });
+      setEditingFaculty(null);
+      if (selUniId) {
+        const fRes = await apiFetch<{ data: V1Faculty[] }>(`/api/v1/universities/${selUniId}/faculties?includeInactive=true`);
+        setFaculties(fRes.data);
+      }
+      await Promise.all([loadCore(), onRefreshParent()]);
+      setFeedback({ tone: 'success', message: isAr ? 'تم تعديل الكلية بنجاح.' : 'Faculty updated.' });
+    } catch (err) {
+      setFeedback({ tone: 'error', message: err instanceof ApiError ? translateError(locale, err.code) : String(err) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleToggleFaculty = async (fac: V1Faculty) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const nextActive = !(fac.is_active === 1);
+      await apiFetch(`/api/v1/admin/faculties/${fac.id}`, {
+        method: 'PATCH',
+        body: { isActive: nextActive, status: nextActive ? 'published' : 'draft' },
+      });
+      if (selUniId) {
+        const fRes = await apiFetch<{ data: V1Faculty[] }>(`/api/v1/universities/${selUniId}/faculties?includeInactive=true`);
+        setFaculties(fRes.data);
+      }
+      await Promise.all([loadCore(), onRefreshParent()]);
     } catch (err) {
       setFeedback({ tone: 'error', message: err instanceof ApiError ? translateError(locale, err.code) : String(err) });
     } finally {
@@ -269,6 +515,30 @@ export const AdminAcademicHierarchyV1: React.FC<{
     }
   };
 
+  const handleSaveEditDepartment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingDept || busy) return;
+    setBusy(true);
+    setFeedback(null);
+    try {
+      await apiFetch(`/api/v1/admin/departments/${editingDept.id}`, {
+        method: 'PATCH',
+        body: { nameAr: editDeptAr, nameEn: editDeptEn },
+      });
+      setEditingDept(null);
+      if (selFacultyId) {
+        const dRes = await apiFetch<{ data: V1Department[] }>(`/api/v1/faculties/${selFacultyId}/departments?includeInactive=true`);
+        setDepartments(dRes.data);
+      }
+      await loadCore();
+      setFeedback({ tone: 'success', message: isAr ? 'تم تعديل القسم العلمي.' : 'Department updated.' });
+    } catch (err) {
+      setFeedback({ tone: 'error', message: err instanceof ApiError ? translateError(locale, err.code) : String(err) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleCreateMajor = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selDeptId || busy) return;
@@ -286,6 +556,57 @@ export const AdminAcademicHierarchyV1: React.FC<{
       setSelMajorId(String(res.id));
       await loadCore();
       setFeedback({ tone: 'success', message: isAr ? 'تمت إضافة التخصص داخل القسم.' : 'Major added to department.' });
+    } catch (err) {
+      setFeedback({ tone: 'error', message: err instanceof ApiError ? translateError(locale, err.code) : String(err) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveEditMajor = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingMajor || busy) return;
+    setBusy(true);
+    setFeedback(null);
+    try {
+      await apiFetch(`/api/v1/admin/majors/${editingMajor.id}`, {
+        method: 'PATCH',
+        body: {
+          nameAr: editMajAr,
+          nameEn: editMajEn,
+          verificationStatus: editMajVer,
+          isActive: editMajVer === 'verified',
+          status: editMajVer === 'verified' ? 'published' : 'draft',
+        },
+      });
+      setEditingMajor(null);
+      if (selDeptId) {
+        const mRes = await apiFetch<{ data: V1Major[] }>(`/api/v1/departments/${selDeptId}/majors?includeInactive=true`);
+        setMajors(mRes.data);
+      }
+      await Promise.all([loadCore(), onRefreshParent()]);
+      setFeedback({ tone: 'success', message: isAr ? 'تم تحديث بيانات التخصص.' : 'Major updated.' });
+    } catch (err) {
+      setFeedback({ tone: 'error', message: err instanceof ApiError ? translateError(locale, err.code) : String(err) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleToggleMajor = async (maj: V1Major) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const nextActive = !(maj.is_active === 1);
+      await apiFetch(`/api/v1/admin/majors/${maj.id}`, {
+        method: 'PATCH',
+        body: { isActive: nextActive, status: nextActive ? 'published' : 'draft' },
+      });
+      if (selDeptId) {
+        const mRes = await apiFetch<{ data: V1Major[] }>(`/api/v1/departments/${selDeptId}/majors?includeInactive=true`);
+        setMajors(mRes.data);
+      }
+      await Promise.all([loadCore(), onRefreshParent()]);
     } catch (err) {
       setFeedback({ tone: 'error', message: err instanceof ApiError ? translateError(locale, err.code) : String(err) });
     } finally {
@@ -340,6 +661,24 @@ export const AdminAcademicHierarchyV1: React.FC<{
       setFeedback({ tone: 'success', message: isAr ? 'تم حذف البرنامج الأكاديمي.' : 'Academic program deleted.' });
     } catch (err) {
       setFeedback({ tone: 'error', message: err instanceof ApiError ? translateError(locale, err.code) : String(err) });
+    }
+  };
+
+  const handleApproveEntity = async (entityType: 'university' | 'faculty' | 'major', entityId: number) => {
+    if (busy) return;
+    setBusy(true);
+    setFeedback(null);
+    try {
+      await apiFetch('/api/v1/admin/verification/approve', {
+        method: 'POST',
+        body: { entityType, entityId, verificationStatus: 'verified' },
+      });
+      await Promise.all([loadVerificationReport(), loadCore(), onRefreshParent()]);
+      setFeedback({ tone: 'success', message: isAr ? 'تم التحقق والاعتماد وإتاحة السجل للطلبة.' : 'Record verified and published to students.' });
+    } catch (err) {
+      setFeedback({ tone: 'error', message: err instanceof ApiError ? translateError(locale, err.code) : String(err) });
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -430,6 +769,13 @@ export const AdminAcademicHierarchyV1: React.FC<{
     setImportPayload(text);
   };
 
+  const regionText = (r: string) => {
+    if (r === 'gaza') return isAr ? 'غزة' : 'Gaza';
+    if (r === 'west_bank') return isAr ? 'الضفة' : 'WB';
+    if (r === 'jerusalem') return isAr ? 'القدس' : 'Jerusalem';
+    return isAr ? 'وطنية' : 'Nat';
+  };
+
   return (
     <Surface className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#F1F5F9]">
@@ -444,8 +790,8 @@ export const AdminAcademicHierarchyV1: React.FC<{
           </h3>
           <p className="text-xs text-[#475569] mt-0.5">
             {isAr
-              ? 'إدارة الجامعات (غزة والضفة)، الكليات، الأقسام، التخصصات، البرامج، المصادر الرسمية، كشف التكرارات، واستيراد CSV/JSON.'
-              : 'Manage Gaza & West Bank universities, faculties, departments, majors, programs, verified sources, duplicate checks, and CSV/JSON import.'}
+              ? 'إدارة الجامعات (غزة، الضفة، القدس، الوطنية)، الكليات، التخصصات، مراجعة السجلات غير المكتملة، المصادر الرسمية، وكشف التكرار.'
+              : 'Manage Palestinian universities (Gaza, West Bank, Jerusalem, National), colleges, majors, verification queue, sources, duplicates & import.'}
           </p>
         </div>
 
@@ -454,6 +800,7 @@ export const AdminAcademicHierarchyV1: React.FC<{
           onChange={(v) => setSubTab(v as typeof subTab)}
           options={[
             { id: 'hierarchy', label: isAr ? 'الهيكل والبرامج' : 'Hierarchy & Programs' },
+            { id: 'verification', label: isAr ? 'المراجعة والتحقق' : 'Review & Verify' },
             { id: 'sources', label: isAr ? 'المصادر الرسمية' : 'Sources' },
             { id: 'duplicates', label: isAr ? 'كشف التكرار' : 'Duplicates' },
             { id: 'import', label: isAr ? 'استيراد CSV/JSON' : 'CSV/JSON Import' },
@@ -462,13 +809,14 @@ export const AdminAcademicHierarchyV1: React.FC<{
       </div>
 
       {overview && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 text-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5 text-xs">
           {(
             [
-              [overview.universities, isAr ? 'الجامعات' : 'Universities'],
-              [overview.faculties, isAr ? 'الكليات' : 'Faculties'],
+              [`${overview.verifiedUniversities ?? overview.universities}/${overview.universities}`, isAr ? 'مؤسسات موثقة' : 'Verified Unis'],
+              [overview.unverifiedUniversities ?? 0, isAr ? 'معلّقة / غير مكتملة' : 'Unverified Unis'],
+              [overview.verifiedFaculties ?? overview.faculties, isAr ? 'الكليات' : 'Faculties'],
               [overview.departments, isAr ? 'الأقسام' : 'Departments'],
-              [overview.majors, isAr ? 'التخصصات' : 'Majors'],
+              [overview.verifiedMajors ?? overview.majors, isAr ? 'التخصصات' : 'Majors'],
               [overview.academicDegrees, isAr ? 'الدرجات' : 'Degrees'],
               [`${overview.activeAcademicPrograms}/${overview.academicPrograms}`, isAr ? 'برامج مفعّلة' : 'Active Programs'],
               [`${overview.verifiedSources}/${overview.sources}`, isAr ? 'مصادر موثقة' : 'Verified Sources'],
@@ -486,12 +834,262 @@ export const AdminAcademicHierarchyV1: React.FC<{
 
       {subTab === 'hierarchy' && (
         <div className="space-y-5">
+          {/* University Add / Edit Form Drawer */}
+          {uniEditorMode !== 'closed' && (
+            <form onSubmit={handleSaveUniversity} className="p-4 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF]/60 space-y-3 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <div className="font-bold text-[#0F172A]">
+                  {uniEditorMode === 'edit'
+                    ? isAr
+                      ? `تعديل مؤسسة: ${selectedUniObj?.name_ar}`
+                      : `Edit Institution: ${selectedUniObj?.name_en}`
+                    : isAr
+                    ? 'إضافة جامعة أو كلية فلسطينية جديدة'
+                    : 'Add New Palestinian University / College'}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setUniEditorMode('closed')}
+                  className="p-1 rounded-lg text-[#475569] hover:bg-white"
+                  aria-label={isAr ? 'إغلاق نموذج الجامعة' : 'Close university form'}
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                <input
+                  type="text"
+                  required
+                  value={uniFormAr}
+                  onChange={(e) => setUniFormAr(e.target.value)}
+                  placeholder={isAr ? 'اسم الجامعة (بالعربية)' : 'University Name (AR)'}
+                  className="px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white"
+                />
+                <input
+                  type="text"
+                  required
+                  dir="ltr"
+                  value={uniFormEn}
+                  onChange={(e) => setUniFormEn(e.target.value)}
+                  placeholder="University Name (EN)"
+                  className="px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white"
+                />
+                <select
+                  aria-label={isAr ? 'المنطقة' : 'Region'}
+                  value={uniFormRegion}
+                  onChange={(e) => setUniFormRegion(e.target.value as typeof uniFormRegion)}
+                  className="px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white"
+                >
+                  <option value="gaza">{isAr ? 'قطاع غزة' : 'Gaza Strip'}</option>
+                  <option value="west_bank">{isAr ? 'الضفة الغربية' : 'West Bank'}</option>
+                  <option value="jerusalem">{isAr ? 'القدس' : 'Jerusalem'}</option>
+                  <option value="national">{isAr ? 'وطنية / مفتوحة' : 'National / Open'}</option>
+                </select>
+                <select
+                  aria-label={isAr ? 'نوع المؤسسة' : 'Institution Type'}
+                  value={uniFormType}
+                  onChange={(e) => setUniFormType(e.target.value as typeof uniFormType)}
+                  className="px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white"
+                >
+                  <option value="university">{isAr ? 'جامعة' : 'University'}</option>
+                  <option value="university_college">{isAr ? 'كلية جامعية' : 'University College'}</option>
+                  <option value="community_college">{isAr ? 'كلية متوسطة / مجتمع' : 'Community / Technical College'}</option>
+                </select>
+                <input
+                  type="text"
+                  value={uniFormGovAr}
+                  onChange={(e) => setUniFormGovAr(e.target.value)}
+                  placeholder={isAr ? 'المحافظة (عربي)' : 'Governorate (AR)'}
+                  className="px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white"
+                />
+                <input
+                  type="text"
+                  value={uniFormCity}
+                  onChange={(e) => setUniFormCity(e.target.value)}
+                  placeholder={isAr ? 'المدينة' : 'City'}
+                  className="px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white"
+                />
+                <input
+                  type="url"
+                  dir="ltr"
+                  value={uniFormWebsite}
+                  onChange={(e) => setUniFormWebsite(e.target.value)}
+                  placeholder={isAr ? 'الموقع الرسمي https://...' : 'Official Website https://...'}
+                  className="px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white"
+                />
+                <select
+                  aria-label={isAr ? 'حالة التحقق' : 'Verification Status'}
+                  value={uniFormVerStatus}
+                  onChange={(e) => setUniFormVerStatus(e.target.value as V1VerificationStatus)}
+                  className="px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white"
+                >
+                  <option value="verified">{isAr ? 'موثقة ومتاحة للطلبة' : 'Verified (Visible to Students)'}</option>
+                  <option value="pending_review">{isAr ? 'قيد المراجعة (مخفية)' : 'Pending Review (Hidden)'}</option>
+                  <option value="incomplete">{isAr ? 'بيانات غير مكتملة (مخفية)' : 'Incomplete (Hidden)'}</option>
+                </select>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <input
+                  type="url"
+                  dir="ltr"
+                  value={uniFormSourceUrl}
+                  onChange={(e) => setUniFormSourceUrl(e.target.value)}
+                  placeholder={isAr ? 'رابط مصدر التوثيق (اختياري) https://...' : 'Verification Source URL (optional)'}
+                  className="flex-1 min-w-[240px] px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white"
+                />
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="px-5 py-2 rounded-lg bg-[#1D4ED8] text-white font-semibold hover:bg-[#1E40AF] disabled:opacity-50"
+                >
+                  {busy ? (isAr ? 'جاري الحفظ...' : 'Saving...') : isAr ? 'حفظ بيانات المؤسسة' : 'Save Institution'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* Inline Edit Faculty / Dept / Major Modals */}
+          {editingFaculty && (
+            <form onSubmit={handleSaveEditFaculty} className="p-3.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] flex flex-wrap items-center gap-2 text-xs">
+              <span className="font-bold text-[#0F172A]">{isAr ? 'تعديل الكلية:' : 'Edit Faculty:'}</span>
+              <input
+                type="text"
+                required
+                value={editFacAr}
+                onChange={(e) => setEditFacAr(e.target.value)}
+                className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] bg-white"
+              />
+              <input
+                type="text"
+                required
+                dir="ltr"
+                value={editFacEn}
+                onChange={(e) => setEditFacEn(e.target.value)}
+                className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] bg-white"
+              />
+              <select
+                value={editFacVer}
+                onChange={(e) => setEditFacVer(e.target.value as V1VerificationStatus)}
+                className="px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] bg-white"
+              >
+                <option value="verified">{isAr ? 'موثقة ومتاحة' : 'Verified'}</option>
+                <option value="pending_review">{isAr ? 'قيد المراجعة' : 'Pending Review'}</option>
+                <option value="incomplete">{isAr ? 'غير مكتملة' : 'Incomplete'}</option>
+              </select>
+              <button type="submit" disabled={busy} className="px-3 py-1.5 rounded-lg bg-[#1D4ED8] text-white font-semibold">
+                {isAr ? 'حفظ' : 'Save'}
+              </button>
+              <button type="button" onClick={() => setEditingFaculty(null)} className="px-3 py-1.5 rounded-lg bg-white border border-[#CBD5E1]">
+                {isAr ? 'إلغاء' : 'Cancel'}
+              </button>
+            </form>
+          )}
+
+          {editingDept && (
+            <form onSubmit={handleSaveEditDepartment} className="p-3.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] flex flex-wrap items-center gap-2 text-xs">
+              <span className="font-bold text-[#0F172A]">{isAr ? 'تعديل القسم:' : 'Edit Department:'}</span>
+              <input
+                type="text"
+                required
+                value={editDeptAr}
+                onChange={(e) => setEditDeptAr(e.target.value)}
+                className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] bg-white"
+              />
+              <input
+                type="text"
+                required
+                dir="ltr"
+                value={editDeptEn}
+                onChange={(e) => setEditDeptEn(e.target.value)}
+                className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] bg-white"
+              />
+              <button type="submit" disabled={busy} className="px-3 py-1.5 rounded-lg bg-[#1D4ED8] text-white font-semibold">
+                {isAr ? 'حفظ' : 'Save'}
+              </button>
+              <button type="button" onClick={() => setEditingDept(null)} className="px-3 py-1.5 rounded-lg bg-white border border-[#CBD5E1]">
+                {isAr ? 'إلغاء' : 'Cancel'}
+              </button>
+            </form>
+          )}
+
+          {editingMajor && (
+            <form onSubmit={handleSaveEditMajor} className="p-3.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] flex flex-wrap items-center gap-2 text-xs">
+              <span className="font-bold text-[#0F172A]">{isAr ? 'تعديل التخصص:' : 'Edit Major:'}</span>
+              <input
+                type="text"
+                required
+                value={editMajAr}
+                onChange={(e) => setEditMajAr(e.target.value)}
+                className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] bg-white"
+              />
+              <input
+                type="text"
+                required
+                dir="ltr"
+                value={editMajEn}
+                onChange={(e) => setEditMajEn(e.target.value)}
+                className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] bg-white"
+              />
+              <select
+                value={editMajVer}
+                onChange={(e) => setEditMajVer(e.target.value as V1VerificationStatus)}
+                className="px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] bg-white"
+              >
+                <option value="verified">{isAr ? 'موثق ومتاح' : 'Verified'}</option>
+                <option value="pending_review">{isAr ? 'قيد المراجعة' : 'Pending Review'}</option>
+                <option value="incomplete">{isAr ? 'غير مكتمل' : 'Incomplete'}</option>
+              </select>
+              <button type="submit" disabled={busy} className="px-3 py-1.5 rounded-lg bg-[#0F766E] text-white font-semibold">
+                {isAr ? 'حفظ' : 'Save'}
+              </button>
+              <button type="button" onClick={() => setEditingMajor(null)} className="px-3 py-1.5 rounded-lg bg-white border border-[#CBD5E1]">
+                {isAr ? 'إلغاء' : 'Cancel'}
+              </button>
+            </form>
+          )}
+
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 text-xs">
             {/* Step 1: University + Add Faculty */}
             <div className="p-3.5 rounded-xl border border-[#DCE6F2] bg-[#F8FAFC] space-y-2.5">
-              <div className="font-bold text-[#0F172A] flex items-center gap-1.5">
-                <Building2 className="w-3.5 h-3.5 text-[#1D4ED8]" aria-hidden="true" />
-                <span>{isAr ? '1. الجامعة والكلية' : '1. University & Faculty'}</span>
+              <div className="flex items-center justify-between gap-2">
+                <div className="font-bold text-[#0F172A] flex items-center gap-1.5">
+                  <Building2 className="w-3.5 h-3.5 text-[#1D4ED8]" aria-hidden="true" />
+                  <span>{isAr ? '1. الجامعة والكلية' : '1. University & Faculty'}</span>
+                </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={openCreateUniversity}
+                    className="px-2 py-1 rounded bg-[#EFF6FF] text-[#1D4ED8] font-semibold inline-flex items-center gap-1"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>{isAr ? 'جامعة' : 'Uni'}</span>
+                  </button>
+                  {selectedUniObj && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={openEditUniversity}
+                        title={isAr ? 'تعديل الجامعة' : 'Edit University'}
+                        className="p-1 rounded bg-white border border-[#CBD5E1] text-[#334155]"
+                      >
+                        <Pencil className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleUniversityActive()}
+                        title={isAr ? 'تفعيل / تعطيل الجامعة' : 'Toggle University'}
+                        className={`p-1 rounded border ${
+                          selectedUniObj.is_active === 1
+                            ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#0F766E]'
+                            : 'bg-slate-100 border-slate-300 text-slate-600'
+                        }`}
+                      >
+                        <Power className="w-3 h-3" />
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
               <select
                 aria-label={isAr ? 'تصفية المنطقة' : 'Filter region'}
@@ -502,9 +1100,10 @@ export const AdminAcademicHierarchyV1: React.FC<{
                 }}
                 className="w-full px-2.5 py-2 rounded-lg border border-[#CBD5E1] bg-white"
               >
-                <option value="">{isAr ? 'كل المناطق (غزة والضفة)' : 'All Regions (Gaza & West Bank)'}</option>
+                <option value="">{isAr ? 'كل المناطق (غزة، الضفة، القدس، الوطنية)' : 'All Regions'}</option>
                 <option value="gaza">{isAr ? 'قطاع غزة' : 'Gaza Strip'}</option>
                 <option value="west_bank">{isAr ? 'الضفة الغربية' : 'West Bank'}</option>
+                <option value="jerusalem">{isAr ? 'القدس' : 'Jerusalem'}</option>
                 <option value="national">{isAr ? 'وطنية / مفتوحة' : 'National / Open'}</option>
               </select>
               <select
@@ -516,7 +1115,8 @@ export const AdminAcademicHierarchyV1: React.FC<{
                 <option value="">{isAr ? 'اختر الجامعة...' : 'Select University...'}</option>
                 {universities.map((u) => (
                   <option key={u.id} value={u.id}>
-                    {isAr ? u.name_ar : u.name_en} ({u.region === 'gaza' ? (isAr ? 'غزة' : 'Gaza') : u.region === 'west_bank' ? (isAr ? 'الضفة' : 'WB') : (isAr ? 'وطنية' : 'Nat')})
+                    {isAr ? u.name_ar : u.name_en} ({regionText(u.region)}
+                    {u.verification_status && u.verification_status !== 'verified' ? ' · غير مكتمل' : ''})
                   </option>
                 ))}
               </select>
@@ -552,7 +1152,38 @@ export const AdminAcademicHierarchyV1: React.FC<{
 
             {/* Step 2: Faculty + Add Department */}
             <div className="p-3.5 rounded-xl border border-[#DCE6F2] bg-[#F8FAFC] space-y-2.5">
-              <div className="font-bold text-[#0F172A]">{isAr ? '2. الكلية والقسم العلمي' : '2. Faculty & Department'}</div>
+              <div className="flex items-center justify-between gap-2">
+                <div className="font-bold text-[#0F172A]">{isAr ? '2. الكلية والقسم العلمي' : '2. Faculty & Department'}</div>
+                {selectedFacultyObj && (
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingFaculty(selectedFacultyObj);
+                        setEditFacAr(selectedFacultyObj.name_ar);
+                        setEditFacEn(selectedFacultyObj.name_en);
+                        setEditFacVer(selectedFacultyObj.verification_status ?? 'verified');
+                      }}
+                      title={isAr ? 'تعديل الكلية' : 'Edit Faculty'}
+                      className="p-1 rounded bg-white border border-[#CBD5E1] text-[#334155]"
+                    >
+                      <Pencil className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleFaculty(selectedFacultyObj)}
+                      title={isAr ? 'تفعيل / تعطيل الكلية' : 'Toggle Faculty'}
+                      className={`p-1 rounded border ${
+                        selectedFacultyObj.is_active === 1
+                          ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#0F766E]'
+                          : 'bg-slate-100 border-slate-300 text-slate-600'
+                      }`}
+                    >
+                      <Power className="w-3 h-3" />
+                    </button>
+                  </div>
+                )}
+              </div>
               <select
                 aria-label={isAr ? 'اختر الكلية' : 'Select Faculty'}
                 disabled={!selUniId}
@@ -564,6 +1195,7 @@ export const AdminAcademicHierarchyV1: React.FC<{
                 {faculties.map((f) => (
                   <option key={f.id} value={f.id}>
                     {isAr ? f.name_ar : f.name_en} ({f.departments_count})
+                    {f.is_active === 0 ? (isAr ? ' · معطلة' : ' · Disabled') : ''}
                   </option>
                 ))}
               </select>
@@ -599,7 +1231,23 @@ export const AdminAcademicHierarchyV1: React.FC<{
 
             {/* Step 3: Department + Add Major */}
             <div className="p-3.5 rounded-xl border border-[#DCE6F2] bg-[#F8FAFC] space-y-2.5">
-              <div className="font-bold text-[#0F172A]">{isAr ? '3. القسم والتخصص' : '3. Department & Major'}</div>
+              <div className="flex items-center justify-between gap-2">
+                <div className="font-bold text-[#0F172A]">{isAr ? '3. القسم والتخصص' : '3. Department & Major'}</div>
+                {selectedDeptObj && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingDept(selectedDeptObj);
+                      setEditDeptAr(selectedDeptObj.name_ar);
+                      setEditDeptEn(selectedDeptObj.name_en);
+                    }}
+                    title={isAr ? 'تعديل القسم' : 'Edit Department'}
+                    className="p-1 rounded bg-white border border-[#CBD5E1] text-[#334155]"
+                  >
+                    <Pencil className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
               <select
                 aria-label={isAr ? 'اختر القسم' : 'Select Department'}
                 disabled={!selFacultyId}
@@ -646,7 +1294,38 @@ export const AdminAcademicHierarchyV1: React.FC<{
 
             {/* Step 4: Link Major -> AcademicProgram + Degree + Official Source */}
             <form onSubmit={handleCreateProgram} className="p-3.5 rounded-xl border border-[#DCE6F2] bg-[#F8FAFC] space-y-2">
-              <div className="font-bold text-[#0F172A]">{isAr ? '4. ربط برنامج أكاديمي' : '4. Link Academic Program'}</div>
+              <div className="flex items-center justify-between gap-2">
+                <div className="font-bold text-[#0F172A]">{isAr ? '4. التخصص والبرنامج' : '4. Major & Program'}</div>
+                {selectedMajorObj && (
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingMajor(selectedMajorObj);
+                        setEditMajAr(selectedMajorObj.name_ar);
+                        setEditMajEn(selectedMajorObj.name_en);
+                        setEditMajVer(selectedMajorObj.verification_status ?? 'verified');
+                      }}
+                      title={isAr ? 'تعديل التخصص' : 'Edit Major'}
+                      className="p-1 rounded bg-white border border-[#CBD5E1] text-[#334155]"
+                    >
+                      <Pencil className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleMajor(selectedMajorObj)}
+                      title={isAr ? 'تفعيل / تعطيل التخصص' : 'Toggle Major'}
+                      className={`p-1 rounded border ${
+                        selectedMajorObj.is_active === 1
+                          ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#0F766E]'
+                          : 'bg-slate-100 border-slate-300 text-slate-600'
+                      }`}
+                    >
+                      <Power className="w-3 h-3" />
+                    </button>
+                  </div>
+                )}
+              </div>
               <select
                 aria-label={isAr ? 'اختر التخصص' : 'Select Major'}
                 disabled={!selDeptId}
@@ -658,6 +1337,7 @@ export const AdminAcademicHierarchyV1: React.FC<{
                 {majors.map((m) => (
                   <option key={m.id} value={m.id}>
                     {isAr ? m.name_ar : m.name_en}
+                    {m.is_active === 0 ? (isAr ? ' · معطل' : ' · Disabled') : ''}
                   </option>
                 ))}
               </select>
@@ -809,6 +1489,142 @@ export const AdminAcademicHierarchyV1: React.FC<{
               </table>
             </div>
           </div>
+        </div>
+      )}
+
+      {subTab === 'verification' && (
+        <div className="space-y-4 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-[#475569]">
+              {isAr
+                ? 'السجلات غير المكتملة أو قيد المراجعة تبقى محجوبة تلقائيًا عن الطلبة ولا تظهر في قوائم الاختيار حتى التحقق والاعتماد الرسمي.'
+                : 'Incomplete or pending records remain hidden from students until verified and approved by an admin.'}
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadVerificationReport()}
+              className="px-3 py-1.5 rounded-lg border border-[#CBD5E1] hover:bg-[#F8FAFC] font-semibold inline-flex items-center gap-1"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>{isAr ? 'تحديث التقرير' : 'Refresh Report'}</span>
+            </button>
+          </div>
+
+          {verificationReport && (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                {verificationReport.regionBreakdown.map((rb) => (
+                  <div key={rb.region} className="p-3 rounded-xl border border-[#DCE6F2] bg-[#F8FAFC] space-y-1">
+                    <div className="font-bold text-[#0F172A]">{regionText(rb.region)}</div>
+                    <div className="flex items-center justify-between text-[#0F766E] font-semibold">
+                      <span>{isAr ? 'موثقة ومتاحة' : 'Verified'}</span>
+                      <span className="font-tabular">{rb.verified_count}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-[#B45309] font-semibold">
+                      <span>{isAr ? 'مخفية / غير مكتملة' : 'Incomplete / Hidden'}</span>
+                      <span className="font-tabular">{rb.unverified_count}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="space-y-2.5">
+                <div className="font-bold text-[#0F172A] flex items-center gap-1.5">
+                  <ShieldAlert className="w-4 h-4 text-[#B45309]" />
+                  <span>
+                    {isAr
+                      ? `مؤسسات تعليم عالٍ قيد المراجعة / غير مكتملة (${verificationReport.pendingUniversities.length})`
+                      : `Pending / Incomplete Institutions (${verificationReport.pendingUniversities.length})`}
+                  </span>
+                </div>
+                {verificationReport.pendingUniversities.length === 0 ? (
+                  <div className="p-3 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] text-[#065F46] font-semibold">
+                    {isAr ? 'جميع المؤسسات المسجلة موثقة ومفعّلة حاليًا.' : 'All institutions are currently verified and active.'}
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {verificationReport.pendingUniversities.map((u) => (
+                      <div key={u.id} className="p-3 rounded-xl border border-amber-200 bg-amber-50/60 flex flex-wrap items-center justify-between gap-3">
+                        <div className="space-y-0.5">
+                          <div className="font-bold text-[#0F172A]">
+                            {isAr ? u.name_ar : u.name_en} · <span className="text-[#B45309]">{u.verification_status}</span>
+                          </div>
+                          <div className="text-[#475569]">
+                            {regionText(u.region)} {u.governorate_ar || u.city ? `(${u.governorate_ar || u.city})` : ''}
+                            {u.source_note ? ` · ${u.source_note}` : ''}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {u.source_url && (
+                            <a
+                              href={u.source_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="px-2.5 py-1.5 rounded-lg bg-white border border-[#CBD5E1] text-[#1D4ED8] font-semibold inline-flex items-center gap-1"
+                            >
+                              <span>{isAr ? 'المصدر' : 'Source'}</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          )}
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleApproveEntity('university', u.id)}
+                            className="px-3 py-1.5 rounded-lg bg-[#0F766E] text-white font-semibold inline-flex items-center gap-1 disabled:opacity-50"
+                          >
+                            <ShieldCheck className="w-3.5 h-3.5" />
+                            <span>{isAr ? 'اعتماد ونشر للطلبة' : 'Verify & Publish'}</span>
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {(verificationReport.pendingFaculties.length > 0 || verificationReport.pendingMajors.length > 0) && (
+                <div className="space-y-2">
+                  <div className="font-bold text-[#0F172A]">
+                    {isAr ? 'كليات وتخصصات محجوبة / قيد المراجعة' : 'Hidden / Pending Faculties & Majors'}
+                  </div>
+                  <div className="space-y-1.5">
+                    {verificationReport.pendingFaculties.map((f) => (
+                      <div key={`pf-${f.id}`} className="p-2.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between gap-2">
+                        <span>
+                          <strong className="text-[#0F172A]">{isAr ? f.name_ar : f.name_en}</strong> —{' '}
+                          {isAr ? f.university_name_ar : f.university_name_en} ({f.verification_status})
+                        </span>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleApproveEntity('faculty', f.id)}
+                          className="px-2.5 py-1 rounded bg-[#0F766E] text-white font-semibold"
+                        >
+                          {isAr ? 'اعتماد' : 'Approve'}
+                        </button>
+                      </div>
+                    ))}
+                    {verificationReport.pendingMajors.map((m) => (
+                      <div key={`pm-${m.id}`} className="p-2.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between gap-2">
+                        <span>
+                          <strong className="text-[#0F172A]">{isAr ? m.name_ar : m.name_en}</strong> —{' '}
+                          {isAr ? `${m.university_name_ar} · ${m.faculty_name_ar}` : m.university_name_en} ({m.verification_status})
+                        </span>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleApproveEntity('major', m.id)}
+                          className="px-2.5 py-1 rounded bg-[#0F766E] text-white font-semibold"
+                        >
+                          {isAr ? 'اعتماد' : 'Approve'}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
         </div>
       )}
 

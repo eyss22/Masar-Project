@@ -1,10 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Building2, GraduationCap } from 'lucide-react';
+import { Building2, CheckCircle2, GraduationCap, MapPin } from 'lucide-react';
 import type {
   AcademicProfile,
   Locale,
   V1Degree,
-  V1Department,
   V1Faculty,
   V1Major,
   V1University,
@@ -22,6 +21,8 @@ interface OnboardingWizardProps {
   onSkip?: () => Promise<void>;
 }
 
+type RegionOption = 'all' | 'gaza' | 'west_bank' | 'jerusalem' | 'national';
+
 export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   locale,
   existingProfile,
@@ -32,17 +33,17 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const isAr = locale === 'ar';
   const [loadingInit, setLoadingInit] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [useCustom, setUseCustom] = useState(Boolean(existingProfile?.majorCustom && !existingProfile.programId && !existingProfile.academicProgramId));
+  const [useCustom, setUseCustom] = useState(
+    Boolean(existingProfile?.majorCustom && !existingProfile.programId && !existingProfile.academicProgramId)
+  );
 
-  const [regionFilter, setRegionFilter] = useState<'all' | 'gaza' | 'west_bank' | 'national'>('all');
+  const [regionFilter, setRegionFilter] = useState<RegionOption>('all');
   const [universities, setUniversities] = useState<V1University[]>([]);
   const [degrees, setDegrees] = useState<V1Degree[]>([]);
   const [faculties, setFaculties] = useState<V1Faculty[]>([]);
-  const [departments, setDepartments] = useState<V1Department[]>([]);
   const [majors, setMajors] = useState<V1Major[]>([]);
 
   const [loadingFaculties, setLoadingFaculties] = useState(false);
-  const [loadingDepartments, setLoadingDepartments] = useState(false);
   const [loadingMajors, setLoadingMajors] = useState(false);
 
   const [universityId, setUniversityId] = useState<string>(existingProfile?.universityId ? String(existingProfile.universityId) : '');
@@ -78,15 +79,15 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
       // Hydrate cascade if editing an existing academic profile
       if (existingProfile?.universityId) {
+        const matchedUni = uniRes.data.find((u) => u.id === existingProfile.universityId);
+        if (matchedUni) {
+          setRegionFilter(matchedUni.region);
+        }
         const facRes = await apiFetch<{ data: V1Faculty[] }>(`/api/v1/universities/${existingProfile.universityId}/faculties`);
         setFaculties(facRes.data);
         if (existingProfile.facultyId) {
-          const deptRes = await apiFetch<{ data: V1Department[] }>(`/api/v1/faculties/${existingProfile.facultyId}/departments`);
-          setDepartments(deptRes.data);
-          if (existingProfile.departmentId) {
-            const majRes = await apiFetch<{ data: V1Major[] }>(`/api/v1/departments/${existingProfile.departmentId}/majors`);
-            setMajors(majRes.data);
-          }
+          const majRes = await apiFetch<{ data: V1Major[] }>(`/api/v1/faculties/${existingProfile.facultyId}/majors`);
+          setMajors(majRes.data);
         }
       }
     } catch (err) {
@@ -105,6 +106,22 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     return universities.filter((u) => u.region === regionFilter);
   }, [universities, regionFilter]);
 
+  const selectedUniversity = useMemo(() => {
+    return universities.find((u) => String(u.id) === universityId) ?? null;
+  }, [universities, universityId]);
+
+  const handleRegionChange = (nextRegion: RegionOption) => {
+    setRegionFilter(nextRegion);
+    setUniversityId('');
+    setFacultyId('');
+    setDepartmentId('');
+    setMajorId('');
+    setAcademicProgramId('');
+    setFaculties([]);
+    setMajors([]);
+    setError(null);
+  };
+
   const handleUniversityChange = async (nextUniId: string) => {
     setUniversityId(nextUniId);
     setFacultyId('');
@@ -112,7 +129,6 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     setMajorId('');
     setAcademicProgramId('');
     setFaculties([]);
-    setDepartments([]);
     setMajors([]);
     setError(null);
 
@@ -133,33 +149,13 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     setDepartmentId('');
     setMajorId('');
     setAcademicProgramId('');
-    setDepartments([]);
     setMajors([]);
     setError(null);
 
     if (!nextFacultyId) return;
-    setLoadingDepartments(true);
-    try {
-      const res = await apiFetch<{ data: V1Department[] }>(`/api/v1/faculties/${nextFacultyId}/departments`);
-      setDepartments(res.data);
-    } catch (err) {
-      setError(err instanceof ApiError ? translateError(locale, err.code) : String(err));
-    } finally {
-      setLoadingDepartments(false);
-    }
-  };
-
-  const handleDepartmentChange = async (nextDeptId: string) => {
-    setDepartmentId(nextDeptId);
-    setMajorId('');
-    setAcademicProgramId('');
-    setMajors([]);
-    setError(null);
-
-    if (!nextDeptId) return;
     setLoadingMajors(true);
     try {
-      const res = await apiFetch<{ data: V1Major[] }>(`/api/v1/departments/${nextDeptId}/majors`);
+      const res = await apiFetch<{ data: V1Major[] }>(`/api/v1/faculties/${nextFacultyId}/majors`);
       setMajors(res.data);
     } catch (err) {
       setError(err instanceof ApiError ? translateError(locale, err.code) : String(err));
@@ -196,8 +192,14 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const handleMajorChange = (nextMajorId: string) => {
     setMajorId(nextMajorId);
     const maj = majors.find((m) => String(m.id) === nextMajorId);
-    const programs = maj?.programs ?? [];
-    if (!maj || programs.length === 0) {
+    if (!maj) {
+      setDepartmentId('');
+      setAcademicProgramId('');
+      return;
+    }
+    setDepartmentId(String(maj.department_id));
+    const programs = maj.programs ?? [];
+    if (programs.length === 0) {
       setAcademicProgramId('');
       return;
     }
@@ -207,6 +209,20 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     const picked = matchingDeg ?? programs[0];
     setAcademicProgramId(String(picked.id));
     setDegreeId(String(picked.academic_degree_id));
+  };
+
+  const handleDegreeFilterChange = (nextDeg: string) => {
+    setDegreeId(nextDeg);
+    if (!selectedMajor) return;
+    const programs = selectedMajor.programs ?? [];
+    if (nextDeg && !programs.some((p) => String(p.academic_degree_id) === nextDeg)) {
+      setMajorId('');
+      setDepartmentId('');
+      setAcademicProgramId('');
+      return;
+    }
+    const match = nextDeg ? programs.find((p) => String(p.academic_degree_id) === nextDeg) : programs[0];
+    setAcademicProgramId(match ? String(match.id) : '');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -248,10 +264,17 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   if (loadingInit) return <LoadingSkeleton rows={2} />;
   if (loadError) return <ErrorState locale={locale} message={loadError} onRetry={() => void loadInitialCatalog()} />;
 
+  const regionLabel = (r: string) => {
+    if (r === 'gaza') return isAr ? 'قطاع غزة' : 'Gaza Strip';
+    if (r === 'west_bank') return isAr ? 'الضفة الغربية' : 'West Bank';
+    if (r === 'jerusalem') return isAr ? 'القدس' : 'Jerusalem';
+    return isAr ? 'وطنية / مفتوحة' : 'National / Open';
+  };
+
   return (
     <div className="max-w-3xl mx-auto space-y-6">
       <PageHeader
-        eyebrow={isAr ? 'إعداد الرحلة الجامعية · دليل الجامعات الفلسطينية' : 'Academic Setup · Palestinian Higher Education Directory'}
+        eyebrow={isAr ? 'إعداد الرحلة الجامعية · دليل مؤسسات التعليم العالي الفلسطينية' : 'Academic Setup · Palestinian Higher Education Directory'}
         title={
           isSwitchMode
             ? isAr
@@ -263,8 +286,8 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         }
         subtitle={
           isAr
-            ? 'اختر جامعتك ثم الكلية فالقسم العلمي والتخصص والدرجة من الدليل الأكاديمي الفلسطيني الموثق، أو أدخل بياناتك يدويًا.'
-            : 'Select your university, faculty, department, major, and academic degree dynamically, or enter your academic context manually.'
+            ? 'اختر المنطقة، ثم الجامعة، ثم الكلية، ثم التخصص وفق الدليل الأكاديمي الموثق، أو انتقل للإدخال اليدوي.'
+            : 'Select Region, University, College, and Specialization dynamically from the verified directory, or enter manually.'
         }
       />
 
@@ -279,8 +302,8 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               ? 'تبديل التخصص بأمان مع حفظ سجلّك السابق'
               : 'Safe major switch — your previous history stays intact'
             : isAr
-            ? 'تسلسل أكاديمي دقيق لجامعات غزة والضفة الغربية'
-            : 'Structured Palestinian university hierarchy (Gaza & West Bank)'
+            ? 'تسلسل أكاديمي موثق لجامعات غزة والضفة الغربية والقدس'
+            : 'Verified hierarchy for Gaza, West Bank & Jerusalem institutions'
         }
         message={
           isSwitchMode
@@ -288,8 +311,8 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               ? 'سيتم أرشفة السياق الأكاديمي السابق والاحتفاظ بسجلاته دون خلط الساعات أو المعدل مع التخصص الجديد.'
               : 'Your previous academic context will be archived safely without mixing credits or GPA into the new major.'
             : isAr
-            ? 'إن لم تجد جامعتك أو تخصصك في القائمة، انتقل مباشرة إلى الإدخال اليدوي أو تجاوز الخطوة مؤقتًا.'
-            : 'If your university or major is not listed yet, switch to manual entry or skip this step for now.'
+            ? 'لا تظهر هنا إلا المؤسسات والكليات والتخصصات الموثقة والفعّالة؛ إن لم تجد تخصصك بعد استخدم الإدخال اليدوي.'
+            : 'Only verified active institutions, colleges, and specializations appear here; switch to manual entry if needed.'
         }
       />
 
@@ -301,53 +324,41 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
             value={useCustom ? 'custom' : 'catalog'}
             onChange={(val) => setUseCustom(val === 'custom')}
             options={[
-              { id: 'catalog', label: isAr ? 'من الدليل الأكاديمي' : 'From Academic Directory' },
+              { id: 'catalog', label: isAr ? 'من الدليل الأكاديمي الموثق' : 'Verified Directory' },
               { id: 'custom', label: isAr ? 'إدخال يدوي' : 'Enter Manually' },
             ]}
           />
           <div className="flex items-center gap-2 text-xs text-[#475569]">
             <GraduationCap className="w-4 h-4 text-[#1D4ED8]" aria-hidden="true" />
-            <span>{isAr ? 'دبلوم · بكالوريوس · ماجستير' : 'Diploma · Bachelor · Master'}</span>
+            <span>{isAr ? 'المنطقة ← الجامعة ← الكلية ← التخصص' : 'Region → University → College → Major'}</span>
           </div>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-5">
           {!useCustom ? (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#F1F5F9]">
-                <span className="text-xs font-semibold text-[#475569] inline-flex items-center gap-1.5">
-                  <Building2 className="w-3.5 h-3.5 text-[#1D4ED8]" aria-hidden="true" />
-                  <span>{isAr ? 'تصفية الجامعات حسب المنطقة' : 'Filter Universities by Region'}</span>
-                </span>
-                <div className="flex flex-wrap gap-1.5">
-                  {(
-                    [
-                      ['all', isAr ? 'الكل' : 'All'],
-                      ['gaza', isAr ? 'قطاع غزة' : 'Gaza Strip'],
-                      ['west_bank', isAr ? 'الضفة الغربية' : 'West Bank'],
-                      ['national', isAr ? 'مفتوحة / وطنية' : 'National / Open'],
-                    ] as const
-                  ).map(([val, label]) => (
-                    <button
-                      key={val}
-                      type="button"
-                      onClick={() => setRegionFilter(val)}
-                      className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
-                        regionFilter === val
-                          ? 'bg-[#1D4ED8] text-white'
-                          : 'bg-[#F8FAFC] text-[#475569] border border-[#E2E8F0] hover:bg-[#EFF6FF]'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label htmlFor="onb-uni" className="block text-xs font-semibold mb-1.5">
-                    {isAr ? '1. الجامعة' : '1. University'}
+                  <label htmlFor="onb-region" className="block text-xs font-semibold mb-1.5 text-[#0F172A]">
+                    {isAr ? '1. المنطقة' : '1. Region'}
+                  </label>
+                  <select
+                    id="onb-region"
+                    value={regionFilter}
+                    onChange={(e) => handleRegionChange(e.target.value as RegionOption)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] text-sm bg-white"
+                  >
+                    <option value="all">{isAr ? 'جميع المناطق (غزة، الضفة، القدس، الوطنية)' : 'All Regions'}</option>
+                    <option value="gaza">{isAr ? 'قطاع غزة' : 'Gaza Strip'}</option>
+                    <option value="west_bank">{isAr ? 'الضفة الغربية' : 'West Bank'}</option>
+                    <option value="jerusalem">{isAr ? 'القدس' : 'Jerusalem'}</option>
+                    <option value="national">{isAr ? 'جامعات وطنية / مفتوحة' : 'National / Open Universities'}</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="onb-uni" className="block text-xs font-semibold mb-1.5 text-[#0F172A]">
+                    {isAr ? '2. الجامعة أو الكلية الجامعية' : '2. University / College'}
                   </label>
                   <select
                     id="onb-uni"
@@ -356,44 +367,30 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     onChange={(e) => void handleUniversityChange(e.target.value)}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] text-sm bg-white"
                   >
-                    <option value="">{isAr ? 'اختر الجامعة...' : 'Select University...'}</option>
-                    {visibleUniversities.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {isAr ? u.name_ar : u.name_en} {u.city ? `(${u.city})` : ''}
-                      </option>
-                    ))}
+                    <option value="">
+                      {visibleUniversities.length === 0
+                        ? isAr
+                          ? 'لا توجد مؤسسات موثقة في هذه المنطقة'
+                          : 'No verified institutions in this region'
+                        : isAr
+                        ? 'اختر الجامعة...'
+                        : 'Select University...'}
+                    </option>
+                    {visibleUniversities.map((u) => {
+                      const loc = isAr ? u.governorate_ar || u.city : u.governorate_en || u.city;
+                      return (
+                        <option key={u.id} value={u.id}>
+                          {isAr ? u.name_ar : u.name_en}
+                          {loc ? ` (${loc})` : ''}
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
 
                 <div>
-                  <label htmlFor="onb-degree" className="block text-xs font-semibold mb-1.5">
-                    {isAr ? 'تصفية حسب الدرجة (اختياري)' : 'Filter by Degree (Optional)'}
-                  </label>
-                  <select
-                    id="onb-degree"
-                    value={degreeId}
-                    onChange={(e) => {
-                      const nextDeg = e.target.value;
-                      setDegreeId(nextDeg);
-                      if (selectedMajor && nextDeg) {
-                        const match = (selectedMajor.programs ?? []).find((p) => String(p.academic_degree_id) === nextDeg);
-                        setAcademicProgramId(match ? String(match.id) : '');
-                      }
-                    }}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] text-sm bg-white"
-                  >
-                    <option value="">{isAr ? 'جميع الدرجات العلمية' : 'All Degrees'}</option>
-                    {degrees.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {isAr ? d.name_ar : d.name_en}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label htmlFor="onb-faculty" className="block text-xs font-semibold mb-1.5">
-                    {isAr ? '2. الكلية' : '2. Faculty'}
+                  <label htmlFor="onb-faculty" className="block text-xs font-semibold mb-1.5 text-[#0F172A]">
+                    {isAr ? '3. الكلية' : '3. College / Faculty'}
                   </label>
                   <select
                     id="onb-faculty"
@@ -407,18 +404,18 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                       {loadingFaculties
                         ? isAr
                           ? 'جاري تحميل الكليات...'
-                          : 'Loading faculties...'
+                          : 'Loading colleges...'
                         : !universityId
                         ? isAr
                           ? 'اختر الجامعة أولًا'
                           : 'Select university first'
                         : faculties.length === 0
                         ? isAr
-                          ? 'لا توجد كليات مسجلة'
-                          : 'No faculties available'
+                          ? 'لا توجد كليات موثقة لهذه الجامعة'
+                          : 'No verified colleges for this university'
                         : isAr
                         ? 'اختر الكلية...'
-                        : 'Select Faculty...'}
+                        : 'Select College...'}
                     </option>
                     {faculties.map((f) => (
                       <option key={f.id} value={f.id}>
@@ -429,50 +426,13 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="onb-department" className="block text-xs font-semibold mb-1.5">
-                    {isAr ? '3. القسم العلمي' : '3. Department'}
-                  </label>
-                  <select
-                    id="onb-department"
-                    required
-                    disabled={!facultyId || loadingDepartments}
-                    value={departmentId}
-                    onChange={(e) => void handleDepartmentChange(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] text-sm bg-white disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
-                  >
-                    <option value="">
-                      {loadingDepartments
-                        ? isAr
-                          ? 'جاري تحميل الأقسام...'
-                          : 'Loading departments...'
-                        : !facultyId
-                        ? isAr
-                          ? 'اختر الكلية أولًا'
-                          : 'Select faculty first'
-                        : departments.length === 0
-                        ? isAr
-                          ? 'لا توجد أقسام مسجلة'
-                          : 'No departments available'
-                        : isAr
-                        ? 'اختر القسم العلمي...'
-                        : 'Select Department...'}
-                    </option>
-                    {departments.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {isAr ? d.name_ar : d.name_en}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label htmlFor="onb-major" className="block text-xs font-semibold mb-1.5">
-                    {isAr ? '4. التخصص الأكاديمي' : '4. Academic Major'}
+                  <label htmlFor="onb-major" className="block text-xs font-semibold mb-1.5 text-[#0F172A]">
+                    {isAr ? '4. التخصص' : '4. Specialization / Major'}
                   </label>
                   <select
                     id="onb-major"
                     required
-                    disabled={!departmentId || loadingMajors}
+                    disabled={!facultyId || loadingMajors}
                     value={majorId}
                     onChange={(e) => handleMajorChange(e.target.value)}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] text-sm bg-white disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
@@ -481,18 +441,18 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                       {loadingMajors
                         ? isAr
                           ? 'جاري تحميل التخصصات...'
-                          : 'Loading majors...'
-                        : !departmentId
+                          : 'Loading specializations...'
+                        : !facultyId
                         ? isAr
-                          ? 'اختر القسم أولًا'
-                          : 'Select department first'
+                          ? 'اختر الكلية أولًا'
+                          : 'Select college first'
                         : filteredMajors.length === 0
                         ? isAr
-                          ? 'لا توجد تخصصات مطابقة للدرجة المختارة في هذا القسم'
-                          : 'No majors match the selected degree in this department'
+                          ? 'لا توجد تخصصات مطابقة داخل هذه الكلية'
+                          : 'No verified specializations match inside this college'
                         : isAr
                         ? 'اختر التخصص...'
-                        : 'Select Major...'}
+                        : 'Select Specialization...'}
                     </option>
                     {filteredMajors.map((m) => (
                       <option key={m.id} value={m.id}>
@@ -502,14 +462,54 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   </select>
                 </div>
 
+                <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3 pt-1">
+                  <div className="flex-1 min-w-[200px]">
+                    <label htmlFor="onb-degree" className="block text-xs font-semibold mb-1 text-[#475569]">
+                      {isAr ? 'تصفية التخصصات حسب الدرجة العلمية (اختياري)' : 'Filter Specializations by Degree (Optional)'}
+                    </label>
+                    <select
+                      id="onb-degree"
+                      value={degreeId}
+                      onChange={(e) => handleDegreeFilterChange(e.target.value)}
+                      className="w-full px-3.5 py-2 rounded-xl border border-[#CBD5E1] text-xs bg-white"
+                    >
+                      <option value="">{isAr ? 'جميع الدرجات العلمية (دبلوم · بكالوريوس · ماجستير)' : 'All Degrees'}</option>
+                      {degrees.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {isAr ? d.name_ar : d.name_en}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {selectedUniversity && (
+                    <div className="text-xs text-[#475569] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
+                      <MapPin className="w-3.5 h-3.5 text-[#1D4ED8]" aria-hidden="true" />
+                      <span>
+                        {regionLabel(selectedUniversity.region)}
+                        {(isAr ? selectedUniversity.governorate_ar : selectedUniversity.governorate_en)
+                          ? ` · ${isAr ? selectedUniversity.governorate_ar : selectedUniversity.governorate_en}`
+                          : selectedUniversity.city
+                          ? ` · ${selectedUniversity.city}`
+                          : ''}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
                 {selectedMajor && availableProgramsForMajor.length > 0 && (
                   <div className="sm:col-span-2 p-3.5 rounded-xl bg-[#F8FAFC] border border-[#DCE6F2] flex flex-wrap items-center justify-between gap-3">
                     <div className="space-y-1">
-                      <div className="text-xs font-bold text-[#0F172A]">
-                        {isAr ? '5. البرنامج والدرجة المعتمدة' : '5. Accredited Academic Program'}
+                      <div className="text-xs font-bold text-[#0F172A] inline-flex items-center gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-[#0F766E]" aria-hidden="true" />
+                        <span>{isAr ? 'البرنامج الأكاديمي الموثق' : 'Verified Academic Program'}</span>
                       </div>
                       <div className="text-xs text-[#475569]">
-                        {isAr ? selectedMajor.name_ar : selectedMajor.name_en}
+                        <span className="font-semibold text-[#0F172A]">
+                          {isAr ? selectedMajor.name_ar : selectedMajor.name_en}
+                        </span>
+                        {(isAr ? selectedMajor.department_name_ar : selectedMajor.department_name_en) && (
+                          <span> · {isAr ? selectedMajor.department_name_ar : selectedMajor.department_name_en}</span>
+                        )}
                         {selectedProgramObj?.total_credits
                           ? ` · ${selectedProgramObj.total_credits} ${isAr ? 'ساعة معتمدة' : 'credits'}`
                           : ''}
@@ -520,7 +520,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     </div>
                     {availableProgramsForMajor.length > 1 ? (
                       <select
-                        aria-label={isAr ? 'اختر البرنامج والدرجة' : 'Select academic program degree'}
+                        aria-label={isAr ? 'اختر الدرجة العلمية للبرنامج' : 'Select program degree'}
                         value={selectedProgramObj?.id ?? ''}
                         onChange={(e) => {
                           const p = availableProgramsForMajor.find((x) => String(x.id) === e.target.value);
@@ -667,9 +667,10 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
             <button
               type="submit"
               disabled={busy || (!useCustom && !selectedProgramObj)}
-              className="px-6 py-2.5 min-h-[44px] rounded-xl bg-[#1D4ED8] text-white text-sm font-semibold hover:bg-[#1E40AF] disabled:bg-slate-200 disabled:text-slate-600 disabled:cursor-not-allowed ms-auto"
+              className="px-6 py-2.5 min-h-[44px] rounded-xl bg-[#1D4ED8] text-white text-sm font-semibold hover:bg-[#1E40AF] disabled:bg-slate-200 disabled:text-slate-600 disabled:cursor-not-allowed ms-auto inline-flex items-center gap-2"
             >
-              {busy ? (isAr ? 'جاري الحفظ...' : 'Saving...') : isAr ? 'حفظ السياق الأكاديمي' : 'Save Academic Context'}
+              <Building2 className="w-4 h-4" aria-hidden="true" />
+              <span>{busy ? (isAr ? 'جاري الحفظ...' : 'Saving...') : isAr ? 'حفظ السياق الأكاديمي' : 'Save Academic Context'}</span>
             </button>
           </div>
         </form>

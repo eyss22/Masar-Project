@@ -1865,3 +1865,197 @@ test('Dashboard quick analytics summary returns historical GPA trend and current
     await srv.close();
   }
 });
+
+test('Library API provides accurate stats, category eligible counts, sorting, relevantOnly filter, and program course ordering', async () => {
+  const srv = await createTestServer();
+  try {
+    const loginRes = await apiReq(srv.baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: { email: 'student1@masar.test', password: 'Masar@Student2026!' },
+    });
+    assert.equal(loginRes.status, 200);
+
+    const libRes = await apiReq(srv.baseUrl, '/api/library?sort=relevant', { cookie: loginRes.cookie });
+    assert.equal(libRes.status, 200);
+
+    const stats = libRes.json.stats as {
+      totalEligibleBooks: number;
+      relevantBooksCount: number;
+      favoritesCount: number;
+      totalTopicsCount: number;
+      totalCoursesCount: number;
+      myPlanCoursesCount: number;
+    };
+    assert.ok(stats.totalEligibleBooks > 0);
+    assert.ok(stats.relevantBooksCount > 0);
+    assert.ok(stats.totalTopicsCount >= 180);
+    assert.ok(stats.totalCoursesCount >= 60);
+    assert.ok(stats.myPlanCoursesCount >= 1);
+
+    const courses = libRes.json.courses as Array<{ id: number; isInMyPlan: boolean; isProgramCourse: boolean }>;
+    assert.ok(courses.length > 0);
+    assert.ok(courses[0].isInMyPlan || courses[0].isProgramCourse);
+
+    const relRes = await apiReq(srv.baseUrl, '/api/library?relevantOnly=1', { cookie: loginRes.cookie });
+    assert.equal(relRes.status, 200);
+    const relBooks = relRes.json.books as Array<{ is_relevant: number }>;
+    assert.equal(relBooks.length, stats.relevantBooksCount);
+    assert.ok(relBooks.every((b) => b.is_relevant === 1));
+
+    const categories = libRes.json.categories as Array<{ book_count?: number }>;
+    assert.ok(categories.some((c) => (c.book_count ?? 0) > 0));
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Palestinian Higher Education Catalog covers Gaza, West Bank & Jerusalem, hides incomplete institutions from students, and supports Admin Verification Queue', async () => {
+  const srv = await createTestServer();
+  try {
+    const adm = await apiReq(srv.baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: { email: 'admin@masar.test', password: 'Masar@Admin#2026!Dev' },
+    });
+    assert.equal(adm.status, 200);
+
+    const st = await apiReq(srv.baseUrl, '/api/auth/register', {
+      method: 'POST',
+      body: {
+        fullName: 'Jerusalem & Gaza Verification Student',
+        email: 'verify-ps-student@masar.test',
+        password: 'Masar@Student2026!',
+        confirmPassword: 'Masar@Student2026!',
+      },
+    });
+    assert.equal(st.status, 201);
+
+    // 1. Verify all 4 regional filters return real verified Palestinian institutions
+    const [gazaRes, wbRes, jerRes, natRes] = await Promise.all([
+      apiReq(srv.baseUrl, '/api/v1/universities?region=gaza&perPage=100', { cookie: st.cookie }),
+      apiReq(srv.baseUrl, '/api/v1/universities?region=west_bank&perPage=100', { cookie: st.cookie }),
+      apiReq(srv.baseUrl, '/api/v1/universities?region=jerusalem&perPage=100', { cookie: st.cookie }),
+      apiReq(srv.baseUrl, '/api/v1/universities?region=national&perPage=100', { cookie: st.cookie }),
+    ]);
+    assert.equal(gazaRes.status, 200);
+    assert.equal(wbRes.status, 200);
+    assert.equal(jerRes.status, 200);
+    assert.equal(natRes.status, 200);
+
+    const gazaUnis = gazaRes.json.data as Array<{ id: number; name_en: string; verification_status: string }>;
+    const wbUnis = wbRes.json.data as Array<{ id: number; name_en: string }>;
+    const jerUnis = jerRes.json.data as Array<{ id: number; name_en: string }>;
+    const natUnis = natRes.json.data as Array<{ id: number; name_en: string }>;
+
+    // Newly verified Gaza & WB & Jerusalem institutions exist in student view
+    assert.ok(gazaUnis.some((u) => u.name_en === 'University of Gaza'));
+    assert.ok(gazaUnis.some((u) => u.name_en.includes('Palestine Technical College')));
+    assert.ok(wbUnis.some((u) => u.name_en === 'Al-Istiqlal University'));
+    assert.ok(wbUnis.some((u) => u.name_en === 'Dar al-Kalima University'));
+    assert.ok(jerUnis.some((u) => u.name_en === 'Al-Quds University'));
+    assert.ok(jerUnis.some((u) => u.name_en.includes('Makassed')));
+    assert.ok(natUnis.some((u) => u.name_en === 'Al-Quds Open University'));
+
+    // 2. Incomplete MOHE institutions are strictly hidden from students (both v1 and legacy directory)
+    assert.equal(
+      gazaUnis.some((u) => u.name_en.includes('Al-Dawa')),
+      false
+    );
+    const allStudentUnis = await apiReq(srv.baseUrl, '/api/v1/universities?perPage=200', { cookie: st.cookie });
+    const allStudentNames = (allStudentUnis.json.data as Array<{ name_en: string }>).map((u) => u.name_en);
+    assert.equal(allStudentNames.some((n) => n.includes('Al-Dawa') || n.includes('Rawdah') || n.includes('Wajdi')), false);
+
+    // Legacy /api/directory/catalog also excludes incomplete universities
+    const legacyDir = await apiReq(srv.baseUrl, '/api/directory/catalog', { cookie: st.cookie });
+    assert.equal(legacyDir.status, 200);
+    const legacyUniNames = (legacyDir.json.universities as Array<{ name_en: string }>).map((u) => u.name_en);
+    assert.equal(legacyUniNames.some((n) => n.includes('Al-Dawa') || n.includes('Rawdah')), false);
+
+    // 3. Admin Verification Report exposes incomplete institutions cleanly
+    const verReport = await apiReq(srv.baseUrl, '/api/v1/admin/verification-report', { cookie: adm.cookie });
+    assert.equal(verReport.status, 200);
+    const pendingUnis = (verReport.json.data as { pendingUniversities: Array<{ id: number; name_en: string }> })
+      .pendingUniversities;
+    const alDawa = pendingUnis.find((u) => u.name_en.includes('Al-Dawa'));
+    assert.ok(alDawa, 'Al-Dawa should appear in admin verification report');
+
+    // Students cannot see incomplete university detail directly (404)
+    const hiddenDetail = await apiReq(srv.baseUrl, `/api/v1/universities/${alDawa.id}`, { cookie: st.cookie });
+    assert.equal(hiddenDetail.status, 404);
+
+    // 4. Direct College -> Specialization cascade endpoint returns only majors in that faculty
+    const aqsa = gazaUnis.find((u) => u.name_en.includes('Aqsa'))!;
+    const aqsaFacsRes = await apiReq(srv.baseUrl, `/api/v1/universities/${aqsa.id}/faculties`, { cookie: st.cookie });
+    assert.equal(aqsaFacsRes.status, 200);
+    const aqsaAdminFac = (aqsaFacsRes.json.data as Array<{ id: number; name_en: string }>).find((f) =>
+      f.name_en.includes('Management') || f.name_en.includes('Administration')
+    )!;
+    assert.ok(aqsaAdminFac);
+
+    const directMajorsRes = await apiReq(srv.baseUrl, `/api/v1/faculties/${aqsaAdminFac.id}/majors`, {
+      cookie: st.cookie,
+    });
+    assert.equal(directMajorsRes.status, 200);
+    const directMajors = directMajorsRes.json.data as Array<{
+      id: number;
+      department_id: number;
+      name_en: string;
+      programs: Array<{ id: number; academic_degree_id: number }>;
+    }>;
+    assert.ok(directMajors.some((m) => m.name_en === 'Accounting'));
+    assert.ok(directMajors.some((m) => m.name_en === 'Business Administration'));
+
+    // Student can save profile cleanly using University -> Faculty -> Major without passing departmentId explicitly
+    const accountingMaj = directMajors.find((m) => m.name_en === 'Accounting')!;
+    const directBind = await apiReq(srv.baseUrl, '/api/onboarding/profile', {
+      method: 'POST',
+      cookie: st.cookie,
+      body: {
+        universityId: aqsa.id,
+        facultyId: aqsaAdminFac.id,
+        majorId: accountingMaj.id,
+        academicProgramId: accountingMaj.programs[0].id,
+      },
+    });
+    assert.equal(directBind.status, 201);
+
+    // 5. Admin creates an institution as pending_review -> hidden from student -> approves -> visible
+    const createPend = await apiReq(srv.baseUrl, '/api/v1/admin/universities', {
+      method: 'POST',
+      cookie: adm.cookie,
+      body: {
+        nameAr: 'كلية اختبار المراجعة',
+        nameEn: 'Pending Review Test College',
+        region: 'gaza',
+        governorateAr: 'محافظة غزة',
+        governorateEn: 'Gaza Governorate',
+        institutionType: 'university_college',
+        verificationStatus: 'pending_review',
+      },
+    });
+    assert.equal(createPend.status, 201);
+    const testUniId = Number(createPend.json.id);
+
+    const studentBeforeApprove = await apiReq(srv.baseUrl, `/api/v1/universities/${testUniId}`, { cookie: st.cookie });
+    assert.equal(studentBeforeApprove.status, 404);
+
+    const approveRes = await apiReq(srv.baseUrl, '/api/v1/admin/verification/approve', {
+      method: 'POST',
+      cookie: adm.cookie,
+      body: { entityType: 'university', entityId: testUniId, verificationStatus: 'verified' },
+    });
+    assert.equal(approveRes.status, 200);
+
+    const studentAfterApprove = await apiReq(srv.baseUrl, `/api/v1/universities/${testUniId}`, { cookie: st.cookie });
+    assert.equal(studentAfterApprove.status, 200);
+
+    const cleanupDel = await apiReq(srv.baseUrl, `/api/v1/admin/universities/${testUniId}`, {
+      method: 'DELETE',
+      cookie: adm.cookie,
+    });
+    assert.equal(cleanupDel.status, 200);
+  } finally {
+    await srv.close();
+  }
+});
+
+

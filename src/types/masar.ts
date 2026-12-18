@@ -135,15 +135,25 @@ export interface MeResponse {
   featureFlags: Record<string, boolean>;
 }
 
+export type V1VerificationStatus = 'verified' | 'pending_review' | 'incomplete';
+
 export interface V1University {
   id: number;
   country_id?: number;
   name_ar: string;
   name_en: string;
-  region: 'gaza' | 'west_bank' | 'national';
+  region: 'gaza' | 'west_bank' | 'jerusalem' | 'national';
   city: string;
+  governorate_ar?: string;
+  governorate_en?: string;
+  institution_type?: 'university' | 'university_college' | 'community_college';
   official_website: string | null;
+  source_url?: string | null;
+  source_note?: string | null;
+  verification_status?: V1VerificationStatus;
+  verified_at?: string | null;
   is_active?: number;
+  status?: string;
   faculties_count: number;
   programs_count: number;
 }
@@ -154,6 +164,12 @@ export interface V1Faculty {
   legacy_college_id?: number | null;
   name_ar: string;
   name_en: string;
+  verification_status?: V1VerificationStatus;
+  source_name?: string | null;
+  source_url?: string | null;
+  verified_at?: string | null;
+  is_active?: number;
+  status?: string;
   departments_count: number;
   majors_count: number;
 }
@@ -163,6 +179,9 @@ export interface V1Department {
   faculty_id: number;
   name_ar: string;
   name_en: string;
+  verification_status?: V1VerificationStatus;
+  is_active?: number;
+  status?: string;
   majors_count: number;
 }
 
@@ -182,6 +201,8 @@ export interface V1MajorProgram {
   total_credits: number | null;
   study_years: number | null;
   language: string;
+  verification_status?: V1VerificationStatus;
+  verified_at?: string | null;
   degree_code: string;
   degree_name_ar: string;
   degree_name_en: string;
@@ -190,8 +211,17 @@ export interface V1MajorProgram {
 export interface V1Major {
   id: number;
   department_id: number;
+  faculty_id?: number;
+  department_name_ar?: string;
+  department_name_en?: string;
   name_ar: string;
   name_en: string;
+  verification_status?: V1VerificationStatus;
+  source_name?: string | null;
+  source_url?: string | null;
+  verified_at?: string | null;
+  is_active?: number;
+  status?: string;
   programs?: V1MajorProgram[];
 }
 
@@ -218,6 +248,8 @@ export interface V1AcademicProgram {
   total_credits: number | null;
   study_years: number | null;
   language: string;
+  verification_status?: V1VerificationStatus;
+  verified_at?: string | null;
   is_active: number;
   status: string;
   major_name_ar: string;

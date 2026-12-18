@@ -771,8 +771,31 @@ export function initSchema(db: DatabaseSync): void {
   ensureColumn(db, 'universities', 'slug', 'TEXT NULL');
   ensureColumn(db, 'universities', 'region', "TEXT NOT NULL DEFAULT 'west_bank'");
   ensureColumn(db, 'universities', 'city', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn(db, 'universities', 'governorate_ar', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn(db, 'universities', 'governorate_en', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn(db, 'universities', 'institution_type', "TEXT NOT NULL DEFAULT 'university'");
   ensureColumn(db, 'universities', 'official_website', 'TEXT NULL');
+  ensureColumn(db, 'universities', 'source_url', 'TEXT NULL');
+  ensureColumn(db, 'universities', 'verification_status', "TEXT NOT NULL DEFAULT 'verified'");
+  ensureColumn(db, 'universities', 'verified_at', 'TEXT NULL');
   ensureColumn(db, 'universities', 'is_active', 'INTEGER NOT NULL DEFAULT 1');
+
+  ensureColumn(db, 'faculties', 'verification_status', "TEXT NOT NULL DEFAULT 'verified'");
+  ensureColumn(db, 'faculties', 'source_name', 'TEXT NULL');
+  ensureColumn(db, 'faculties', 'source_url', 'TEXT NULL');
+  ensureColumn(db, 'faculties', 'verified_at', 'TEXT NULL');
+
+  ensureColumn(db, 'departments', 'verification_status', "TEXT NOT NULL DEFAULT 'verified'");
+  ensureColumn(db, 'departments', 'source_url', 'TEXT NULL');
+  ensureColumn(db, 'departments', 'verified_at', 'TEXT NULL');
+
+  ensureColumn(db, 'majors', 'verification_status', "TEXT NOT NULL DEFAULT 'verified'");
+  ensureColumn(db, 'majors', 'source_name', 'TEXT NULL');
+  ensureColumn(db, 'majors', 'source_url', 'TEXT NULL');
+  ensureColumn(db, 'majors', 'verified_at', 'TEXT NULL');
+
+  ensureColumn(db, 'academic_programs', 'verification_status', "TEXT NOT NULL DEFAULT 'verified'");
+  ensureColumn(db, 'academic_programs', 'verified_at', 'TEXT NULL');
 
   ensureColumn(db, 'academic_degrees', 'sort_order', 'INTEGER NOT NULL DEFAULT 1');
   ensureColumn(db, 'academic_degrees', 'is_active', 'INTEGER NOT NULL DEFAULT 1');
@@ -797,6 +820,9 @@ export function initSchema(db: DatabaseSync): void {
   ensureColumn(db, 'resources', 'custom_audience_label', "TEXT NOT NULL DEFAULT ''");
 
   db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_universities_region_ver ON universities(region, verification_status, is_active, status);
+    CREATE INDEX IF NOT EXISTS idx_faculties_ver ON faculties(university_id, verification_status, is_active, status);
+    CREATE INDEX IF NOT EXISTS idx_majors_ver ON majors(department_id, verification_status, is_active, status);
     CREATE INDEX IF NOT EXISTS idx_resources_targeting
     ON resources(status, resource_type, scope_type, university_id, college_id, academic_level, semester_number);
     CREATE INDEX IF NOT EXISTS idx_resources_category

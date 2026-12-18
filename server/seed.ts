@@ -76,6 +76,55 @@ export function ensureReferenceSeed(db: DatabaseSync): void {
         );
       }
     }
+
+    const demoCategorized = db
+      .prepare("SELECT setting_value FROM platform_settings WHERE setting_key = 'demo_resources_categorized'")
+      .get() as { setting_value: string } | undefined;
+
+    if (!demoCategorized) {
+      const catRows = db
+        .prepare('SELECT id, slug FROM library_categories')
+        .all() as Array<{ id: number; slug: string }>;
+      const catBySlug = new Map(catRows.map((c) => [c.slug, c.id]));
+      const bookCats = [
+        catBySlug.get('academic-books'),
+        catBySlug.get('scientific-references'),
+        catBySlug.get('skill-development'),
+      ].filter((id): id is number => Boolean(id));
+
+      if (bookCats.length > 0) {
+        const uncategorizedDemoBooks = db
+          .prepare(
+            "SELECT id FROM resources WHERE source_metadata = 'MASAR Curated Demo Library' AND resource_type = 'book' AND category_id IS NULL ORDER BY id"
+          )
+          .all() as Array<{ id: number }>;
+        for (let i = 0; i < uncategorizedDemoBooks.length; i++) {
+          db.prepare('UPDATE resources SET category_id = ? WHERE id = ?').run(
+            bookCats[i % bookCats.length],
+            uncategorizedDemoBooks[i].id
+          );
+        }
+      }
+
+      const typeToSlug: Record<string, string> = {
+        summary: 'study-summaries',
+        lecture: 'lectures',
+        exercise: 'additional-resources',
+        article: 'additional-resources',
+      };
+      for (const [rType, slug] of Object.entries(typeToSlug)) {
+        const cid = catBySlug.get(slug);
+        if (cid) {
+          db.prepare(
+            "UPDATE resources SET category_id = ? WHERE source_metadata = 'MASAR Curated Demo Library' AND resource_type = ? AND category_id IS NULL"
+          ).run(cid, rType);
+        }
+      }
+
+      db.prepare(
+        "INSERT OR REPLACE INTO platform_settings (setting_key, setting_value, updated_at) VALUES ('demo_resources_categorized', '1', ?)"
+      ).run(nowIso);
+    }
   });
 }
 
@@ -241,10 +290,24 @@ export function ensureDemoSeed(db: DatabaseSync): void {
       "INSERT INTO topics (course_id, title_ar, title_en, description_ar, description_en, sort_order, status) VALUES (?, ?, ?, ?, ?, ?, 'published')"
     );
     const insertResource = db.prepare(
-      `INSERT INTO resources (title_ar, title_en, resource_type, language, external_url, content_text, author, license, source_metadata, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'CC-BY-NC Demo License', 'MASAR Curated Demo Library', 'published', ?, ?)`
+      `INSERT INTO resources (title_ar, title_en, resource_type, language, category_id, external_url, content_text, author, license, source_metadata, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'CC-BY-NC Demo License', 'MASAR Curated Demo Library', 'published', ?, ?)`
     );
     const insertTopicRes = db.prepare('INSERT INTO topic_resources (topic_id, resource_id, sort_order) VALUES (?, ?, ?)');
+
+    const catMap = new Map(
+      (
+        db.prepare('SELECT id, slug FROM library_categories').all() as Array<{
+          id: number;
+          slug: string;
+        }>
+      ).map((c) => [c.slug, c.id])
+    );
+    const bookCategoryIds = [
+      catMap.get('academic-books'),
+      catMap.get('scientific-references'),
+      catMap.get('skill-development'),
+    ].filter((id): id is number => Boolean(id));
 
     let resourceCounter = 0;
     const allResourceIds: number[] = [];
@@ -292,11 +355,20 @@ export function ensureDemoSeed(db: DatabaseSync): void {
           resourceCounter++;
           const rType = resourceTypes[(resourceCounter - 1) % resourceTypes.length];
           const rLang = resourceCounter % 3 === 0 ? 'en' : resourceCounter % 2 === 0 ? 'bilingual' : 'ar';
+          const catId =
+            rType === 'book'
+              ? bookCategoryIds[resourceCounter % Math.max(1, bookCategoryIds.length)] ?? null
+              : rType === 'summary'
+              ? catMap.get('study-summaries') ?? null
+              : rType === 'lecture'
+              ? catMap.get('lectures') ?? null
+              : catMap.get('additional-resources') ?? null;
           const rr = insertResource.run(
             `${rType === 'summary' ? 'ملخص' : rType === 'lecture' ? 'محاضرة' : rType === 'book' ? 'مرجع' : rType === 'exercise' ? 'تمارين' : 'مقال'}: ${topicTitles[ti].ar}`,
             `${rType.toUpperCase()}: ${topicTitles[ti].en}`,
             rType,
             rLang,
+            catId,
             null,
             `محتوى تعليمي منظم (${c.code}) — الوحدة ${ti + 1}.\n\nالنقاط الأساسية:\n1. فهم الإطار النظري لموضوع ${topicTitles[ti].ar}.\n2. ربط المفاهيم بأمثلة عملية من التخصص.\n3. حل أسئلة المراجعة الذاتية وتثبيت المصطلحات الأساسية.`,
             'MASAR Academic Editorial Team (Demo)',

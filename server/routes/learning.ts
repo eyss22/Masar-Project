@@ -9,7 +9,12 @@ import {
   type AuthenticatedRequest,
 } from '../security.ts';
 import { awardXpActivity, getCurrentAcademicProfile } from '../services/activityService.ts';
-import { isBookEligibleForStudent, isBookRelevantToStudent } from '../../src/shared/academicMath.ts';
+import {
+  isBookEligibleForStudent,
+  isBookRelevantToStudent,
+  sortLibraryBooks,
+  type LibrarySortOption,
+} from '../../src/shared/academicMath.ts';
 
 export function getResourceTargetProgramsMap(db: DatabaseSync, resourceIds: number[]): Map<number, number[]> {
   const map = new Map<number, number[]>();
@@ -149,6 +154,11 @@ export function createLearningRouter(): Router {
     const resourceType = req.query.type ? String(req.query.type) : null;
     const language = req.query.language ? String(req.query.language) : null;
     const favoritesOnly = req.query.favorites === '1';
+    const relevantOnly = req.query.relevantOnly === '1';
+    const rawSort = String(req.query.sort ?? 'relevant');
+    const sortBy: LibrarySortOption =
+      rawSort === 'newest' || rawSort === 'popular' || rawSort === 'title_asc' ? rawSort : 'relevant';
+    const reqLocale = req.query.locale === 'en' ? 'en' : 'ar';
 
     const categories = db
       .prepare('SELECT id, slug, name_ar, name_en, sort_order, is_default FROM library_categories ORDER BY sort_order ASC, id ASC')
@@ -161,21 +171,62 @@ export function createLearningRouter(): Router {
       is_default: number;
     }>;
 
-    const courses = db
-      .prepare(
-        `SELECT c.id, c.code, c.title_ar, c.title_en, c.description_ar, c.description_en
-         FROM courses c
-         WHERE c.status = 'published'
-         ORDER BY c.id ASC`
-      )
-      .all() as Array<{
-      id: number;
-      code: string | null;
-      title_ar: string;
-      title_en: string;
-      description_ar: string;
-      description_en: string;
-    }>;
+    const myPlanCourseRows = profile?.id
+      ? (db
+          .prepare(
+            `SELECT DISTINCT pc.course_id
+             FROM personal_courses pc
+             JOIN personal_plan_terms ppt ON ppt.id = pc.personal_plan_term_id
+             JOIN personal_plans pp ON pp.id = ppt.personal_plan_id
+             WHERE pp.academic_profile_id = ? AND pc.course_id IS NOT NULL`
+          )
+          .all(profile.id) as Array<{ course_id: number }>)
+      : [];
+    const myPlanCourseIds = new Set(myPlanCourseRows.map((r) => r.course_id));
+
+    const programCourseIds = new Set<number>();
+    if (profile?.programId) {
+      const refRows = db
+        .prepare(
+          `SELECT DISTINCT rpc.course_id
+           FROM reference_plan_courses rpc
+           JOIN reference_plans rp ON rp.id = rpc.reference_plan_id
+           WHERE rp.program_id = ? AND rp.status = 'published'`
+        )
+        .all(profile.programId) as Array<{ course_id: number }>;
+      for (const row of refRows) {
+        programCourseIds.add(row.course_id);
+      }
+    }
+
+    const courses = (
+      db
+        .prepare(
+          `SELECT c.id, c.code, c.title_ar, c.title_en, c.description_ar, c.description_en
+           FROM courses c
+           WHERE c.status = 'published'
+           ORDER BY c.id ASC`
+        )
+        .all() as Array<{
+        id: number;
+        code: string | null;
+        title_ar: string;
+        title_en: string;
+        description_ar: string;
+        description_en: string;
+      }>
+    )
+      .map((c) => ({
+        ...c,
+        isInMyPlan: myPlanCourseIds.has(c.id),
+        isProgramCourse: programCourseIds.has(c.id),
+      }))
+      .sort(
+        (a, b) =>
+          Number(b.isInMyPlan) - Number(a.isInMyPlan) ||
+          Number(b.isProgramCourse) - Number(a.isProgramCourse) ||
+          a.id - b.id
+      );
 
     const topics = db
       .prepare(
@@ -195,6 +246,11 @@ export function createLearningRouter(): Router {
       sort_order: number;
       completed: number;
     }>;
+
+    const topicToCourseId = new Map<number, number>();
+    for (const topic of topics) {
+      topicToCourseId.set(topic.id, topic.course_id);
+    }
 
     const allPublishedResources = db
       .prepare(
@@ -278,6 +334,60 @@ export function createLearningRouter(): Router {
       )
     );
 
+    const computeResourceRelevance = (r: (typeof eligibleRows)[number]) => {
+      const linkedCourseId = r.topic_id ? topicToCourseId.get(r.topic_id) : undefined;
+      const matchesCourse =
+        linkedCourseId !== undefined &&
+        (myPlanCourseIds.has(linkedCourseId) || programCourseIds.has(linkedCourseId));
+      return (
+        matchesCourse ||
+        isBookRelevantToStudent(
+          {
+            status: r.status,
+            scopeType: r.scope_type,
+            universityId: r.university_id,
+            collegeId: r.college_id,
+            targetCollegeIds: targetCollegeMap.get(r.id) ?? [],
+            targetProgramIds: targetMap.get(r.id) ?? [],
+            customAudienceLabel: r.custom_audience_label,
+            academicLevel: r.academic_level,
+            semesterNumber: r.semester_number,
+            titleAr: r.title_ar,
+            titleEn: r.title_en,
+            descriptionAr: r.description_ar,
+            descriptionEn: r.description_en,
+          },
+          studentContext
+        )
+      );
+    };
+
+    // Summary stats & per-category eligible counts computed over distinct eligible entries
+    const distinctEligibleBooks = new Map<number, (typeof eligibleRows)[number]>();
+    const distinctFavoriteIds = new Set<number>();
+    for (const r of eligibleRows) {
+      if (r.is_favorite) distinctFavoriteIds.add(r.id);
+      if (r.resource_type === 'book' && !distinctEligibleBooks.has(r.id)) {
+        distinctEligibleBooks.set(r.id, r);
+      }
+    }
+
+    const categoryBookCount = new Map<number, number>();
+    let totalRelevantBooks = 0;
+    for (const b of distinctEligibleBooks.values()) {
+      if (b.category_id) {
+        categoryBookCount.set(b.category_id, (categoryBookCount.get(b.category_id) ?? 0) + 1);
+      }
+      if (computeResourceRelevance(b)) {
+        totalRelevantBooks += 1;
+      }
+    }
+
+    const enrichedCategories = categories.map((cat) => ({
+      ...cat,
+      book_count: categoryBookCount.get(cat.id) ?? 0,
+    }));
+
     const applySearchAndFilters = (r: (typeof eligibleRows)[number]) => {
       if (resourceType && r.resource_type !== resourceType) return false;
       if (categoryId && Number(r.category_id) !== categoryId) return false;
@@ -310,7 +420,7 @@ export function createLearningRouter(): Router {
     const filteredAll = eligibleRows.filter(applySearchAndFilters);
 
     const seenBookIds = new Set<number>();
-    const books = filteredAll
+    const unsortedBooks = filteredAll
       .filter((r) => r.resource_type === 'book')
       .filter((r) => {
         if (seenBookIds.has(r.id)) return false;
@@ -318,25 +428,7 @@ export function createLearningRouter(): Router {
         return true;
       })
       .map((r) => {
-        const isRelevant = isBookRelevantToStudent(
-          {
-            status: r.status,
-            scopeType: r.scope_type,
-            universityId: r.university_id,
-            collegeId: r.college_id,
-            targetCollegeIds: targetCollegeMap.get(r.id) ?? [],
-            targetProgramIds: targetMap.get(r.id) ?? [],
-            customAudienceLabel: r.custom_audience_label,
-            academicLevel: r.academic_level,
-            semesterNumber: r.semester_number,
-            titleAr: r.title_ar,
-            titleEn: r.title_en,
-            descriptionAr: r.description_ar,
-            descriptionEn: r.description_en,
-          },
-          studentContext
-        );
-
+        const isRelevant = computeResourceRelevance(r);
         return {
           id: r.id,
           title_ar: r.title_ar,
@@ -373,7 +465,9 @@ export function createLearningRouter(): Router {
           hasCover: Boolean(r.cover_path),
         };
       })
-      .sort((a, b) => Number(b.is_relevant) - Number(a.is_relevant) || b.id - a.id);
+      .filter((b) => !relevantOnly || b.is_relevant === 1);
+
+    const books = sortLibraryBooks(unsortedBooks, sortBy, reqLocale);
 
     const topicLinkedResources = filteredAll.filter((r) => r.topic_id !== null);
 
@@ -396,9 +490,11 @@ export function createLearningRouter(): Router {
         })
       : courses;
 
+    const completedTopicsCount = topics.filter((t) => Number(t.completed) === 1).length;
+
     res.json({
       studentProfile: profile,
-      categories,
+      categories: enrichedCategories,
       courses: filteredCourses,
       topics: topics.filter((t) => filteredCourses.some((c) => c.id === t.course_id)),
       resources: topicLinkedResources.map((r) => ({
@@ -409,6 +505,15 @@ export function createLearningRouter(): Router {
         cover_path: undefined,
       })),
       books,
+      stats: {
+        totalEligibleBooks: distinctEligibleBooks.size,
+        relevantBooksCount: totalRelevantBooks,
+        favoritesCount: distinctFavoriteIds.size,
+        completedTopicsCount,
+        totalTopicsCount: topics.length,
+        totalCoursesCount: courses.length,
+        myPlanCoursesCount: courses.filter((c) => c.isInMyPlan || c.isProgramCourse).length,
+      },
     });
   });
 

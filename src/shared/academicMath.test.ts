@@ -13,6 +13,8 @@ import {
   isBookEligibleForStudent,
   isBookRelevantToStudent,
   isMedicalProgram,
+  sortLibraryBooks,
+  summarizeCourseLibraryProgress,
   summarizeDailyMasar,
   XP_POLICY,
 } from './academicMath';
@@ -376,4 +378,51 @@ test('Current term credit distribution calculates exact course shares, completio
   assert.equal(emptyDist.loadBand, 'empty');
   assert.equal(emptyDist.totalCourseCredits, 0);
 });
+
+test('Library sorting ranks relevant, popular, newest, and alphabetical entries deterministically', () => {
+  const sample = [
+    { id: 1, title_ar: 'كتاب البرمجة', title_en: 'Programming Book', is_relevant: 0, view_count: 20, download_count: 10, created_at: '2026-01-01T00:00:00Z' },
+    { id: 2, title_ar: 'الذكاء الاصطناعي', title_en: 'AI Guide', is_relevant: 1, view_count: 3, download_count: 1, created_at: '2026-02-01T00:00:00Z' },
+    { id: 3, title_ar: 'تحليل البيانات', title_en: 'Data Analysis', is_relevant: 1, view_count: 15, download_count: 5, created_at: '2026-03-01T00:00:00Z' },
+  ];
+
+  assert.deepEqual(
+    sortLibraryBooks(sample, 'relevant').map((b) => b.id),
+    [3, 2, 1]
+  );
+  assert.deepEqual(
+    sortLibraryBooks(sample, 'popular').map((b) => b.id),
+    [1, 3, 2]
+  );
+  assert.deepEqual(
+    sortLibraryBooks(sample, 'newest').map((b) => b.id),
+    [3, 2, 1]
+  );
+  assert.deepEqual(
+    sortLibraryBooks(sample, 'title_asc', 'en').map((b) => b.id),
+    [2, 3, 1]
+  );
+});
+
+test('Course library progress summary computes per-course and overall completion without zero division', () => {
+  const emptySummary = summarizeCourseLibraryProgress([10], []);
+  assert.equal(emptySummary.overallPercent, 0);
+  assert.equal(emptySummary.byCourse[10].progressPercent, 0);
+
+  const summary = summarizeCourseLibraryProgress(
+    [1, 2],
+    [
+      { course_id: 1, completed: 1 },
+      { course_id: 1, completed: 1 },
+      { course_id: 1, completed: 0 },
+      { course_id: 2, completed: 0 },
+    ]
+  );
+  assert.equal(summary.totalTopics, 4);
+  assert.equal(summary.completedTopics, 2);
+  assert.equal(summary.overallPercent, 50);
+  assert.equal(summary.byCourse[1].progressPercent, 67);
+  assert.equal(summary.byCourse[2].progressPercent, 0);
+});
+
 

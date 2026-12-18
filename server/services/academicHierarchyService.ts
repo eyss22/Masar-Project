@@ -2,7 +2,12 @@ import type { DatabaseSync } from 'node:sqlite';
 import { runInTransaction } from '../db.ts';
 import { auditLog, isSafeExternalUrl } from '../security.ts';
 import { slugifyCatalogName } from '../palestinianCatalog.ts';
-import { normalizeAcademicName } from '../utils/catalogHelpers.ts';
+import {
+  normalizeAcademicName,
+  normalizeCatalogRegion,
+  normalizeInstitutionType,
+  normalizeVerificationStatus,
+} from '../utils/catalogHelpers.ts';
 
 export interface MajorDuplicateRow {
   id: number;
@@ -117,8 +122,12 @@ export function importAcademicCatalogRows(
       const majorEn = String(raw.major_en ?? raw.majorEn ?? '').trim();
       const degCodeRaw = String(raw.degree_code ?? raw.degreeCode ?? 'bachelor').trim().toLowerCase();
       const degCode = degCodeRaw === 'diploma' || degCodeRaw === 'master' ? degCodeRaw : 'bachelor';
-      const regionRaw = String(raw.region ?? 'gaza').trim().toLowerCase();
-      const region = regionRaw === 'west_bank' || regionRaw === 'national' ? regionRaw : 'gaza';
+      const region = normalizeCatalogRegion(raw.region, 'gaza');
+      const instType = normalizeInstitutionType(raw.institution_type ?? raw.institutionType, 'university');
+      const verStatus = normalizeVerificationStatus(raw.verification_status ?? raw.verificationStatus, 'verified');
+      const isVerified = verStatus === 'verified';
+      const govAr = String(raw.governorate_ar ?? raw.governorateAr ?? '').trim().slice(0, 120);
+      const govEn = String(raw.governorate_en ?? raw.governorateEn ?? '').trim().slice(0, 120);
       const srcUrl = String(raw.source_url ?? raw.sourceUrl ?? defaultSourceUrl).trim();
       const srcName = String(raw.source_name ?? raw.sourceName ?? defaultSourceName).trim() || 'Official Catalog Import';
 
@@ -136,10 +145,14 @@ export function importAcademicCatalogRows(
         .get(uniEn, uniAr) as { id: number } | undefined;
       if (!uni) {
         const officialSite = String(raw.official_website ?? raw.officialWebsite ?? '').trim();
+        const safeSite = officialSite && isSafeExternalUrl(officialSite) ? officialSite : null;
         const uIns = db
           .prepare(
-            `INSERT INTO universities (country_id, name_ar, name_en, slug, region, city, official_website, source_note, is_active, status)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 'published')`
+            `INSERT INTO universities (
+               country_id, name_ar, name_en, slug, region, city, governorate_ar, governorate_en,
+               institution_type, official_website, source_url, source_note, verification_status, verified_at, is_active, status
+             )
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
           )
           .run(
             country!.id,
@@ -148,8 +161,16 @@ export function importAcademicCatalogRows(
             slugifyCatalogName(uniEn),
             region,
             String(raw.city ?? '').trim(),
-            officialSite && isSafeExternalUrl(officialSite) ? officialSite : null,
-            srcName
+            govAr,
+            govEn,
+            instType,
+            safeSite,
+            srcUrl || safeSite,
+            srcName,
+            verStatus,
+            isVerified ? nowIso : null,
+            isVerified ? 1 : 0,
+            isVerified ? 'published' : 'draft'
           );
         uni = { id: Number(uIns.lastInsertRowid) };
       }
@@ -159,8 +180,8 @@ export function importAcademicCatalogRows(
         .get(uni.id, facEn, facAr) as { id: number } | undefined;
       if (!col) {
         const cIns = db
-          .prepare("INSERT INTO colleges (university_id, name_ar, name_en, status) VALUES (?, ?, ?, 'published')")
-          .run(uni.id, facAr, facEn);
+          .prepare('INSERT INTO colleges (university_id, name_ar, name_en, status) VALUES (?, ?, ?, ?)')
+          .run(uni.id, facAr, facEn, isVerified ? 'published' : 'draft');
         col = { id: Number(cIns.lastInsertRowid) };
       }
 
@@ -170,10 +191,27 @@ export function importAcademicCatalogRows(
       if (!fac) {
         const fIns = db
           .prepare(
-            `INSERT INTO faculties (university_id, legacy_college_id, name_ar, name_en, slug, is_active, status, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, 1, 'published', ?, ?)`
+            `INSERT INTO faculties (
+               university_id, legacy_college_id, name_ar, name_en, slug,
+               verification_status, source_name, source_url, verified_at, is_active, status, created_at, updated_at
+             )
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
           )
-          .run(uni.id, col.id, facAr, facEn, slugifyCatalogName(facEn), nowIso, nowIso);
+          .run(
+            uni.id,
+            col.id,
+            facAr,
+            facEn,
+            slugifyCatalogName(facEn),
+            verStatus,
+            srcName.slice(0, 200),
+            srcUrl ? srcUrl.slice(0, 500) : null,
+            isVerified ? nowIso : null,
+            isVerified ? 1 : 0,
+            isVerified ? 'published' : 'draft',
+            nowIso,
+            nowIso
+          );
         fac = { id: Number(fIns.lastInsertRowid) };
       }
 
@@ -183,10 +221,25 @@ export function importAcademicCatalogRows(
       if (!dept) {
         const dIns = db
           .prepare(
-            `INSERT INTO departments (faculty_id, name_ar, name_en, slug, is_active, status, created_at, updated_at)
-             VALUES (?, ?, ?, ?, 1, 'published', ?, ?)`
+            `INSERT INTO departments (
+               faculty_id, name_ar, name_en, slug,
+               verification_status, source_url, verified_at, is_active, status, created_at, updated_at
+             )
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
           )
-          .run(fac.id, deptAr, deptEn, slugifyCatalogName(deptEn), nowIso, nowIso);
+          .run(
+            fac.id,
+            deptAr,
+            deptEn,
+            slugifyCatalogName(deptEn),
+            verStatus,
+            srcUrl ? srcUrl.slice(0, 500) : null,
+            isVerified ? nowIso : null,
+            isVerified ? 1 : 0,
+            isVerified ? 'published' : 'draft',
+            nowIso,
+            nowIso
+          );
         dept = { id: Number(dIns.lastInsertRowid) };
       }
 
@@ -196,10 +249,26 @@ export function importAcademicCatalogRows(
       if (!maj) {
         const mIns = db
           .prepare(
-            `INSERT INTO majors (department_id, name_ar, name_en, slug, is_active, status, created_at, updated_at)
-             VALUES (?, ?, ?, ?, 1, 'published', ?, ?)`
+            `INSERT INTO majors (
+               department_id, name_ar, name_en, slug,
+               verification_status, source_name, source_url, verified_at, is_active, status, created_at, updated_at
+             )
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
           )
-          .run(dept.id, majorAr, majorEn, slugifyCatalogName(majorEn), nowIso, nowIso);
+          .run(
+            dept.id,
+            majorAr,
+            majorEn,
+            slugifyCatalogName(majorEn),
+            verStatus,
+            srcName.slice(0, 200),
+            srcUrl ? srcUrl.slice(0, 500) : null,
+            isVerified ? nowIso : null,
+            isVerified ? 1 : 0,
+            isVerified ? 'published' : 'draft',
+            nowIso,
+            nowIso
+          );
         maj = { id: Number(mIns.lastInsertRowid) };
       }
 
@@ -226,25 +295,40 @@ export function importAcademicCatalogRows(
       }
 
       const lpIns = db
-        .prepare("INSERT INTO programs (college_id, degree_id, name_ar, name_en, status) VALUES (?, ?, ?, ?, 'published')")
-        .run(col.id, deg.id, majorAr, majorEn);
+        .prepare('INSERT INTO programs (college_id, degree_id, name_ar, name_en, status) VALUES (?, ?, ?, ?, ?)')
+        .run(col.id, deg.id, majorAr, majorEn, isVerified ? 'published' : 'draft');
       const credits = Number(raw.credits ?? raw.total_credits ?? (degCode === 'diploma' ? 72 : degCode === 'master' ? 36 : 132));
       const years = Number(raw.study_years ?? raw.studyYears ?? (degCode === 'diploma' ? 2 : degCode === 'master' ? 2 : 4));
 
       const apIns = db
         .prepare(
           `INSERT INTO academic_programs
-           (university_id, major_id, academic_degree_id, legacy_program_id, total_credits, study_years, language, is_active, status, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'published', ?, ?)`
+           (university_id, major_id, academic_degree_id, legacy_program_id, total_credits, study_years, language,
+            verification_status, verified_at, is_active, status, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
-        .run(uni.id, maj.id, deg.id, Number(lpIns.lastInsertRowid), credits, years, 'ar', nowIso, nowIso);
+        .run(
+          uni.id,
+          maj.id,
+          deg.id,
+          Number(lpIns.lastInsertRowid),
+          credits,
+          years,
+          'ar',
+          verStatus,
+          isVerified ? nowIso : null,
+          isVerified ? 1 : 0,
+          isVerified ? 'published' : 'draft',
+          nowIso,
+          nowIso
+        );
 
       if (srcUrl) {
         db.prepare(
           `INSERT INTO academic_program_sources
            (academic_program_id, source_name, source_url, source_type, verification_status, verified_at, created_at, updated_at)
-           VALUES (?, ?, ?, 'official_catalog', 'verified', ?, ?, ?)`
-        ).run(Number(apIns.lastInsertRowid), srcName.slice(0, 200), srcUrl.slice(0, 500), nowIso, nowIso, nowIso);
+           VALUES (?, ?, ?, 'official_catalog', ?, ?, ?, ?)`
+        ).run(Number(apIns.lastInsertRowid), srcName.slice(0, 200), srcUrl.slice(0, 500), verStatus, isVerified ? nowIso : null, nowIso, nowIso);
       }
       createdPrograms++;
     });

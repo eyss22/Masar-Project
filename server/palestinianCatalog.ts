@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { EXTENDED_PALESTINIAN_UNIVERSITIES } from './palestinianCatalogExtended.ts';
 
 export interface PalestinianProgramDef {
   nameAr: string;
@@ -10,111 +11,169 @@ export interface PalestinianProgramDef {
   studyYears?: number;
   language?: 'ar' | 'en' | 'bilingual';
   demoProgIdx?: number;
+  verificationStatus?: 'verified' | 'pending_review' | 'incomplete';
 }
 
 export interface PalestinianCollegeDef {
   nameAr: string;
   nameEn: string;
   programs: PalestinianProgramDef[];
+  verificationStatus?: 'verified' | 'pending_review' | 'incomplete';
 }
 
 export interface PalestinianUniversityDef {
   nameAr: string;
   nameEn: string;
   slug?: string;
-  region?: 'gaza' | 'west_bank' | 'national';
+  region?: 'gaza' | 'west_bank' | 'jerusalem' | 'national';
   city?: string;
+  governorateAr?: string;
+  governorateEn?: string;
+  institutionType?: 'university' | 'university_college' | 'community_college';
   officialWebsite?: string;
+  sourceUrl?: string;
+  verifiedDate?: string;
+  verificationStatus?: 'verified' | 'pending_review' | 'incomplete';
   sourceNote: string;
   colleges: PalestinianCollegeDef[];
 }
 
 const UNIVERSITY_METADATA_BY_EN: Record<
   string,
-  { slug: string; region: 'gaza' | 'west_bank' | 'national'; city: string; officialWebsite: string }
+  {
+    slug: string;
+    region: 'gaza' | 'west_bank' | 'jerusalem' | 'national';
+    city: string;
+    governorateAr: string;
+    governorateEn: string;
+    institutionType: 'university' | 'university_college' | 'community_college';
+    officialWebsite: string;
+  }
 > = {
   'Islamic University of Gaza': {
     slug: 'islamic-university-of-gaza',
     region: 'gaza',
     city: 'Gaza City',
+    governorateAr: 'محافظة غزة',
+    governorateEn: 'Gaza Governorate',
+    institutionType: 'university',
     officialWebsite: 'https://www.iugaza.edu.ps',
   },
   'Al-Aqsa University - Gaza': {
     slug: 'al-aqsa-university-gaza',
     region: 'gaza',
     city: 'Gaza City',
+    governorateAr: 'محافظة غزة وخان يونس',
+    governorateEn: 'Gaza & Khan Yunis Governorates',
+    institutionType: 'university',
     officialWebsite: 'https://www.alaqsa.edu.ps',
   },
   'Al-Azhar University - Gaza': {
     slug: 'al-azhar-university-gaza',
     region: 'gaza',
     city: 'Gaza City',
+    governorateAr: 'محافظة غزة',
+    governorateEn: 'Gaza Governorate',
+    institutionType: 'university',
     officialWebsite: 'https://www.alazhar.edu.ps',
   },
   'University College of Applied Sciences - Gaza': {
     slug: 'ucas-gaza',
     region: 'gaza',
     city: 'Gaza City',
+    governorateAr: 'محافظة غزة',
+    governorateEn: 'Gaza Governorate',
+    institutionType: 'university_college',
     officialWebsite: 'https://ucas.edu.ps',
   },
   'University of Palestine - Gaza': {
     slug: 'university-of-palestine-gaza',
     region: 'gaza',
     city: 'Al-Zahra, Gaza',
+    governorateAr: 'محافظة غزة',
+    governorateEn: 'Gaza Governorate',
+    institutionType: 'university',
     officialWebsite: 'https://www.up.edu.ps',
   },
   'An-Najah National University': {
     slug: 'an-najah-national-university',
     region: 'west_bank',
     city: 'Nablus',
+    governorateAr: 'محافظة نابلس',
+    governorateEn: 'Nablus Governorate',
+    institutionType: 'university',
     officialWebsite: 'https://www.najah.edu',
   },
   'Birzeit University': {
     slug: 'birzeit-university',
     region: 'west_bank',
     city: 'Birzeit, Ramallah',
+    governorateAr: 'محافظة رام الله والبيرة',
+    governorateEn: 'Ramallah and Al-Bireh Governorate',
+    institutionType: 'university',
     officialWebsite: 'https://www.birzeit.edu',
   },
   'Al-Quds University': {
     slug: 'al-quds-university',
-    region: 'west_bank',
+    region: 'jerusalem',
     city: 'Abu Dis, Jerusalem',
+    governorateAr: 'محافظة القدس',
+    governorateEn: 'Jerusalem Governorate',
+    institutionType: 'university',
     officialWebsite: 'https://www.alquds.edu',
   },
   'Hebron University': {
     slug: 'hebron-university',
     region: 'west_bank',
     city: 'Hebron',
+    governorateAr: 'محافظة الخليل',
+    governorateEn: 'Hebron Governorate',
+    institutionType: 'university',
     officialWebsite: 'https://www.hebron.edu',
   },
   'Palestine Polytechnic University': {
     slug: 'palestine-polytechnic-university',
     region: 'west_bank',
     city: 'Hebron',
+    governorateAr: 'محافظة الخليل',
+    governorateEn: 'Hebron Governorate',
+    institutionType: 'university',
     officialWebsite: 'https://www.ppu.edu',
   },
   'Arab American University (AAUP)': {
     slug: 'arab-american-university',
     region: 'west_bank',
     city: 'Jenin & Ramallah',
+    governorateAr: 'محافظة جنين ورام الله',
+    governorateEn: 'Jenin & Ramallah Governorates',
+    institutionType: 'university',
     officialWebsite: 'https://www.aaup.edu',
   },
   'Palestine Technical University - Kadoorie': {
     slug: 'ptuk-kadoorie',
     region: 'west_bank',
     city: 'Tulkarm',
+    governorateAr: 'محافظة طولكرم',
+    governorateEn: 'Tulkarm Governorate',
+    institutionType: 'university',
     officialWebsite: 'https://www.ptuk.edu.ps',
   },
   'Al-Quds Open University': {
     slug: 'al-quds-open-university',
     region: 'national',
     city: 'Gaza & West Bank',
+    governorateAr: 'كافة المحافظات (الضفة وغزة والقدس)',
+    governorateEn: 'All Palestinian Governorates',
+    institutionType: 'university',
     officialWebsite: 'https://www.qou.edu',
   },
   'Bethlehem University': {
     slug: 'bethlehem-university',
     region: 'west_bank',
     city: 'Bethlehem',
+    governorateAr: 'محافظة بيت لحم',
+    governorateEn: 'Bethlehem Governorate',
+    institutionType: 'university',
     officialWebsite: 'https://www.bethlehem.edu',
   },
 };
@@ -187,7 +246,7 @@ export function resolveDepartmentForProgram(
   };
 }
 
-export const PALESTINIAN_UNIVERSITIES: PalestinianUniversityDef[] = [
+export const CORE_PALESTINIAN_UNIVERSITIES: PalestinianUniversityDef[] = [
   {
     nameAr: 'الجامعة الإسلامية - غزة',
     nameEn: 'Islamic University of Gaza',
@@ -1231,6 +1290,11 @@ export const PALESTINIAN_UNIVERSITIES: PalestinianUniversityDef[] = [
   },
 ];
 
+export const PALESTINIAN_UNIVERSITIES: PalestinianUniversityDef[] = [
+  ...CORE_PALESTINIAN_UNIVERSITIES,
+  ...EXTENDED_PALESTINIAN_UNIVERSITIES,
+];
+
 export interface PalestinianCatalogSeedResult {
   countryId: number;
   universitiesInserted: number;
@@ -1280,8 +1344,16 @@ export function seedPalestinianCatalog(db: DatabaseSync): PalestinianCatalogSeed
       slug: uniDef.slug ?? slugifyCatalogName(uniDef.nameEn),
       region: uniDef.region ?? 'west_bank',
       city: uniDef.city ?? '',
+      governorateAr: uniDef.governorateAr ?? '',
+      governorateEn: uniDef.governorateEn ?? '',
+      institutionType: uniDef.institutionType ?? 'university',
       officialWebsite: uniDef.officialWebsite ?? '',
     };
+    const uniVerificationStatus = uniDef.verificationStatus ?? 'verified';
+    const uniVerifiedAt = uniVerificationStatus === 'verified' ? (uniDef.verifiedDate ?? '2026-12-17') : null;
+    const uniSourceUrl = uniDef.sourceUrl ?? (meta.officialWebsite || null);
+    const uniStatus = uniVerificationStatus === 'verified' ? 'published' : 'draft';
+    const uniActive = uniVerificationStatus === 'verified' ? 1 : 0;
 
     let uniRow = db
       .prepare('SELECT id FROM universities WHERE LOWER(TRIM(name_ar)) = LOWER(?) OR LOWER(TRIM(name_en)) = LOWER(?) LIMIT 1')
@@ -1289,10 +1361,30 @@ export function seedPalestinianCatalog(db: DatabaseSync): PalestinianCatalogSeed
     if (!uniRow) {
       const ur = db
         .prepare(
-          `INSERT INTO universities (country_id, name_ar, name_en, slug, region, city, official_website, is_active, source_note, status)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, 'published')`
+          `INSERT INTO universities (
+             country_id, name_ar, name_en, slug, region, city, governorate_ar, governorate_en,
+             institution_type, official_website, source_url, verification_status, verified_at, is_active, source_note, status
+           )
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
-        .run(psCountry.id, uniDef.nameAr, uniDef.nameEn, meta.slug, meta.region, meta.city, meta.officialWebsite, uniDef.sourceNote);
+        .run(
+          psCountry.id,
+          uniDef.nameAr,
+          uniDef.nameEn,
+          meta.slug,
+          meta.region,
+          meta.city,
+          meta.governorateAr,
+          meta.governorateEn,
+          meta.institutionType,
+          meta.officialWebsite,
+          uniSourceUrl,
+          uniVerificationStatus,
+          uniVerifiedAt,
+          uniActive,
+          uniDef.sourceNote,
+          uniStatus
+        );
       uniRow = { id: Number(ur.lastInsertRowid) };
       universitiesInserted++;
     } else {
@@ -1301,10 +1393,28 @@ export function seedPalestinianCatalog(db: DatabaseSync): PalestinianCatalogSeed
          SET slug = COALESCE(NULLIF(slug, ''), ?),
              region = ?,
              city = COALESCE(NULLIF(city, ''), ?),
+             governorate_ar = CASE WHEN COALESCE(governorate_ar, '') = '' THEN ? ELSE governorate_ar END,
+             governorate_en = CASE WHEN COALESCE(governorate_en, '') = '' THEN ? ELSE governorate_en END,
+             institution_type = ?,
              official_website = COALESCE(NULLIF(official_website, ''), ?),
+             source_url = COALESCE(NULLIF(source_url, ''), ?),
+             verification_status = COALESCE(NULLIF(verification_status, ''), ?),
+             verified_at = COALESCE(verified_at, ?),
              is_active = COALESCE(is_active, 1)
          WHERE id = ?`
-      ).run(meta.slug, meta.region, meta.city, meta.officialWebsite, uniRow.id);
+      ).run(
+        meta.slug,
+        meta.region,
+        meta.city,
+        meta.governorateAr,
+        meta.governorateEn,
+        meta.institutionType,
+        meta.officialWebsite,
+        uniSourceUrl,
+        uniVerificationStatus,
+        uniVerifiedAt,
+        uniRow.id
+      );
     }
 
     for (const colDef of uniDef.colleges) {
@@ -1322,6 +1432,8 @@ export function seedPalestinianCatalog(db: DatabaseSync): PalestinianCatalogSeed
       }
 
       // Sync matching Faculty record in the normalized faculties table
+      const colVerificationStatus = colDef.verificationStatus ?? uniVerificationStatus;
+      const colVerifiedAt = colVerificationStatus === 'verified' ? (uniDef.verifiedDate ?? '2026-12-17') : null;
       let facRow = db
         .prepare(
           'SELECT id FROM faculties WHERE university_id = ? AND (legacy_college_id = ? OR LOWER(TRIM(name_ar)) = LOWER(?) OR LOWER(TRIM(name_en)) = LOWER(?)) LIMIT 1'
@@ -1330,14 +1442,40 @@ export function seedPalestinianCatalog(db: DatabaseSync): PalestinianCatalogSeed
       if (!facRow) {
         const fr = db
           .prepare(
-            `INSERT INTO faculties (university_id, legacy_college_id, name_ar, name_en, slug, is_active, status, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, 1, 'published', ?, ?)`
+            `INSERT INTO faculties (
+               university_id, legacy_college_id, name_ar, name_en, slug,
+               verification_status, source_name, source_url, verified_at,
+               is_active, status, created_at, updated_at
+             )
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
           )
-          .run(uniRow.id, colRow.id, colDef.nameAr, colDef.nameEn, slugifyCatalogName(`${meta.slug}-${colDef.nameEn}`), nowIso, nowIso);
+          .run(
+            uniRow.id,
+            colRow.id,
+            colDef.nameAr,
+            colDef.nameEn,
+            slugifyCatalogName(`${meta.slug}-${colDef.nameEn}`),
+            colVerificationStatus,
+            uniDef.nameAr,
+            uniSourceUrl,
+            colVerifiedAt,
+            colVerificationStatus === 'verified' ? 1 : 0,
+            colVerificationStatus === 'verified' ? 'published' : 'draft',
+            nowIso,
+            nowIso
+          );
         facRow = { id: Number(fr.lastInsertRowid) };
         facultiesInserted++;
       } else {
-        db.prepare('UPDATE faculties SET legacy_college_id = COALESCE(legacy_college_id, ?) WHERE id = ?').run(colRow.id, facRow.id);
+        db.prepare(
+          `UPDATE faculties
+           SET legacy_college_id = COALESCE(legacy_college_id, ?),
+               verification_status = COALESCE(NULLIF(verification_status, ''), ?),
+               source_name = COALESCE(NULLIF(source_name, ''), ?),
+               source_url = COALESCE(NULLIF(source_url, ''), ?),
+               verified_at = COALESCE(verified_at, ?)
+           WHERE id = ?`
+        ).run(colRow.id, colVerificationStatus, uniDef.nameAr, uniSourceUrl, colVerifiedAt, facRow.id);
       }
 
       for (const progDef of colDef.programs) {
@@ -1367,14 +1505,30 @@ export function seedPalestinianCatalog(db: DatabaseSync): PalestinianCatalogSeed
         if (!deptRow) {
           const dr = db
             .prepare(
-              `INSERT INTO departments (faculty_id, name_ar, name_en, slug, is_active, status, created_at, updated_at)
-               VALUES (?, ?, ?, ?, 1, 'published', ?, ?)`
+              `INSERT INTO departments (
+                 faculty_id, name_ar, name_en, slug,
+                 verification_status, source_url, verified_at,
+                 is_active, status, created_at, updated_at
+               )
+               VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'published', ?, ?)`
             )
-            .run(facRow.id, deptInfo.nameAr, deptInfo.nameEn, slugifyCatalogName(deptInfo.nameEn), nowIso, nowIso);
+            .run(
+              facRow.id,
+              deptInfo.nameAr,
+              deptInfo.nameEn,
+              slugifyCatalogName(deptInfo.nameEn),
+              colVerificationStatus,
+              uniSourceUrl,
+              colVerifiedAt,
+              nowIso,
+              nowIso
+            );
           deptRow = { id: Number(dr.lastInsertRowid) };
           departmentsInserted++;
         }
 
+        const progVerificationStatus = progDef.verificationStatus ?? colVerificationStatus;
+        const progVerifiedAt = progVerificationStatus === 'verified' ? (uniDef.verifiedDate ?? '2026-12-17') : null;
         let majorRow = db
           .prepare(
             'SELECT id FROM majors WHERE department_id = ? AND (LOWER(TRIM(name_ar)) = LOWER(?) OR LOWER(TRIM(name_en)) = LOWER(?)) LIMIT 1'
@@ -1383,10 +1537,27 @@ export function seedPalestinianCatalog(db: DatabaseSync): PalestinianCatalogSeed
         if (!majorRow) {
           const mr = db
             .prepare(
-              `INSERT INTO majors (department_id, name_ar, name_en, slug, is_active, status, created_at, updated_at)
-               VALUES (?, ?, ?, ?, 1, 'published', ?, ?)`
+              `INSERT INTO majors (
+                 department_id, name_ar, name_en, slug,
+                 verification_status, source_name, source_url, verified_at,
+                 is_active, status, created_at, updated_at
+               )
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
             )
-            .run(deptRow.id, progDef.nameAr, progDef.nameEn, slugifyCatalogName(progDef.nameEn), nowIso, nowIso);
+            .run(
+              deptRow.id,
+              progDef.nameAr,
+              progDef.nameEn,
+              slugifyCatalogName(progDef.nameEn),
+              progVerificationStatus,
+              uniDef.nameAr,
+              uniSourceUrl,
+              progVerifiedAt,
+              progVerificationStatus === 'verified' ? 1 : 0,
+              progVerificationStatus === 'verified' ? 'published' : 'draft',
+              nowIso,
+              nowIso
+            );
           majorRow = { id: Number(mr.lastInsertRowid) };
           majorsInserted++;
         }
@@ -1410,8 +1581,8 @@ export function seedPalestinianCatalog(db: DatabaseSync): PalestinianCatalogSeed
           const apr = db
             .prepare(
               `INSERT INTO academic_programs
-               (university_id, major_id, academic_degree_id, legacy_program_id, total_credits, study_years, language, is_active, status, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'published', ?, ?)`
+               (university_id, major_id, academic_degree_id, legacy_program_id, total_credits, study_years, language, verification_status, verified_at, is_active, status, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
             )
             .run(
               uniRow.id,
@@ -1421,6 +1592,10 @@ export function seedPalestinianCatalog(db: DatabaseSync): PalestinianCatalogSeed
               progDef.credits,
               defaultYears,
               progDef.language ?? 'ar',
+              progVerificationStatus,
+              progVerifiedAt,
+              progVerificationStatus === 'verified' ? 1 : 0,
+              progVerificationStatus === 'verified' ? 'published' : 'draft',
               nowIso,
               nowIso
             );
@@ -1441,12 +1616,13 @@ export function seedPalestinianCatalog(db: DatabaseSync): PalestinianCatalogSeed
             db.prepare(
               `INSERT INTO academic_program_sources
                (academic_program_id, source_name, source_url, source_type, verification_status, verified_at, notes, created_at, updated_at)
-               VALUES (?, ?, ?, 'official_catalog', 'verified', ?, ?, ?, ?)`
+               VALUES (?, ?, ?, 'official_catalog', ?, ?, ?, ?, ?)`
             ).run(
               acadProgRow.id,
               `${uniDef.nameAr} — الدليل الأكاديمي الرسمي`,
               meta.officialWebsite,
-              nowIso,
+              progVerificationStatus === 'verified' ? 'verified' : 'pending_review',
+              progVerifiedAt,
               uniDef.sourceNote,
               nowIso,
               nowIso
@@ -1476,7 +1652,7 @@ export function seedPalestinianCatalog(db: DatabaseSync): PalestinianCatalogSeed
   }
 
   db.prepare(
-    "INSERT OR REPLACE INTO platform_settings (setting_key, setting_value, updated_at) VALUES ('palestine_catalog_seeded', '1', ?)"
+    "INSERT OR REPLACE INTO platform_settings (setting_key, setting_value, updated_at) VALUES ('palestine_catalog_seeded', '2', ?)"
   ).run(nowIso);
 
   return {
@@ -1496,7 +1672,7 @@ export function seedPalestinianCatalog(db: DatabaseSync): PalestinianCatalogSeed
 
 /**
  * Safely upgrades an older dev DB seeded with the 3 synthetic "(افتراضية)" demo universities
- * or an earlier 3-tier schema lacking faculties/departments/majors/academic_programs.
+ * or an earlier 3-tier schema lacking faculties/departments/majors/academic_programs or v2 institutions.
  */
 export function upgradeLegacySyntheticCatalogIfNeeded(db: DatabaseSync): void {
   const alreadySynced = db
@@ -1504,7 +1680,7 @@ export function upgradeLegacySyntheticCatalogIfNeeded(db: DatabaseSync): void {
     .get() as { setting_value: string } | undefined;
   const facultiesCount = (db.prepare('SELECT COUNT(*) AS c FROM faculties').get() as { c: number }).c;
   const departmentsCount = (db.prepare('SELECT COUNT(*) AS c FROM departments').get() as { c: number }).c;
-  if (alreadySynced?.setting_value === '1' && facultiesCount > 0 && departmentsCount > 0) return;
+  if (alreadySynced?.setting_value === '2' && facultiesCount > 0 && departmentsCount > 0) return;
 
   const syntheticUniNames: Array<{ oldEn: string; newAr: string; newEn: string; note: string }> = [
     {

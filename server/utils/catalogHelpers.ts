@@ -15,6 +15,68 @@ export function normalizeAcademicName(raw: string): string {
     .trim();
 }
 
+export type CatalogRegion = 'gaza' | 'west_bank' | 'jerusalem' | 'national';
+export type CatalogVerificationStatus = 'verified' | 'pending_review' | 'incomplete';
+export type InstitutionType = 'university' | 'university_college' | 'community_college';
+
+export function normalizeCatalogRegion(raw: unknown, fallback: CatalogRegion = 'west_bank'): CatalogRegion {
+  const s = String(raw ?? '').trim().toLowerCase();
+  if (s === 'gaza' || s === 'west_bank' || s === 'jerusalem' || s === 'national') {
+    return s;
+  }
+  return fallback;
+}
+
+export function normalizeVerificationStatus(
+  raw: unknown,
+  fallback: CatalogVerificationStatus = 'verified'
+): CatalogVerificationStatus {
+  const s = String(raw ?? '').trim().toLowerCase();
+  if (s === 'verified' || s === 'pending_review' || s === 'incomplete') {
+    return s;
+  }
+  return fallback;
+}
+
+export function normalizeInstitutionType(
+  raw: unknown,
+  fallback: InstitutionType = 'university'
+): InstitutionType {
+  const s = String(raw ?? '').trim().toLowerCase();
+  if (s === 'university' || s === 'university_college' || s === 'community_college') {
+    return s;
+  }
+  return fallback;
+}
+
+export function hasNormalizedNameConflict(
+  existingItems: Array<{ id: number; name_ar: string; name_en: string }>,
+  candidateAr: string,
+  candidateEn: string,
+  excludeId?: number
+): boolean {
+  const normAr = normalizeAcademicName(candidateAr);
+  const normEn = normalizeAcademicName(candidateEn);
+  return existingItems.some((item) => {
+    if (excludeId !== undefined && item.id === excludeId) return false;
+    return (
+      (normAr !== '' && normalizeAcademicName(item.name_ar) === normAr) ||
+      (normEn !== '' && normalizeAcademicName(item.name_en) === normEn)
+    );
+  });
+}
+
+export function isStudentVisibleCatalogRecord(row: {
+  status?: string | null;
+  is_active?: number | boolean | null;
+  verification_status?: string | null;
+}): boolean {
+  const statusOk = !row.status || row.status === 'published';
+  const activeOk = row.is_active === undefined || row.is_active === null || Boolean(row.is_active);
+  const verifiedOk = !row.verification_status || row.verification_status === 'verified';
+  return statusOk && activeOk && verifiedOk;
+}
+
 export function parsePagination(
   query: Record<string, unknown>,
   defaultPerPage = 50,

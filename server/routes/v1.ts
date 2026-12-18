@@ -11,7 +11,10 @@ import {
 import { slugifyCatalogName } from '../palestinianCatalog.ts';
 import {
   escapeLikePattern,
-  normalizeAcademicName,
+  hasNormalizedNameConflict,
+  normalizeCatalogRegion,
+  normalizeInstitutionType,
+  normalizeVerificationStatus,
   parseCsvRows,
   parsePagination,
 } from '../utils/catalogHelpers.ts';
@@ -62,7 +65,8 @@ export function createV1Router(): Router {
     const authReq = req as AuthenticatedRequest;
     const db = authReq.db;
     const q = String(req.query.q ?? '').trim();
-    const region = String(req.query.region ?? '').trim();
+    const region = String(req.query.region ?? '').trim().toLowerCase();
+    const verificationFilter = String(req.query.verificationStatus ?? '').trim().toLowerCase();
     const countryId = req.query.countryId ? Number(req.query.countryId) : null;
     const includeInactive = isAdminUser(authReq) && req.query.includeInactive === 'true';
     const { page, perPage, offset } = parsePagination(req.query as Record<string, unknown>, 50, 200);
@@ -71,9 +75,12 @@ export function createV1Router(): Router {
     const params: Array<string | number> = [];
 
     if (!includeInactive) {
-      conditions.push("u.status = 'published' AND u.is_active = 1");
+      conditions.push("u.status = 'published' AND u.is_active = 1 AND COALESCE(u.verification_status, 'verified') = 'verified'");
+    } else if (verificationFilter === 'verified' || verificationFilter === 'pending_review' || verificationFilter === 'incomplete') {
+      conditions.push("COALESCE(u.verification_status, 'verified') = ?");
+      params.push(verificationFilter);
     }
-    if (region === 'gaza' || region === 'west_bank' || region === 'national') {
+    if (region === 'gaza' || region === 'west_bank' || region === 'jerusalem' || region === 'national') {
       conditions.push('u.region = ?');
       params.push(region);
     }
@@ -84,9 +91,9 @@ export function createV1Router(): Router {
     if (q) {
       const pattern = `%${escapeLikePattern(q.toLowerCase())}%`;
       conditions.push(
-        "(LOWER(u.name_ar) LIKE ? ESCAPE '\\' OR LOWER(u.name_en) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(u.city, '')) LIKE ? ESCAPE '\\')"
+        "(LOWER(u.name_ar) LIKE ? ESCAPE '\\' OR LOWER(u.name_en) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(u.city, '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(u.governorate_ar, '')) LIKE ? ESCAPE '\\')"
       );
-      params.push(pattern, pattern, pattern);
+      params.push(pattern, pattern, pattern, pattern);
     }
 
     const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -94,14 +101,25 @@ export function createV1Router(): Router {
       db.prepare(`SELECT COUNT(*) AS cnt FROM universities u ${where}`).get(...params) as { cnt: number }
     ).cnt;
 
+    const facWhere = includeInactive
+      ? 'f.university_id = u.id'
+      : "f.university_id = u.id AND f.status = 'published' AND f.is_active = 1 AND COALESCE(f.verification_status, 'verified') = 'verified'";
+    const progWhere = includeInactive
+      ? 'ap.university_id = u.id'
+      : "ap.university_id = u.id AND ap.status = 'published' AND ap.is_active = 1 AND COALESCE(ap.verification_status, 'verified') = 'verified'";
+
     const data = db
       .prepare(
-        `SELECT u.id, u.country_id, u.name_ar, u.name_en, u.slug, u.region, u.city, u.official_website, u.source_note, u.is_active, u.status,
-                (SELECT COUNT(*) FROM faculties f WHERE f.university_id = u.id AND f.status = 'published' AND f.is_active = 1) AS faculties_count,
-                (SELECT COUNT(*) FROM academic_programs ap WHERE ap.university_id = u.id AND ap.status = 'published' AND ap.is_active = 1) AS programs_count
+        `SELECT u.id, u.country_id, u.name_ar, u.name_en, u.slug, u.region, u.city,
+                u.governorate_ar, u.governorate_en, u.institution_type,
+                u.official_website, u.source_url, u.source_note,
+                COALESCE(u.verification_status, 'verified') AS verification_status, u.verified_at,
+                u.is_active, u.status,
+                (SELECT COUNT(*) FROM faculties f WHERE ${facWhere}) AS faculties_count,
+                (SELECT COUNT(*) FROM academic_programs ap WHERE ${progWhere}) AS programs_count
          FROM universities u
          ${where}
-         ORDER BY CASE u.region WHEN 'gaza' THEN 1 WHEN 'west_bank' THEN 2 ELSE 3 END, u.id ASC
+         ORDER BY CASE u.region WHEN 'gaza' THEN 1 WHEN 'west_bank' THEN 2 WHEN 'jerusalem' THEN 3 ELSE 4 END, u.id ASC
          LIMIT ? OFFSET ?`
       )
       .all(...params, perPage, offset);
@@ -124,8 +142,12 @@ export function createV1Router(): Router {
     const includeInactive = isAdminUser(authReq) && req.query.includeInactive === 'true';
     const university = db
       .prepare(
-        `SELECT id, country_id, name_ar, name_en, slug, region, city, official_website, source_note, is_active, status
-         FROM universities WHERE id = ? ${includeInactive ? '' : "AND status = 'published' AND is_active = 1"}`
+        `SELECT id, country_id, name_ar, name_en, slug, region, city,
+                governorate_ar, governorate_en, institution_type,
+                official_website, source_url, source_note,
+                COALESCE(verification_status, 'verified') AS verification_status, verified_at,
+                is_active, status
+         FROM universities WHERE id = ? ${includeInactive ? '' : "AND status = 'published' AND is_active = 1 AND COALESCE(verification_status, 'verified') = 'verified'"}`
       )
       .get(uniId) as Record<string, unknown> | undefined;
 
@@ -134,12 +156,21 @@ export function createV1Router(): Router {
       return;
     }
 
+    const facFilter = includeInactive
+      ? ''
+      : "AND f.status = 'published' AND f.is_active = 1 AND COALESCE(f.verification_status, 'verified') = 'verified'";
+    const deptFilter = includeInactive
+      ? ''
+      : "AND d.status = 'published' AND d.is_active = 1 AND COALESCE(d.verification_status, 'verified') = 'verified'";
+
     const faculties = db
       .prepare(
-        `SELECT f.id, f.university_id, f.legacy_college_id, f.name_ar, f.name_en, f.slug, f.is_active, f.status,
-                (SELECT COUNT(*) FROM departments d WHERE d.faculty_id = f.id ${includeInactive ? '' : "AND d.status = 'published' AND d.is_active = 1"}) AS departments_count
+        `SELECT f.id, f.university_id, f.legacy_college_id, f.name_ar, f.name_en, f.slug,
+                COALESCE(f.verification_status, 'verified') AS verification_status, f.source_name, f.source_url, f.verified_at,
+                f.is_active, f.status,
+                (SELECT COUNT(*) FROM departments d WHERE d.faculty_id = f.id ${deptFilter}) AS departments_count
          FROM faculties f
-         WHERE f.university_id = ? ${includeInactive ? '' : "AND f.status = 'published' AND f.is_active = 1"}
+         WHERE f.university_id = ? ${facFilter}
          ORDER BY f.id ASC`
       )
       .all(uniId);
@@ -157,7 +188,12 @@ export function createV1Router(): Router {
     }
     const includeInactive = isAdminUser(authReq) && req.query.includeInactive === 'true';
     const university = db
-      .prepare('SELECT id, name_ar, name_en, region FROM universities WHERE id = ?')
+      .prepare(
+        `SELECT id, name_ar, name_en, region, governorate_ar, governorate_en, institution_type,
+                COALESCE(verification_status, 'verified') AS verification_status
+         FROM universities
+         WHERE id = ? ${includeInactive ? '' : "AND status = 'published' AND is_active = 1 AND COALESCE(verification_status, 'verified') = 'verified'"}`
+      )
       .get(uniId) as Record<string, unknown> | undefined;
     if (!university) {
       res.status(404).json({ error: 'university_not_found' });
@@ -168,7 +204,7 @@ export function createV1Router(): Router {
     const conditions = ['f.university_id = ?'];
     const params: Array<string | number> = [uniId];
     if (!includeInactive) {
-      conditions.push("f.status = 'published' AND f.is_active = 1");
+      conditions.push("f.status = 'published' AND f.is_active = 1 AND COALESCE(f.verification_status, 'verified') = 'verified'");
     }
     if (q) {
       const pattern = `%${escapeLikePattern(q.toLowerCase())}%`;
@@ -176,11 +212,20 @@ export function createV1Router(): Router {
       params.push(pattern, pattern);
     }
 
+    const deptFilter = includeInactive
+      ? ''
+      : "AND d.status = 'published' AND d.is_active = 1 AND COALESCE(d.verification_status, 'verified') = 'verified'";
+    const majFilter = includeInactive
+      ? ''
+      : "AND m.status = 'published' AND m.is_active = 1 AND COALESCE(m.verification_status, 'verified') = 'verified'";
+
     const data = db
       .prepare(
-        `SELECT f.id, f.university_id, f.legacy_college_id, f.name_ar, f.name_en, f.slug, f.is_active, f.status,
-                (SELECT COUNT(*) FROM departments d WHERE d.faculty_id = f.id ${includeInactive ? '' : "AND d.status = 'published' AND d.is_active = 1"}) AS departments_count,
-                (SELECT COUNT(*) FROM majors m JOIN departments d ON d.id = m.department_id WHERE d.faculty_id = f.id ${includeInactive ? '' : "AND m.status = 'published' AND m.is_active = 1"}) AS majors_count
+        `SELECT f.id, f.university_id, f.legacy_college_id, f.name_ar, f.name_en, f.slug,
+                COALESCE(f.verification_status, 'verified') AS verification_status, f.source_name, f.source_url, f.verified_at,
+                f.is_active, f.status,
+                (SELECT COUNT(*) FROM departments d WHERE d.faculty_id = f.id ${deptFilter}) AS departments_count,
+                (SELECT COUNT(*) FROM majors m JOIN departments d ON d.id = m.department_id WHERE d.faculty_id = f.id ${deptFilter} ${majFilter}) AS majors_count
          FROM faculties f
          WHERE ${conditions.join(' AND ')}
          ORDER BY f.id ASC`
@@ -200,7 +245,12 @@ export function createV1Router(): Router {
     }
     const includeInactive = isAdminUser(authReq) && req.query.includeInactive === 'true';
     const faculty = db
-      .prepare('SELECT id, university_id, name_ar, name_en FROM faculties WHERE id = ?')
+      .prepare(
+        `SELECT f.id, f.university_id, f.name_ar, f.name_en, COALESCE(f.verification_status, 'verified') AS verification_status
+         FROM faculties f
+         JOIN universities u ON u.id = f.university_id
+         WHERE f.id = ? ${includeInactive ? '' : "AND f.status = 'published' AND f.is_active = 1 AND COALESCE(f.verification_status, 'verified') = 'verified' AND u.status = 'published' AND u.is_active = 1 AND COALESCE(u.verification_status, 'verified') = 'verified'"}`
+      )
       .get(facultyId) as Record<string, unknown> | undefined;
     if (!faculty) {
       res.status(404).json({ error: 'faculty_not_found' });
@@ -211,7 +261,7 @@ export function createV1Router(): Router {
     const conditions = ['d.faculty_id = ?'];
     const params: Array<string | number> = [facultyId];
     if (!includeInactive) {
-      conditions.push("d.status = 'published' AND d.is_active = 1");
+      conditions.push("d.status = 'published' AND d.is_active = 1 AND COALESCE(d.verification_status, 'verified') = 'verified'");
     }
     if (q) {
       const pattern = `%${escapeLikePattern(q.toLowerCase())}%`;
@@ -221,13 +271,115 @@ export function createV1Router(): Router {
 
     const data = db
       .prepare(
-        `SELECT d.id, d.faculty_id, d.name_ar, d.name_en, d.slug, d.is_active, d.status,
-                (SELECT COUNT(*) FROM majors m WHERE m.department_id = d.id ${includeInactive ? '' : "AND m.status = 'published' AND m.is_active = 1"}) AS majors_count
+        `SELECT d.id, d.faculty_id, d.name_ar, d.name_en, d.slug,
+                COALESCE(d.verification_status, 'verified') AS verification_status,
+                d.is_active, d.status,
+                (SELECT COUNT(*) FROM majors m WHERE m.department_id = d.id ${includeInactive ? '' : "AND m.status = 'published' AND m.is_active = 1 AND COALESCE(m.verification_status, 'verified') = 'verified'"}) AS majors_count
          FROM departments d
          WHERE ${conditions.join(' AND ')}
          ORDER BY d.id ASC`
       )
       .all(...params);
+
+    res.json({ data, faculty });
+  });
+
+  // Direct Faculty (College) -> Majors (Specializations) dependent cascade for students & admins
+  router.get('/faculties/:id/majors', requireAuth, (req, res) => {
+    const authReq = req as AuthenticatedRequest;
+    const db = authReq.db;
+    const facultyId = Number(req.params.id);
+    if (!Number.isInteger(facultyId) || facultyId <= 0) {
+      res.status(400).json({ error: 'invalid_faculty' });
+      return;
+    }
+    const includeInactive = isAdminUser(authReq) && req.query.includeInactive === 'true';
+    const degreeId = req.query.degreeId ? Number(req.query.degreeId) : null;
+
+    const faculty = db
+      .prepare(
+        `SELECT f.id, f.university_id, f.name_ar, f.name_en,
+                COALESCE(f.verification_status, 'verified') AS verification_status,
+                f.source_name, f.source_url, f.verified_at
+         FROM faculties f
+         JOIN universities u ON u.id = f.university_id
+         WHERE f.id = ? ${includeInactive ? '' : "AND f.status = 'published' AND f.is_active = 1 AND COALESCE(f.verification_status, 'verified') = 'verified' AND u.status = 'published' AND u.is_active = 1 AND COALESCE(u.verification_status, 'verified') = 'verified'"}`
+      )
+      .get(facultyId) as Record<string, unknown> | undefined;
+
+    if (!faculty) {
+      res.status(404).json({ error: 'faculty_not_found' });
+      return;
+    }
+
+    const q = String(req.query.q ?? '').trim();
+    const conditions = ['d.faculty_id = ?'];
+    const params: Array<string | number> = [facultyId];
+    if (!includeInactive) {
+      conditions.push(
+        "m.status = 'published' AND m.is_active = 1 AND COALESCE(m.verification_status, 'verified') = 'verified' AND d.status = 'published' AND d.is_active = 1 AND COALESCE(d.verification_status, 'verified') = 'verified'"
+      );
+      conditions.push(
+        "EXISTS (SELECT 1 FROM academic_programs ap WHERE ap.major_id = m.id AND ap.status = 'published' AND ap.is_active = 1 AND COALESCE(ap.verification_status, 'verified') = 'verified')"
+      );
+    }
+    if (degreeId && Number.isInteger(degreeId) && degreeId > 0) {
+      conditions.push(
+        `EXISTS (SELECT 1 FROM academic_programs ap WHERE ap.major_id = m.id AND ap.academic_degree_id = ? ${
+          includeInactive ? '' : "AND ap.status = 'published' AND ap.is_active = 1 AND COALESCE(ap.verification_status, 'verified') = 'verified'"
+        })`
+      );
+      params.push(degreeId);
+    }
+    if (q) {
+      const pattern = `%${escapeLikePattern(q.toLowerCase())}%`;
+      conditions.push("(LOWER(m.name_ar) LIKE ? ESCAPE '\\' OR LOWER(m.name_en) LIKE ? ESCAPE '\\')");
+      params.push(pattern, pattern);
+    }
+
+    const majors = db
+      .prepare(
+        `SELECT m.id, m.department_id, m.name_ar, m.name_en, m.slug,
+                COALESCE(m.verification_status, 'verified') AS verification_status,
+                m.source_name, m.source_url, m.verified_at,
+                m.is_active, m.status,
+                d.name_ar AS department_name_ar, d.name_en AS department_name_en, d.faculty_id
+         FROM majors m
+         JOIN departments d ON d.id = m.department_id
+         WHERE ${conditions.join(' AND ')}
+         ORDER BY m.id ASC`
+      )
+      .all(...params) as Array<Record<string, unknown>>;
+
+    const majorIds = majors.map((m) => Number(m.id));
+    const progMap = new Map<number, Array<Record<string, unknown>>>();
+    if (majorIds.length > 0) {
+      const ph = majorIds.map(() => '?').join(',');
+      const progRows = db
+        .prepare(
+          `SELECT ap.id, ap.university_id, ap.major_id, ap.academic_degree_id, ap.legacy_program_id,
+                  ap.total_credits, ap.study_years, ap.language,
+                  COALESCE(ap.verification_status, 'verified') AS verification_status, ap.verified_at,
+                  ap.is_active, ap.status,
+                  deg.code AS degree_code, deg.name_ar AS degree_name_ar, deg.name_en AS degree_name_en
+           FROM academic_programs ap
+           JOIN academic_degrees deg ON deg.id = ap.academic_degree_id
+           WHERE ap.major_id IN (${ph}) ${includeInactive ? '' : "AND ap.status = 'published' AND ap.is_active = 1 AND COALESCE(ap.verification_status, 'verified') = 'verified'"}
+           ORDER BY deg.sort_order ASC, ap.id ASC`
+        )
+        .all(...majorIds) as Array<Record<string, unknown>>;
+      for (const pr of progRows) {
+        const mid = Number(pr.major_id);
+        const list = progMap.get(mid) ?? [];
+        list.push(pr);
+        progMap.set(mid, list);
+      }
+    }
+
+    const data = majors.map((m) => ({
+      ...m,
+      programs: progMap.get(Number(m.id)) ?? [],
+    }));
 
     res.json({ data, faculty });
   });
@@ -248,7 +400,8 @@ export function createV1Router(): Router {
         `SELECT d.id, d.faculty_id, f.university_id, d.name_ar, d.name_en
          FROM departments d
          JOIN faculties f ON f.id = d.faculty_id
-         WHERE d.id = ?`
+         JOIN universities u ON u.id = f.university_id
+         WHERE d.id = ? ${includeInactive ? '' : "AND d.status = 'published' AND d.is_active = 1 AND COALESCE(d.verification_status, 'verified') = 'verified' AND f.status = 'published' AND f.is_active = 1 AND COALESCE(f.verification_status, 'verified') = 'verified' AND u.status = 'published' AND u.is_active = 1 AND COALESCE(u.verification_status, 'verified') = 'verified'"}`
       )
       .get(departmentId) as Record<string, unknown> | undefined;
     if (!department) {
@@ -260,12 +413,12 @@ export function createV1Router(): Router {
     const conditions = ['m.department_id = ?'];
     const params: Array<string | number> = [departmentId];
     if (!includeInactive) {
-      conditions.push("m.status = 'published' AND m.is_active = 1");
+      conditions.push("m.status = 'published' AND m.is_active = 1 AND COALESCE(m.verification_status, 'verified') = 'verified'");
     }
     if (degreeId && Number.isInteger(degreeId) && degreeId > 0) {
       conditions.push(
         `EXISTS (SELECT 1 FROM academic_programs ap WHERE ap.major_id = m.id AND ap.academic_degree_id = ? ${
-          includeInactive ? '' : "AND ap.status = 'published' AND ap.is_active = 1"
+          includeInactive ? '' : "AND ap.status = 'published' AND ap.is_active = 1 AND COALESCE(ap.verification_status, 'verified') = 'verified'"
         })`
       );
       params.push(degreeId);
@@ -278,7 +431,9 @@ export function createV1Router(): Router {
 
     const majors = db
       .prepare(
-        `SELECT m.id, m.department_id, m.name_ar, m.name_en, m.slug, m.is_active, m.status
+        `SELECT m.id, m.department_id, m.name_ar, m.name_en, m.slug,
+                COALESCE(m.verification_status, 'verified') AS verification_status, m.source_name, m.source_url, m.verified_at,
+                m.is_active, m.status
          FROM majors m
          WHERE ${conditions.join(' AND ')}
          ORDER BY m.id ASC`
@@ -292,11 +447,13 @@ export function createV1Router(): Router {
       const progRows = db
         .prepare(
           `SELECT ap.id, ap.university_id, ap.major_id, ap.academic_degree_id, ap.legacy_program_id,
-                  ap.total_credits, ap.study_years, ap.language, ap.is_active, ap.status,
+                  ap.total_credits, ap.study_years, ap.language,
+                  COALESCE(ap.verification_status, 'verified') AS verification_status, ap.verified_at,
+                  ap.is_active, ap.status,
                   deg.code AS degree_code, deg.name_ar AS degree_name_ar, deg.name_en AS degree_name_en
            FROM academic_programs ap
            JOIN academic_degrees deg ON deg.id = ap.academic_degree_id
-           WHERE ap.major_id IN (${ph}) ${includeInactive ? '' : "AND ap.status = 'published' AND ap.is_active = 1"}
+           WHERE ap.major_id IN (${ph}) ${includeInactive ? '' : "AND ap.status = 'published' AND ap.is_active = 1 AND COALESCE(ap.verification_status, 'verified') = 'verified'"}
            ORDER BY deg.sort_order ASC, ap.id ASC`
         )
         .all(...majorIds) as Array<Record<string, unknown>>;
@@ -325,13 +482,15 @@ export function createV1Router(): Router {
     const facultyId = req.query.facultyId ? Number(req.query.facultyId) : null;
     const departmentId = req.query.departmentId ? Number(req.query.departmentId) : null;
     const degreeId = req.query.degreeId ? Number(req.query.degreeId) : null;
-    const region = String(req.query.region ?? '').trim();
+    const region = String(req.query.region ?? '').trim().toLowerCase();
     const { page, perPage, offset } = parsePagination(req.query as Record<string, unknown>, 50, 200);
 
     const conditions: string[] = [];
     const params: Array<string | number> = [];
     if (!includeInactive) {
-      conditions.push("m.status = 'published' AND m.is_active = 1 AND d.is_active = 1 AND f.is_active = 1 AND u.is_active = 1");
+      conditions.push(
+        "m.status = 'published' AND m.is_active = 1 AND COALESCE(m.verification_status, 'verified') = 'verified' AND d.is_active = 1 AND COALESCE(d.verification_status, 'verified') = 'verified' AND f.is_active = 1 AND COALESCE(f.verification_status, 'verified') = 'verified' AND u.is_active = 1 AND COALESCE(u.verification_status, 'verified') = 'verified'"
+      );
     }
     if (universityId) {
       conditions.push('f.university_id = ?');
@@ -345,7 +504,7 @@ export function createV1Router(): Router {
       conditions.push('m.department_id = ?');
       params.push(departmentId);
     }
-    if (region === 'gaza' || region === 'west_bank' || region === 'national') {
+    if (region === 'gaza' || region === 'west_bank' || region === 'jerusalem' || region === 'national') {
       conditions.push('u.region = ?');
       params.push(region);
     }
@@ -377,7 +536,8 @@ export function createV1Router(): Router {
 
     const data = db
       .prepare(
-        `SELECT m.id, m.department_id, m.name_ar, m.name_en, m.slug, m.is_active, m.status,
+        `SELECT m.id, m.department_id, m.name_ar, m.name_en, m.slug,
+                COALESCE(m.verification_status, 'verified') AS verification_status, m.is_active, m.status,
                 d.name_ar AS department_name_ar, d.name_en AS department_name_en,
                 f.id AS faculty_id, f.name_ar AS faculty_name_ar, f.name_en AS faculty_name_en,
                 u.id AS university_id, u.name_ar AS university_name_ar, u.name_en AS university_name_en, u.region
@@ -421,14 +581,20 @@ export function createV1Router(): Router {
     const departmentId = req.query.departmentId ? Number(req.query.departmentId) : null;
     const majorId = req.query.majorId ? Number(req.query.majorId) : null;
     const degreeId = req.query.degreeId ? Number(req.query.degreeId) : null;
-    const region = String(req.query.region ?? '').trim();
+    const region = String(req.query.region ?? '').trim().toLowerCase();
+    const verificationStatus = String(req.query.verificationStatus ?? '').trim().toLowerCase();
     const { page, perPage, offset } = parsePagination(req.query as Record<string, unknown>, 50, 200);
 
     const conditions: string[] = [];
     const params: Array<string | number> = [];
 
     if (!includeInactive) {
-      conditions.push("ap.status = 'published' AND ap.is_active = 1 AND m.is_active = 1 AND d.is_active = 1 AND f.is_active = 1 AND u.is_active = 1");
+      conditions.push(
+        "ap.status = 'published' AND ap.is_active = 1 AND COALESCE(ap.verification_status, 'verified') = 'verified' AND m.is_active = 1 AND COALESCE(m.verification_status, 'verified') = 'verified' AND d.is_active = 1 AND f.is_active = 1 AND COALESCE(f.verification_status, 'verified') = 'verified' AND u.is_active = 1 AND COALESCE(u.verification_status, 'verified') = 'verified'"
+      );
+    } else if (verificationStatus === 'verified' || verificationStatus === 'pending_review' || verificationStatus === 'incomplete') {
+      conditions.push("COALESCE(ap.verification_status, 'verified') = ?");
+      params.push(verificationStatus);
     }
     if (universityId) {
       conditions.push('ap.university_id = ?');
@@ -450,7 +616,7 @@ export function createV1Router(): Router {
       conditions.push('ap.academic_degree_id = ?');
       params.push(degreeId);
     }
-    if (region === 'gaza' || region === 'west_bank' || region === 'national') {
+    if (region === 'gaza' || region === 'west_bank' || region === 'jerusalem' || region === 'national') {
       conditions.push('u.region = ?');
       params.push(region);
     }
@@ -480,7 +646,9 @@ export function createV1Router(): Router {
     const rows = db
       .prepare(
         `SELECT ap.id, ap.university_id, ap.major_id, ap.academic_degree_id, ap.legacy_program_id,
-                ap.total_credits, ap.study_years, ap.language, ap.is_active, ap.status, ap.created_at, ap.updated_at,
+                ap.total_credits, ap.study_years, ap.language,
+                COALESCE(ap.verification_status, 'verified') AS verification_status, ap.verified_at,
+                ap.is_active, ap.status, ap.created_at, ap.updated_at,
                 m.name_ar AS major_name_ar, m.name_en AS major_name_en,
                 d.id AS department_id, d.name_ar AS department_name_ar, d.name_en AS department_name_en,
                 f.id AS faculty_id, f.name_ar AS faculty_name_ar, f.name_en AS faculty_name_en,
@@ -512,13 +680,25 @@ export function createV1Router(): Router {
     const db = (req as AuthenticatedRequest).db;
     const overview = {
       universities: (db.prepare('SELECT COUNT(*) AS cnt FROM universities').get() as { cnt: number }).cnt,
+      verifiedUniversities: (
+        db.prepare("SELECT COUNT(*) AS cnt FROM universities WHERE is_active = 1 AND status = 'published' AND COALESCE(verification_status, 'verified') = 'verified'").get() as { cnt: number }
+      ).cnt,
+      unverifiedUniversities: (
+        db.prepare("SELECT COUNT(*) AS cnt FROM universities WHERE COALESCE(verification_status, 'verified') != 'verified'").get() as { cnt: number }
+      ).cnt,
       faculties: (db.prepare('SELECT COUNT(*) AS cnt FROM faculties').get() as { cnt: number }).cnt,
+      verifiedFaculties: (
+        db.prepare("SELECT COUNT(*) AS cnt FROM faculties WHERE is_active = 1 AND status = 'published' AND COALESCE(verification_status, 'verified') = 'verified'").get() as { cnt: number }
+      ).cnt,
       departments: (db.prepare('SELECT COUNT(*) AS cnt FROM departments').get() as { cnt: number }).cnt,
       majors: (db.prepare('SELECT COUNT(*) AS cnt FROM majors').get() as { cnt: number }).cnt,
+      verifiedMajors: (
+        db.prepare("SELECT COUNT(*) AS cnt FROM majors WHERE is_active = 1 AND status = 'published' AND COALESCE(verification_status, 'verified') = 'verified'").get() as { cnt: number }
+      ).cnt,
       academicDegrees: (db.prepare('SELECT COUNT(*) AS cnt FROM academic_degrees').get() as { cnt: number }).cnt,
       academicPrograms: (db.prepare('SELECT COUNT(*) AS cnt FROM academic_programs').get() as { cnt: number }).cnt,
       activeAcademicPrograms: (
-        db.prepare("SELECT COUNT(*) AS cnt FROM academic_programs WHERE is_active = 1 AND status = 'published'").get() as {
+        db.prepare("SELECT COUNT(*) AS cnt FROM academic_programs WHERE is_active = 1 AND status = 'published' AND COALESCE(verification_status, 'verified') = 'verified'").get() as {
           cnt: number;
         }
       ).cnt,
@@ -532,21 +712,177 @@ export function createV1Router(): Router {
     res.json({ data: overview });
   });
 
+  // Verification Audit & Incomplete/Pending Review Report (never exposed to students)
+  router.get('/admin/verification-report', requireAdmin, (req, res) => {
+    const db = (req as AuthenticatedRequest).db;
+    const regionBreakdown = db
+      .prepare(
+        `SELECT region,
+                COUNT(*) AS total,
+                SUM(CASE WHEN is_active = 1 AND status = 'published' AND COALESCE(verification_status, 'verified') = 'verified' THEN 1 ELSE 0 END) AS verified_count,
+                SUM(CASE WHEN COALESCE(verification_status, 'verified') != 'verified' THEN 1 ELSE 0 END) AS unverified_count
+         FROM universities
+         GROUP BY region
+         ORDER BY CASE region WHEN 'gaza' THEN 1 WHEN 'west_bank' THEN 2 WHEN 'jerusalem' THEN 3 ELSE 4 END`
+      )
+      .all();
+
+    const pendingUniversities = db
+      .prepare(
+        `SELECT id, name_ar, name_en, region, city, governorate_ar, governorate_en, institution_type,
+                official_website, source_url, source_note, COALESCE(verification_status, 'verified') AS verification_status,
+                is_active, status
+         FROM universities
+         WHERE COALESCE(verification_status, 'verified') != 'verified' OR is_active = 0 OR status != 'published'
+         ORDER BY id DESC`
+      )
+      .all();
+
+    const pendingFaculties = db
+      .prepare(
+        `SELECT f.id, f.university_id, f.name_ar, f.name_en,
+                COALESCE(f.verification_status, 'verified') AS verification_status,
+                f.source_url, f.is_active, f.status,
+                u.name_ar AS university_name_ar, u.name_en AS university_name_en
+         FROM faculties f
+         JOIN universities u ON u.id = f.university_id
+         WHERE COALESCE(f.verification_status, 'verified') != 'verified' OR f.is_active = 0 OR f.status != 'published'
+         ORDER BY f.id DESC`
+      )
+      .all();
+
+    const pendingMajors = db
+      .prepare(
+        `SELECT m.id, m.department_id, m.name_ar, m.name_en,
+                COALESCE(m.verification_status, 'verified') AS verification_status,
+                m.source_url, m.is_active, m.status,
+                d.name_ar AS department_name_ar, f.name_ar AS faculty_name_ar,
+                u.name_ar AS university_name_ar, u.name_en AS university_name_en
+         FROM majors m
+         JOIN departments d ON d.id = m.department_id
+         JOIN faculties f ON f.id = d.faculty_id
+         JOIN universities u ON u.id = f.university_id
+         WHERE COALESCE(m.verification_status, 'verified') != 'verified' OR m.is_active = 0 OR m.status != 'published'
+         ORDER BY m.id DESC`
+      )
+      .all();
+
+    res.json({
+      data: {
+        regionBreakdown,
+        pendingUniversities,
+        pendingFaculties,
+        pendingMajors,
+      },
+    });
+  });
+
+  // Quick Verify & Publish / Approve action for Admin Review Queue
+  router.post('/admin/verification/approve', requireAdmin, (req, res) => {
+    const authReq = req as AuthenticatedRequest;
+    const db = authReq.db;
+    const { entityType, entityId, verificationStatus, sourceUrl } = req.body ?? {};
+    const targetId = Number(entityId);
+    const cleanVer = normalizeVerificationStatus(verificationStatus, 'verified');
+    if (!Number.isInteger(targetId) || targetId <= 0) {
+      res.status(400).json({ error: 'missing_required_fields' });
+      return;
+    }
+    const cleanUrl = sourceUrl ? String(sourceUrl).trim().slice(0, 500) : null;
+    if (cleanUrl && !isSafeExternalUrl(cleanUrl)) {
+      res.status(400).json({ error: 'invalid_source_url' });
+      return;
+    }
+    const nowIso = new Date().toISOString();
+    const activeInt = cleanVer === 'verified' ? 1 : 0;
+    const pubStatus = cleanVer === 'verified' ? 'published' : 'draft';
+    const verAt = cleanVer === 'verified' ? nowIso : null;
+
+    if (entityType === 'university') {
+      const upd = db
+        .prepare(
+          `UPDATE universities
+           SET verification_status = ?, verified_at = ?, is_active = ?, status = ?,
+               source_url = COALESCE(?, source_url)
+           WHERE id = ?`
+        )
+        .run(cleanVer, verAt, activeInt, pubStatus, cleanUrl, targetId);
+      if (upd.changes === 0) {
+        res.status(404).json({ error: 'university_not_found' });
+        return;
+      }
+    } else if (entityType === 'faculty') {
+      const upd = db
+        .prepare(
+          `UPDATE faculties
+           SET verification_status = ?, verified_at = ?, is_active = ?, status = ?,
+               source_url = COALESCE(?, source_url), updated_at = ?
+           WHERE id = ?`
+        )
+        .run(cleanVer, verAt, activeInt, pubStatus, cleanUrl, nowIso, targetId);
+      if (upd.changes === 0) {
+        res.status(404).json({ error: 'faculty_not_found' });
+        return;
+      }
+    } else if (entityType === 'major') {
+      const upd = db
+        .prepare(
+          `UPDATE majors
+           SET verification_status = ?, verified_at = ?, is_active = ?, status = ?,
+               source_url = COALESCE(?, source_url), updated_at = ?
+           WHERE id = ?`
+        )
+        .run(cleanVer, verAt, activeInt, pubStatus, cleanUrl, nowIso, targetId);
+      if (upd.changes === 0) {
+        res.status(404).json({ error: 'major_not_found' });
+        return;
+      }
+    } else {
+      res.status(400).json({ error: 'missing_required_fields' });
+      return;
+    }
+
+    auditLog(db, authReq.authUser!.id, 'v1_entity_verification_updated', String(entityType), targetId, {
+      verificationStatus: cleanVer,
+    });
+    res.json({ ok: true, verification_status: cleanVer });
+  });
+
   // --- Universities ---
   router.post('/admin/universities', requireAdmin, (req, res) => {
     const authReq = req as AuthenticatedRequest;
     const db = authReq.db;
-    const { countryId, nameAr, nameEn, region, city, officialWebsite, sourceNote, isActive, status } = req.body ?? {};
+    const {
+      countryId,
+      nameAr,
+      nameEn,
+      region,
+      city,
+      governorateAr,
+      governorateEn,
+      institutionType,
+      officialWebsite,
+      sourceUrl,
+      sourceNote,
+      verificationStatus,
+      isActive,
+      status,
+    } = req.body ?? {};
     const cleanAr = String(nameAr ?? '').trim().slice(0, 200);
     const cleanEn = String(nameEn ?? '').trim().slice(0, 200);
-    const cleanRegion = region === 'gaza' || region === 'west_bank' || region === 'national' ? region : 'west_bank';
+    const cleanRegion = normalizeCatalogRegion(region, 'west_bank');
+    const cleanInstType = normalizeInstitutionType(institutionType, 'university');
+    const cleanVerStatus = normalizeVerificationStatus(verificationStatus, 'verified');
     const cleanCity = String(city ?? '').trim().slice(0, 120);
+    const cleanGovAr = String(governorateAr ?? '').trim().slice(0, 120);
+    const cleanGovEn = String(governorateEn ?? '').trim().slice(0, 120);
     const cleanUrl = officialWebsite ? String(officialWebsite).trim().slice(0, 500) : null;
+    const cleanSrcUrl = sourceUrl ? String(sourceUrl).trim().slice(0, 500) : cleanUrl;
     if (!cleanAr || !cleanEn) {
       res.status(400).json({ error: 'missing_required_fields' });
       return;
     }
-    if (cleanUrl && !isSafeExternalUrl(cleanUrl)) {
+    if ((cleanUrl && !isSafeExternalUrl(cleanUrl)) || (cleanSrcUrl && !isSafeExternalUrl(cleanSrcUrl))) {
       res.status(400).json({ error: 'invalid_source_url' });
       return;
     }
@@ -568,22 +904,26 @@ export function createV1Router(): Router {
       }
     }
 
-    const dup = db
-      .prepare('SELECT id FROM universities WHERE country_id = ? AND (LOWER(TRIM(name_ar)) = LOWER(?) OR LOWER(TRIM(name_en)) = LOWER(?))')
-      .get(resolvedCountryId, cleanAr, cleanEn);
-    if (dup) {
+    const existingUnis = db
+      .prepare('SELECT id, name_ar, name_en FROM universities WHERE country_id = ?')
+      .all(resolvedCountryId) as Array<{ id: number; name_ar: string; name_en: string }>;
+    if (hasNormalizedNameConflict(existingUnis, cleanAr, cleanEn)) {
       res.status(409).json({ error: 'duplicate_catalog_entry' });
       return;
     }
 
-    const cleanStatus = status === 'draft' || status === 'archived' ? status : 'published';
-    const activeInt = isActive === false || isActive === 0 ? 0 : 1;
+    const cleanStatus = status === 'draft' || status === 'archived' ? status : cleanVerStatus === 'verified' ? 'published' : 'draft';
+    const activeInt = isActive === false || isActive === 0 ? 0 : cleanVerStatus === 'verified' ? 1 : 0;
     const slug = slugifyCatalogName(cleanEn);
+    const verifiedAt = cleanVerStatus === 'verified' ? new Date().toISOString() : null;
 
     const ins = db
       .prepare(
-        `INSERT INTO universities (country_id, name_ar, name_en, slug, region, city, official_website, source_note, is_active, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO universities (
+           country_id, name_ar, name_en, slug, region, city, governorate_ar, governorate_en,
+           institution_type, official_website, source_url, source_note, verification_status, verified_at, is_active, status
+         )
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         resolvedCountryId,
@@ -592,13 +932,24 @@ export function createV1Router(): Router {
         slug,
         cleanRegion,
         cleanCity,
+        cleanGovAr,
+        cleanGovEn,
+        cleanInstType,
         cleanUrl,
+        cleanSrcUrl,
         sourceNote ? String(sourceNote).trim().slice(0, 255) : null,
+        cleanVerStatus,
+        verifiedAt,
         activeInt,
         cleanStatus
       );
     const id = Number(ins.lastInsertRowid);
-    auditLog(db, authReq.authUser!.id, 'v1_university_created', 'university', id, { nameAr: cleanAr, nameEn: cleanEn, region: cleanRegion });
+    auditLog(db, authReq.authUser!.id, 'v1_university_created', 'university', id, {
+      nameAr: cleanAr,
+      nameEn: cleanEn,
+      region: cleanRegion,
+      verificationStatus: cleanVerStatus,
+    });
     res.status(201).json({ id });
   });
 
@@ -618,28 +969,79 @@ export function createV1Router(): Router {
     const b = req.body ?? {};
     const nameAr = b.nameAr !== undefined ? String(b.nameAr).trim().slice(0, 200) : String(existing.name_ar);
     const nameEn = b.nameEn !== undefined ? String(b.nameEn).trim().slice(0, 200) : String(existing.name_en);
-    const region =
-      b.region === 'gaza' || b.region === 'west_bank' || b.region === 'national'
-        ? b.region
-        : String(existing.region ?? 'west_bank');
+    if (!nameAr || !nameEn) {
+      res.status(400).json({ error: 'missing_required_fields' });
+      return;
+    }
+    const siblingUnis = db
+      .prepare('SELECT id, name_ar, name_en FROM universities WHERE country_id = ?')
+      .all(Number(existing.country_id)) as Array<{ id: number; name_ar: string; name_en: string }>;
+    if (hasNormalizedNameConflict(siblingUnis, nameAr, nameEn, id)) {
+      res.status(409).json({ error: 'duplicate_catalog_entry' });
+      return;
+    }
+
+    const region = b.region !== undefined ? normalizeCatalogRegion(b.region, normalizeCatalogRegion(existing.region)) : normalizeCatalogRegion(existing.region);
+    const institutionType = b.institutionType !== undefined ? normalizeInstitutionType(b.institutionType) : normalizeInstitutionType(existing.institution_type);
     const city = b.city !== undefined ? String(b.city).trim().slice(0, 120) : String(existing.city ?? '');
+    const governorateAr = b.governorateAr !== undefined ? String(b.governorateAr).trim().slice(0, 120) : String(existing.governorate_ar ?? '');
+    const governorateEn = b.governorateEn !== undefined ? String(b.governorateEn).trim().slice(0, 120) : String(existing.governorate_en ?? '');
     const officialWebsite =
       b.officialWebsite !== undefined
         ? b.officialWebsite
           ? String(b.officialWebsite).trim().slice(0, 500)
           : null
         : (existing.official_website as string | null);
-    if (officialWebsite && !isSafeExternalUrl(officialWebsite)) {
+    const sourceUrl =
+      b.sourceUrl !== undefined
+        ? b.sourceUrl
+          ? String(b.sourceUrl).trim().slice(0, 500)
+          : null
+        : (existing.source_url as string | null);
+    if ((officialWebsite && !isSafeExternalUrl(officialWebsite)) || (sourceUrl && !isSafeExternalUrl(sourceUrl))) {
       res.status(400).json({ error: 'invalid_source_url' });
       return;
     }
+    const verificationStatus =
+      b.verificationStatus !== undefined
+        ? normalizeVerificationStatus(b.verificationStatus)
+        : normalizeVerificationStatus(existing.verification_status);
     const isActive = b.isActive !== undefined ? (b.isActive ? 1 : 0) : Number(existing.is_active ?? 1);
     const status = b.status === 'draft' || b.status === 'published' || b.status === 'archived' ? b.status : String(existing.status);
+    const verifiedAt =
+      verificationStatus === 'verified'
+        ? (existing.verified_at as string | null) ?? new Date().toISOString()
+        : (existing.verified_at as string | null);
 
     db.prepare(
-      `UPDATE universities SET name_ar = ?, name_en = ?, region = ?, city = ?, official_website = ?, is_active = ?, status = ? WHERE id = ?`
-    ).run(nameAr, nameEn, region, city, officialWebsite, isActive, status, id);
-    auditLog(db, authReq.authUser!.id, 'v1_university_updated', 'university', id, { nameEn, region, isActive, status });
+      `UPDATE universities
+       SET name_ar = ?, name_en = ?, region = ?, city = ?, governorate_ar = ?, governorate_en = ?,
+           institution_type = ?, official_website = ?, source_url = ?, verification_status = ?, verified_at = ?,
+           is_active = ?, status = ?
+       WHERE id = ?`
+    ).run(
+      nameAr,
+      nameEn,
+      region,
+      city,
+      governorateAr,
+      governorateEn,
+      institutionType,
+      officialWebsite,
+      sourceUrl,
+      verificationStatus,
+      verifiedAt,
+      isActive,
+      status,
+      id
+    );
+    auditLog(db, authReq.authUser!.id, 'v1_university_updated', 'university', id, {
+      nameEn,
+      region,
+      verificationStatus,
+      isActive,
+      status,
+    });
     res.json({ ok: true });
   });
 
@@ -702,7 +1104,7 @@ export function createV1Router(): Router {
   router.post('/admin/faculties', requireAdmin, (req, res) => {
     const authReq = req as AuthenticatedRequest;
     const db = authReq.db;
-    const { universityId, nameAr, nameEn, isActive, status } = req.body ?? {};
+    const { universityId, nameAr, nameEn, verificationStatus, sourceName, sourceUrl, isActive, status } = req.body ?? {};
     const uniId = Number(universityId);
     const cleanAr = String(nameAr ?? '').trim().slice(0, 200);
     const cleanEn = String(nameEn ?? '').trim().slice(0, 200);
@@ -710,21 +1112,27 @@ export function createV1Router(): Router {
       res.status(400).json({ error: 'missing_required_fields' });
       return;
     }
+    const cleanSrcUrl = sourceUrl ? String(sourceUrl).trim().slice(0, 500) : null;
+    if (cleanSrcUrl && !isSafeExternalUrl(cleanSrcUrl)) {
+      res.status(400).json({ error: 'invalid_source_url' });
+      return;
+    }
     if (!db.prepare('SELECT id FROM universities WHERE id = ?').get(uniId)) {
       res.status(400).json({ error: 'invalid_university' });
       return;
     }
-    const dup = db
-      .prepare('SELECT id FROM faculties WHERE university_id = ? AND (LOWER(TRIM(name_ar)) = LOWER(?) OR LOWER(TRIM(name_en)) = LOWER(?))')
-      .get(uniId, cleanAr, cleanEn);
-    if (dup) {
+    const existingFacs = db
+      .prepare('SELECT id, name_ar, name_en FROM faculties WHERE university_id = ?')
+      .all(uniId) as Array<{ id: number; name_ar: string; name_en: string }>;
+    if (hasNormalizedNameConflict(existingFacs, cleanAr, cleanEn)) {
       res.status(409).json({ error: 'duplicate_catalog_entry' });
       return;
     }
 
     const nowIso = new Date().toISOString();
-    const cleanStatus = status === 'draft' || status === 'archived' ? status : 'published';
-    const activeInt = isActive === false || isActive === 0 ? 0 : 1;
+    const cleanVerStatus = normalizeVerificationStatus(verificationStatus, 'verified');
+    const cleanStatus = status === 'draft' || status === 'archived' ? status : cleanVerStatus === 'verified' ? 'published' : 'draft';
+    const activeInt = isActive === false || isActive === 0 ? 0 : cleanVerStatus === 'verified' ? 1 : 0;
 
     const id = runInTransaction(db, () => {
       let col = db
@@ -738,12 +1146,33 @@ export function createV1Router(): Router {
       }
       const fIns = db
         .prepare(
-          `INSERT INTO faculties (university_id, legacy_college_id, name_ar, name_en, slug, is_active, status, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          `INSERT INTO faculties (
+             university_id, legacy_college_id, name_ar, name_en, slug,
+             verification_status, source_name, source_url, verified_at, is_active, status, created_at, updated_at
+           )
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
-        .run(uniId, col.id, cleanAr, cleanEn, slugifyCatalogName(cleanEn), activeInt, cleanStatus, nowIso, nowIso);
+        .run(
+          uniId,
+          col.id,
+          cleanAr,
+          cleanEn,
+          slugifyCatalogName(cleanEn),
+          cleanVerStatus,
+          sourceName ? String(sourceName).trim().slice(0, 200) : null,
+          cleanSrcUrl,
+          cleanVerStatus === 'verified' ? nowIso : null,
+          activeInt,
+          cleanStatus,
+          nowIso,
+          nowIso
+        );
       const fid = Number(fIns.lastInsertRowid);
-      auditLog(db, authReq.authUser!.id, 'v1_faculty_created', 'faculty', fid, { universityId: uniId, nameEn: cleanEn });
+      auditLog(db, authReq.authUser!.id, 'v1_faculty_created', 'faculty', fid, {
+        universityId: uniId,
+        nameEn: cleanEn,
+        verificationStatus: cleanVerStatus,
+      });
       return fid;
     });
     res.status(201).json({ id });
@@ -765,28 +1194,64 @@ export function createV1Router(): Router {
     const b = req.body ?? {};
     const nameAr = b.nameAr !== undefined ? String(b.nameAr).trim().slice(0, 200) : String(existing.name_ar);
     const nameEn = b.nameEn !== undefined ? String(b.nameEn).trim().slice(0, 200) : String(existing.name_en);
+    if (!nameAr || !nameEn) {
+      res.status(400).json({ error: 'missing_required_fields' });
+      return;
+    }
+    const siblingFacs = db
+      .prepare('SELECT id, name_ar, name_en FROM faculties WHERE university_id = ?')
+      .all(Number(existing.university_id)) as Array<{ id: number; name_ar: string; name_en: string }>;
+    if (hasNormalizedNameConflict(siblingFacs, nameAr, nameEn, id)) {
+      res.status(409).json({ error: 'duplicate_catalog_entry' });
+      return;
+    }
+    const sourceUrl =
+      b.sourceUrl !== undefined
+        ? b.sourceUrl
+          ? String(b.sourceUrl).trim().slice(0, 500)
+          : null
+        : (existing.source_url as string | null);
+    if (sourceUrl && !isSafeExternalUrl(sourceUrl)) {
+      res.status(400).json({ error: 'invalid_source_url' });
+      return;
+    }
+    const sourceName =
+      b.sourceName !== undefined
+        ? b.sourceName
+          ? String(b.sourceName).trim().slice(0, 200)
+          : null
+        : (existing.source_name as string | null);
+    const verificationStatus =
+      b.verificationStatus !== undefined
+        ? normalizeVerificationStatus(b.verificationStatus)
+        : normalizeVerificationStatus(existing.verification_status);
     const isActive = b.isActive !== undefined ? (b.isActive ? 1 : 0) : Number(existing.is_active ?? 1);
     const status = b.status === 'draft' || b.status === 'published' || b.status === 'archived' ? b.status : String(existing.status);
     const nowIso = new Date().toISOString();
+    const verifiedAt =
+      verificationStatus === 'verified' ? (existing.verified_at as string | null) ?? nowIso : (existing.verified_at as string | null);
 
     runInTransaction(db, () => {
-      db.prepare('UPDATE faculties SET name_ar = ?, name_en = ?, is_active = ?, status = ?, updated_at = ? WHERE id = ?').run(
-        nameAr,
-        nameEn,
-        isActive,
-        status,
-        nowIso,
-        id
-      );
+      db.prepare(
+        `UPDATE faculties
+         SET name_ar = ?, name_en = ?, verification_status = ?, source_name = ?, source_url = ?, verified_at = ?,
+             is_active = ?, status = ?, updated_at = ?
+         WHERE id = ?`
+      ).run(nameAr, nameEn, verificationStatus, sourceName, sourceUrl, verifiedAt, isActive, status, nowIso, id);
       if (existing.legacy_college_id) {
         db.prepare('UPDATE colleges SET name_ar = ?, name_en = ?, status = ? WHERE id = ?').run(
           nameAr,
           nameEn,
-          status,
+          isActive && status === 'published' ? 'published' : 'draft',
           Number(existing.legacy_college_id)
         );
       }
-      auditLog(db, authReq.authUser!.id, 'v1_faculty_updated', 'faculty', id, { nameEn, isActive, status });
+      auditLog(db, authReq.authUser!.id, 'v1_faculty_updated', 'faculty', id, {
+        nameEn,
+        verificationStatus,
+        isActive,
+        status,
+      });
     });
     res.json({ ok: true });
   });
@@ -847,10 +1312,10 @@ export function createV1Router(): Router {
       res.status(400).json({ error: 'invalid_faculty' });
       return;
     }
-    const dup = db
-      .prepare('SELECT id FROM departments WHERE faculty_id = ? AND (LOWER(TRIM(name_ar)) = LOWER(?) OR LOWER(TRIM(name_en)) = LOWER(?))')
-      .get(facId, cleanAr, cleanEn);
-    if (dup) {
+    const existingDepts = db
+      .prepare('SELECT id, name_ar, name_en FROM departments WHERE faculty_id = ?')
+      .all(facId) as Array<{ id: number; name_ar: string; name_en: string }>;
+    if (hasNormalizedNameConflict(existingDepts, cleanAr, cleanEn)) {
       res.status(409).json({ error: 'duplicate_catalog_entry' });
       return;
     }
@@ -858,14 +1323,15 @@ export function createV1Router(): Router {
     const nowIso = new Date().toISOString();
     const ins = db
       .prepare(
-        `INSERT INTO departments (faculty_id, name_ar, name_en, slug, is_active, status, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO departments (faculty_id, name_ar, name_en, slug, verification_status, verified_at, is_active, status, created_at, updated_at)
+         VALUES (?, ?, ?, ?, 'verified', ?, ?, ?, ?, ?)`
       )
       .run(
         facId,
         cleanAr,
         cleanEn,
         slugifyCatalogName(cleanEn),
+        nowIso,
         isActive === false || isActive === 0 ? 0 : 1,
         status === 'draft' || status === 'archived' ? status : 'published',
         nowIso,
@@ -892,17 +1358,27 @@ export function createV1Router(): Router {
     const b = req.body ?? {};
     const nameAr = b.nameAr !== undefined ? String(b.nameAr).trim().slice(0, 200) : String(existing.name_ar);
     const nameEn = b.nameEn !== undefined ? String(b.nameEn).trim().slice(0, 200) : String(existing.name_en);
+    if (!nameAr || !nameEn) {
+      res.status(400).json({ error: 'missing_required_fields' });
+      return;
+    }
+    const siblingDepts = db
+      .prepare('SELECT id, name_ar, name_en FROM departments WHERE faculty_id = ?')
+      .all(Number(existing.faculty_id)) as Array<{ id: number; name_ar: string; name_en: string }>;
+    if (hasNormalizedNameConflict(siblingDepts, nameAr, nameEn, id)) {
+      res.status(409).json({ error: 'duplicate_catalog_entry' });
+      return;
+    }
     const isActive = b.isActive !== undefined ? (b.isActive ? 1 : 0) : Number(existing.is_active ?? 1);
     const status = b.status === 'draft' || b.status === 'published' || b.status === 'archived' ? b.status : String(existing.status);
-    db.prepare('UPDATE departments SET name_ar = ?, name_en = ?, is_active = ?, status = ?, updated_at = ? WHERE id = ?').run(
-      nameAr,
-      nameEn,
-      isActive,
-      status,
-      new Date().toISOString(),
-      id
-    );
-    auditLog(db, authReq.authUser!.id, 'v1_department_updated', 'department', id, { nameEn, isActive });
+    const verificationStatus =
+      b.verificationStatus !== undefined
+        ? normalizeVerificationStatus(b.verificationStatus)
+        : normalizeVerificationStatus(existing.verification_status);
+    db.prepare(
+      'UPDATE departments SET name_ar = ?, name_en = ?, verification_status = ?, is_active = ?, status = ?, updated_at = ? WHERE id = ?'
+    ).run(nameAr, nameEn, verificationStatus, isActive, status, new Date().toISOString(), id);
+    auditLog(db, authReq.authUser!.id, 'v1_department_updated', 'department', id, { nameEn, isActive, verificationStatus });
     res.json({ ok: true });
   });
 
@@ -935,12 +1411,17 @@ export function createV1Router(): Router {
   router.post('/admin/majors', requireAdmin, (req, res) => {
     const authReq = req as AuthenticatedRequest;
     const db = authReq.db;
-    const { departmentId, nameAr, nameEn, isActive, status } = req.body ?? {};
+    const { departmentId, nameAr, nameEn, verificationStatus, sourceName, sourceUrl, isActive, status } = req.body ?? {};
     const deptId = Number(departmentId);
     const cleanAr = String(nameAr ?? '').trim().slice(0, 200);
     const cleanEn = String(nameEn ?? '').trim().slice(0, 200);
     if (!Number.isInteger(deptId) || deptId <= 0 || !cleanAr || !cleanEn) {
       res.status(400).json({ error: 'missing_required_fields' });
+      return;
+    }
+    const cleanSrcUrl = sourceUrl ? String(sourceUrl).trim().slice(0, 500) : null;
+    if (cleanSrcUrl && !isSafeExternalUrl(cleanSrcUrl)) {
+      res.status(400).json({ error: 'invalid_source_url' });
       return;
     }
     if (!db.prepare('SELECT id FROM departments WHERE id = ?').get(deptId)) {
@@ -951,31 +1432,44 @@ export function createV1Router(): Router {
     const existingMajors = db
       .prepare('SELECT id, name_ar, name_en FROM majors WHERE department_id = ?')
       .all(deptId) as Array<{ id: number; name_ar: string; name_en: string }>;
-    const normAr = normalizeAcademicName(cleanAr);
-    const normEn = normalizeAcademicName(cleanEn);
-    if (existingMajors.some((m) => normalizeAcademicName(m.name_ar) === normAr || normalizeAcademicName(m.name_en) === normEn)) {
+    if (hasNormalizedNameConflict(existingMajors, cleanAr, cleanEn)) {
       res.status(409).json({ error: 'duplicate_major_entry' });
       return;
     }
 
     const nowIso = new Date().toISOString();
+    const cleanVerStatus = normalizeVerificationStatus(verificationStatus, 'verified');
+    const cleanStatus = status === 'draft' || status === 'archived' ? status : cleanVerStatus === 'verified' ? 'published' : 'draft';
+    const activeInt = isActive === false || isActive === 0 ? 0 : cleanVerStatus === 'verified' ? 1 : 0;
+
     const ins = db
       .prepare(
-        `INSERT INTO majors (department_id, name_ar, name_en, slug, is_active, status, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO majors (
+           department_id, name_ar, name_en, slug,
+           verification_status, source_name, source_url, verified_at, is_active, status, created_at, updated_at
+         )
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         deptId,
         cleanAr,
         cleanEn,
         slugifyCatalogName(cleanEn),
-        isActive === false || isActive === 0 ? 0 : 1,
-        status === 'draft' || status === 'archived' ? status : 'published',
+        cleanVerStatus,
+        sourceName ? String(sourceName).trim().slice(0, 200) : null,
+        cleanSrcUrl,
+        cleanVerStatus === 'verified' ? nowIso : null,
+        activeInt,
+        cleanStatus,
         nowIso,
         nowIso
       );
     const id = Number(ins.lastInsertRowid);
-    auditLog(db, authReq.authUser!.id, 'v1_major_created', 'major', id, { departmentId: deptId, nameEn: cleanEn });
+    auditLog(db, authReq.authUser!.id, 'v1_major_created', 'major', id, {
+      departmentId: deptId,
+      nameEn: cleanEn,
+      verificationStatus: cleanVerStatus,
+    });
     res.status(201).json({ id });
   });
 
@@ -995,17 +1489,56 @@ export function createV1Router(): Router {
     const b = req.body ?? {};
     const nameAr = b.nameAr !== undefined ? String(b.nameAr).trim().slice(0, 200) : String(existing.name_ar);
     const nameEn = b.nameEn !== undefined ? String(b.nameEn).trim().slice(0, 200) : String(existing.name_en);
+    if (!nameAr || !nameEn) {
+      res.status(400).json({ error: 'missing_required_fields' });
+      return;
+    }
+    const siblingMajors = db
+      .prepare('SELECT id, name_ar, name_en FROM majors WHERE department_id = ?')
+      .all(Number(existing.department_id)) as Array<{ id: number; name_ar: string; name_en: string }>;
+    if (hasNormalizedNameConflict(siblingMajors, nameAr, nameEn, id)) {
+      res.status(409).json({ error: 'duplicate_major_entry' });
+      return;
+    }
+    const sourceUrl =
+      b.sourceUrl !== undefined
+        ? b.sourceUrl
+          ? String(b.sourceUrl).trim().slice(0, 500)
+          : null
+        : (existing.source_url as string | null);
+    if (sourceUrl && !isSafeExternalUrl(sourceUrl)) {
+      res.status(400).json({ error: 'invalid_source_url' });
+      return;
+    }
+    const sourceName =
+      b.sourceName !== undefined
+        ? b.sourceName
+          ? String(b.sourceName).trim().slice(0, 200)
+          : null
+        : (existing.source_name as string | null);
+    const verificationStatus =
+      b.verificationStatus !== undefined
+        ? normalizeVerificationStatus(b.verificationStatus)
+        : normalizeVerificationStatus(existing.verification_status);
     const isActive = b.isActive !== undefined ? (b.isActive ? 1 : 0) : Number(existing.is_active ?? 1);
     const status = b.status === 'draft' || b.status === 'published' || b.status === 'archived' ? b.status : String(existing.status);
-    db.prepare('UPDATE majors SET name_ar = ?, name_en = ?, is_active = ?, status = ?, updated_at = ? WHERE id = ?').run(
-      nameAr,
-      nameEn,
-      isActive,
-      status,
-      new Date().toISOString(),
-      id
-    );
-    auditLog(db, authReq.authUser!.id, 'v1_major_updated', 'major', id, { nameEn, isActive });
+    const nowIso = new Date().toISOString();
+    const verifiedAt =
+      verificationStatus === 'verified' ? (existing.verified_at as string | null) ?? nowIso : (existing.verified_at as string | null);
+
+    runInTransaction(db, () => {
+      db.prepare(
+        `UPDATE majors
+         SET name_ar = ?, name_en = ?, verification_status = ?, source_name = ?, source_url = ?, verified_at = ?,
+             is_active = ?, status = ?, updated_at = ?
+         WHERE id = ?`
+      ).run(nameAr, nameEn, verificationStatus, sourceName, sourceUrl, verifiedAt, isActive, status, nowIso, id);
+      db.prepare(
+        `UPDATE programs SET name_ar = ?, name_en = ?
+         WHERE id IN (SELECT legacy_program_id FROM academic_programs WHERE major_id = ? AND legacy_program_id IS NOT NULL)`
+      ).run(nameAr, nameEn, id);
+      auditLog(db, authReq.authUser!.id, 'v1_major_updated', 'major', id, { nameEn, verificationStatus, isActive });
+    });
     res.json({ ok: true });
   });
 
@@ -1140,9 +1673,11 @@ export function createV1Router(): Router {
       return;
     }
 
-    const cleanStatus = status === 'draft' || status === 'archived' ? status : 'published';
-    const activeInt = isActive === false || isActive === 0 ? 0 : 1;
+    const cleanVerStatus = normalizeVerificationStatus(req.body?.verificationStatus, 'verified');
+    const cleanStatus = status === 'draft' || status === 'archived' ? status : cleanVerStatus === 'verified' ? 'published' : 'draft';
+    const activeInt = isActive === false || isActive === 0 ? 0 : cleanVerStatus === 'verified' ? 1 : 0;
     const nowIso = new Date().toISOString();
+    const verifiedAt = cleanVerStatus === 'verified' ? nowIso : null;
 
     const id = runInTransaction(db, () => {
       let legacyProgId: number | null = null;
@@ -1156,8 +1691,9 @@ export function createV1Router(): Router {
       const ins = db
         .prepare(
           `INSERT INTO academic_programs
-           (university_id, major_id, academic_degree_id, legacy_program_id, total_credits, study_years, language, is_active, status, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           (university_id, major_id, academic_degree_id, legacy_program_id, total_credits, study_years, language,
+            verification_status, verified_at, is_active, status, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           uniId,
@@ -1167,6 +1703,8 @@ export function createV1Router(): Router {
           totalCredits ? Number(totalCredits) : null,
           studyYears ? Number(studyYears) : null,
           language === 'en' || language === 'bilingual' ? language : 'ar',
+          cleanVerStatus,
+          verifiedAt,
           activeInt,
           cleanStatus,
           nowIso,
@@ -1186,11 +1724,64 @@ export function createV1Router(): Router {
         universityId: uniId,
         majorId: majId,
         academicDegreeId: degId,
+        verificationStatus: cleanVerStatus,
       });
       return progId;
     });
 
     res.status(201).json({ id });
+  });
+
+  router.patch('/admin/academic-programs/:id', requireAdmin, (req, res) => {
+    const authReq = req as AuthenticatedRequest;
+    const db = authReq.db;
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ error: 'academic_program_not_found' });
+      return;
+    }
+    const existing = db.prepare('SELECT * FROM academic_programs WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+    if (!existing) {
+      res.status(404).json({ error: 'academic_program_not_found' });
+      return;
+    }
+    const b = req.body ?? {};
+    const totalCredits = b.totalCredits !== undefined ? (b.totalCredits ? Number(b.totalCredits) : null) : (existing.total_credits as number | null);
+    const studyYears = b.studyYears !== undefined ? (b.studyYears ? Number(b.studyYears) : null) : (existing.study_years as number | null);
+    const language =
+      b.language === 'ar' || b.language === 'en' || b.language === 'bilingual'
+        ? b.language
+        : String(existing.language ?? 'ar');
+    const verificationStatus =
+      b.verificationStatus !== undefined
+        ? normalizeVerificationStatus(b.verificationStatus)
+        : normalizeVerificationStatus(existing.verification_status);
+    const isActive = b.isActive !== undefined ? (b.isActive ? 1 : 0) : Number(existing.is_active ?? 1);
+    const status = b.status === 'draft' || b.status === 'published' || b.status === 'archived' ? b.status : String(existing.status);
+    const nowIso = new Date().toISOString();
+    const verifiedAt =
+      verificationStatus === 'verified' ? (existing.verified_at as string | null) ?? nowIso : (existing.verified_at as string | null);
+
+    runInTransaction(db, () => {
+      db.prepare(
+        `UPDATE academic_programs
+         SET total_credits = ?, study_years = ?, language = ?, verification_status = ?, verified_at = ?,
+             is_active = ?, status = ?, updated_at = ?
+         WHERE id = ?`
+      ).run(totalCredits, studyYears, language, verificationStatus, verifiedAt, isActive, status, nowIso, id);
+      if (existing.legacy_program_id) {
+        db.prepare('UPDATE programs SET status = ? WHERE id = ?').run(
+          isActive && status === 'published' && verificationStatus === 'verified' ? 'published' : 'draft',
+          Number(existing.legacy_program_id)
+        );
+      }
+      auditLog(db, authReq.authUser!.id, 'v1_academic_program_updated', 'academic_program', id, {
+        verificationStatus,
+        isActive,
+        status,
+      });
+    });
+    res.json({ ok: true });
   });
 
   router.patch('/admin/academic-programs/:id/toggle', requireAdmin, (req, res) => {

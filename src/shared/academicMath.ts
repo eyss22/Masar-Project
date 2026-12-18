@@ -1165,3 +1165,107 @@ export function buildCurrentTermCreditDistribution(params: {
     loadBand,
   };
 }
+
+export type LibrarySortOption = 'relevant' | 'newest' | 'popular' | 'title_asc';
+
+export interface LibrarySortableResource {
+  id: number;
+  title_ar: string;
+  title_en: string;
+  is_relevant?: number | boolean;
+  view_count?: number;
+  download_count?: number;
+  created_at?: string | null;
+}
+
+export function sortLibraryBooks<T extends LibrarySortableResource>(
+  items: T[],
+  sortBy: LibrarySortOption = 'relevant',
+  locale: 'ar' | 'en' = 'ar'
+): T[] {
+  const copy = [...items];
+  const engagement = (item: T) => (item.view_count ?? 0) + (item.download_count ?? 0) * 2;
+  const relevantScore = (item: T) => (Number(item.is_relevant) ? 1 : 0);
+
+  if (sortBy === 'newest') {
+    return copy.sort((a, b) => {
+      const timeA = a.created_at ? Date.parse(a.created_at) : 0;
+      const timeB = b.created_at ? Date.parse(b.created_at) : 0;
+      if (!Number.isNaN(timeA) && !Number.isNaN(timeB) && timeB !== timeA) {
+        return timeB - timeA;
+      }
+      return b.id - a.id;
+    });
+  }
+
+  if (sortBy === 'popular') {
+    return copy.sort(
+      (a, b) =>
+        engagement(b) - engagement(a) ||
+        relevantScore(b) - relevantScore(a) ||
+        b.id - a.id
+    );
+  }
+
+  if (sortBy === 'title_asc') {
+    return copy.sort((a, b) => {
+      const titleA = (locale === 'ar' ? a.title_ar : a.title_en) || a.title_en || a.title_ar;
+      const titleB = (locale === 'ar' ? b.title_ar : b.title_en) || b.title_en || b.title_ar;
+      return titleA.localeCompare(titleB, locale === 'ar' ? 'ar' : 'en') || a.id - b.id;
+    });
+  }
+
+  return copy.sort(
+    (a, b) =>
+      relevantScore(b) - relevantScore(a) ||
+      engagement(b) - engagement(a) ||
+      b.id - a.id
+  );
+}
+
+export interface CourseTopicProgressSummary {
+  courseId: number;
+  totalTopics: number;
+  completedTopics: number;
+  progressPercent: number;
+}
+
+export function summarizeCourseLibraryProgress(
+  courseIds: number[],
+  topics: Array<{ course_id: number; completed: number | boolean }>
+): {
+  byCourse: Record<number, CourseTopicProgressSummary>;
+  totalTopics: number;
+  completedTopics: number;
+  overallPercent: number;
+} {
+  const byCourse: Record<number, CourseTopicProgressSummary> = {};
+  for (const cid of courseIds) {
+    byCourse[cid] = { courseId: cid, totalTopics: 0, completedTopics: 0, progressPercent: 0 };
+  }
+
+  let totalTopics = 0;
+  let completedTopics = 0;
+
+  for (const t of topics) {
+    const bucket = byCourse[t.course_id];
+    const done = Number(t.completed) === 1;
+    totalTopics += 1;
+    if (done) completedTopics += 1;
+    if (bucket) {
+      bucket.totalTopics += 1;
+      if (done) bucket.completedTopics += 1;
+    }
+  }
+
+  for (const summary of Object.values(byCourse)) {
+    summary.progressPercent =
+      summary.totalTopics > 0
+        ? Math.round((summary.completedTopics / summary.totalTopics) * 100)
+        : 0;
+  }
+
+  const overallPercent = totalTopics > 0 ? Math.round((completedTopics / totalTopics) * 100) : 0;
+  return { byCourse, totalTopics, completedTopics, overallPercent };
+}
+
