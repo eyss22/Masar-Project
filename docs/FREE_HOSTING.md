@@ -23,12 +23,21 @@
 
 ---
 
-## الخيار الثاني: Koyeb أو Fly.io أو Railway (باستخدام Docker أو Node)
-المشروع يحتوي على `Dockerfile` جاهز يعمل على `node:22-alpine`:
+## الخيار الثاني: Docker Compose / Koyeb / Fly.io / Railway
+المشروع يحتوي على `Dockerfile` و`docker-compose.yml` جاهزين للتشغيل الفوري على `node:22-alpine`:
+- **التشغيل بأمر واحد محليًا أو على أي خادم سحابي (VPS):**
+  ```bash
+  docker compose up -d --build
+  ```
 - **المنفذ (Port):** `3000` (أو متغير `PORT` الذي تمرّره الاستضافة تلقائيًا).
 - **أمر البناء:** `npm install && npm run build`
 - **أمر التشغيل:** `npm start` (`node server.ts`).
-- **التخزين الدائم (اختياري):** عيّن `MASAR_STORAGE_DIR=/data` عند ربط Volume لحفظ قاعدة البيانات وملفات الكتب المرفوعة.
+- **التخزين الدائم:** يربط `docker-compose.yml` مجلد `/data` تلقائيًا عبر `masar_data:/data` (`MASAR_STORAGE_DIR=/data`) لحفظ قاعدة البيانات وملفات الكتب المرفوعة.
+- **نقاط فحص وانتشار API المفتوحة:**
+  - فحص الحالة: `/api/health`
+  - مستكشف الـ API التفاعلي: `/api/docs`
+  - مواصفات OpenAPI 3.0: `/api/v1/openapi.json`
+  - تصدير الكتالوج الفلسطيني الموثق (JSON/CSV): `/api/v1/catalog/export`
 
 ---
 

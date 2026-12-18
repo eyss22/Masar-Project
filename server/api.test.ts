@@ -2058,4 +2058,80 @@ test('Palestinian Higher Education Catalog covers Gaza, West Bank & Jerusalem, h
   }
 });
 
+test('Public /api/v1 discovery, OpenAPI 3.0, interactive /api/docs, CORS, and JSON/CSV export work without login while protecting incomplete & admin data', async () => {
+  const srv = await createTestServer();
+  try {
+    // 1. Public discovery manifest & OpenAPI 3.0 JSON
+    const rootRes = await fetch(`${srv.baseUrl}/api/v1`);
+    assert.equal(rootRes.status, 200);
+    assert.equal(rootRes.headers.get('access-control-allow-origin'), '*');
+    const rootJson = (await rootRes.json()) as {
+      service: string;
+      corsPublicRead: boolean;
+      counts: { universities: number; faculties: number; academicPrograms: number };
+    };
+    assert.equal(rootJson.service, 'masar-palestinian-academic-api');
+    assert.equal(rootJson.corsPublicRead, true);
+    assert.ok(rootJson.counts.universities >= 30);
+    assert.ok(rootJson.counts.faculties >= 150);
+    assert.ok(rootJson.counts.academicPrograms >= 350);
+
+    const openApiRes = await fetch(`${srv.baseUrl}/api/v1/openapi.json`);
+    assert.equal(openApiRes.status, 200);
+    assert.equal(openApiRes.headers.get('access-control-allow-origin'), '*');
+    const openApi = (await openApiRes.json()) as { openapi: string; paths: Record<string, unknown> };
+    assert.equal(openApi.openapi, '3.0.3');
+    assert.ok(openApi.paths['/api/v1/universities']);
+    assert.ok(openApi.paths['/api/v1/catalog/export']);
+
+    // 2. Interactive /api/docs HTML page
+    const docsRes = await fetch(`${srv.baseUrl}/api/docs`);
+    assert.equal(docsRes.status, 200);
+    const docsHtml = await docsRes.text();
+    assert.ok(docsHtml.includes('MASAR'));
+    assert.ok(docsHtml.includes('/api/v1/openapi.json'));
+
+    // 3. Unauthenticated public read + CORS OPTIONS preflight + strict hiding of incomplete institutions even if includeInactive=true is passed
+    const optRes = await fetch(`${srv.baseUrl}/api/v1/universities`, { method: 'OPTIONS' });
+    assert.equal(optRes.status, 204);
+    assert.equal(optRes.headers.get('access-control-allow-origin'), '*');
+
+    const pubUnisRes = await fetch(`${srv.baseUrl}/api/v1/universities?perPage=200&includeInactive=true`);
+    assert.equal(pubUnisRes.status, 200);
+    assert.equal(pubUnisRes.headers.get('access-control-allow-origin'), '*');
+    const pubUnis = (await pubUnisRes.json()) as { data: Array<{ id: number; name_en: string }> };
+    assert.ok(pubUnis.data.length >= 30);
+    assert.equal(
+      pubUnis.data.some((u) => u.name_en.includes('Al-Dawa') || u.name_en.includes('Rawdah')),
+      false
+    );
+
+    const gazaExportJsonRes = await fetch(`${srv.baseUrl}/api/v1/catalog/export?region=gaza&format=json`);
+    assert.equal(gazaExportJsonRes.status, 200);
+    const gazaExport = (await gazaExportJsonRes.json()) as {
+      regionFilter: string;
+      totalUniversities: number;
+      totalPrograms: number;
+    };
+    assert.equal(gazaExport.regionFilter, 'gaza');
+    assert.ok(gazaExport.totalUniversities >= 10);
+    assert.ok(gazaExport.totalPrograms >= 100);
+
+    const csvExportRes = await fetch(`${srv.baseUrl}/api/v1/catalog/export?region=jerusalem&format=csv`);
+    assert.equal(csvExportRes.status, 200);
+    assert.ok((csvExportRes.headers.get('content-type') || '').includes('text/csv'));
+    const csvText = await csvExportRes.text();
+    assert.ok(csvText.includes('university_ar,university_en,region'));
+    assert.ok(csvText.includes('jerusalem'));
+
+    // 4. Admin routes remain strictly protected (401 + no wildcard CORS)
+    const adminBlocked = await fetch(`${srv.baseUrl}/api/v1/admin/overview`);
+    assert.equal(adminBlocked.status, 401);
+    assert.equal(adminBlocked.headers.get('access-control-allow-origin'), null);
+  } finally {
+    await srv.close();
+  }
+});
+
+
 

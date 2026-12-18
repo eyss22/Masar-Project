@@ -12,6 +12,7 @@ import { createProductivityRouter } from './server/routes/productivity.ts';
 import { createAccountRouter } from './server/routes/account.ts';
 import { createAdminRouter } from './server/routes/admin.ts';
 import { createV1Router } from './server/routes/v1.ts';
+import { renderApiDocsHtml } from './server/routes/v1Docs.ts';
 
 export function createMasarApp(customDbPath?: string) {
   const db = getDb(customDbPath);
@@ -34,6 +35,14 @@ export function createMasarApp(customDbPath?: string) {
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, service: 'masar', timestamp: new Date().toISOString() });
+  });
+
+  app.get('/api/docs', (req, res) => {
+    const host = String(req.get('x-forwarded-host') || req.get('host') || 'localhost:3000').split(',')[0].trim();
+    const proto = String(req.get('x-forwarded-proto') || req.protocol || 'http').split(',')[0].trim();
+    const safeHost = host.replace(/[^a-zA-Z0-9.:-]/g, '') || 'localhost:3000';
+    const origin = `${proto === 'https' ? 'https' : 'http'}://${safeHost}`;
+    res.type('html').send(renderApiDocsHtml(origin));
   });
 
   app.use('/api/auth', createAuthRouter());

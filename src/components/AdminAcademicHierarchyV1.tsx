@@ -795,17 +795,36 @@ export const AdminAcademicHierarchyV1: React.FC<{
           </p>
         </div>
 
-        <SegmentedControl
-          value={subTab}
-          onChange={(v) => setSubTab(v as typeof subTab)}
-          options={[
-            { id: 'hierarchy', label: isAr ? 'الهيكل والبرامج' : 'Hierarchy & Programs' },
-            { id: 'verification', label: isAr ? 'المراجعة والتحقق' : 'Review & Verify' },
-            { id: 'sources', label: isAr ? 'المصادر الرسمية' : 'Sources' },
-            { id: 'duplicates', label: isAr ? 'كشف التكرار' : 'Duplicates' },
-            { id: 'import', label: isAr ? 'استيراد CSV/JSON' : 'CSV/JSON Import' },
-          ]}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href="/api/docs"
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-[#CBD5E1] bg-white text-[#1E40AF] hover:bg-[#EFF6FF] transition-colors"
+          >
+            <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{isAr ? 'توثيق API التفاعلي' : 'API Explorer'}</span>
+          </a>
+          <a
+            href="/api/v1/catalog/export?format=json"
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-[#CBD5E1] bg-white text-[#0F172A] hover:bg-[#F8FAFC] transition-colors"
+          >
+            <span>{isAr ? 'تصدير JSON' : 'Export JSON'}</span>
+          </a>
+          <SegmentedControl
+            value={subTab}
+            onChange={(v) => setSubTab(v as typeof subTab)}
+            options={[
+              { id: 'hierarchy', label: isAr ? 'الهيكل والبرامج' : 'Hierarchy & Programs' },
+              { id: 'verification', label: isAr ? 'المراجعة والتحقق' : 'Review & Verify' },
+              { id: 'sources', label: isAr ? 'المصادر الرسمية' : 'Sources' },
+              { id: 'duplicates', label: isAr ? 'كشف التكرار' : 'Duplicates' },
+              { id: 'import', label: isAr ? 'استيراد CSV/JSON' : 'CSV/JSON Import' },
+            ]}
+          />
+        </div>
       </div>
 
       {overview && (

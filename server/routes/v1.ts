@@ -5,7 +5,6 @@ import {
   auditLog,
   isSafeExternalUrl,
   requireAdmin,
-  requireAuth,
   type AuthenticatedRequest,
 } from '../security.ts';
 import { slugifyCatalogName } from '../palestinianCatalog.ts';
@@ -22,6 +21,23 @@ import {
   importAcademicCatalogRows,
   scanMajorDuplicates,
 } from '../services/academicHierarchyService.ts';
+import { buildOpenApiSpec, renderApiDocsHtml } from './v1Docs.ts';
+
+function resolveRequestOrigin(req: { protocol: string; get: (name: string) => string | undefined }): string {
+  const host = (req.get('x-forwarded-host') || req.get('host') || 'localhost:3000').split(',')[0].trim();
+  const proto = (req.get('x-forwarded-proto') || req.protocol || 'http').split(',')[0].trim();
+  const safeHost = host.replace(/[^a-zA-Z0-9.:-]/g, '') || 'localhost:3000';
+  const safeProto = proto === 'https' ? 'https' : 'http';
+  return `${safeProto}://${safeHost}`;
+}
+
+function csvCell(val: unknown): string {
+  const s = String(val ?? '');
+  if (s.includes(',') || s.includes('"') || s.includes('\n') || s.includes('\r')) {
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+  return s;
+}
 
 function isAdminUser(req: AuthenticatedRequest): boolean {
   return req.authUser?.role === 'super_admin';
@@ -57,11 +73,321 @@ function attachSourcesToPrograms(db: DatabaseSync, programs: Array<Record<string
 export function createV1Router(): Router {
   const router = Router();
 
+  // Scoped CORS + Cache-Control ONLY for public read-only catalog & discovery endpoints
+  router.use((req, res, next) => {
+    const isAdminOrPrivate = req.path.startsWith('/admin') || req.path.startsWith('/student');
+    if (!isAdminOrPrivate && (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS')) {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
+      if (req.method === 'OPTIONS') {
+        res.status(204).end();
+        return;
+      }
+      if (req.query.includeInactive !== 'true' && req.query.activeOnly !== 'false') {
+        res.setHeader('Cache-Control', 'public, max-age=300');
+      }
+    }
+    next();
+  });
+
   // =========================================================================
-  // Public-Authenticated Academic Hierarchy Read Endpoints (/api/v1/*)
+  // API Discovery, OpenAPI 3.0 Spec, Interactive Docs & Portable Catalog Export
   // =========================================================================
 
-  router.get('/universities', requireAuth, (req, res) => {
+  router.get('/', (req, res) => {
+    const db = (req as AuthenticatedRequest).db;
+    const origin = resolveRequestOrigin(req);
+    const counts = {
+      universities: (
+        db
+          .prepare(
+            "SELECT COUNT(*) AS c FROM universities WHERE status = 'published' AND is_active = 1 AND COALESCE(verification_status, 'verified') = 'verified'"
+          )
+          .get() as { c: number }
+      ).c,
+      faculties: (
+        db
+          .prepare(
+            `SELECT COUNT(*) AS c
+             FROM faculties f
+             JOIN universities u ON u.id = f.university_id
+             WHERE f.status = 'published' AND f.is_active = 1 AND COALESCE(f.verification_status, 'verified') = 'verified'
+               AND u.status = 'published' AND u.is_active = 1 AND COALESCE(u.verification_status, 'verified') = 'verified'`
+          )
+          .get() as { c: number }
+      ).c,
+      departments: (
+        db
+          .prepare(
+            `SELECT COUNT(*) AS c
+             FROM departments d
+             JOIN faculties f ON f.id = d.faculty_id
+             JOIN universities u ON u.id = f.university_id
+             WHERE d.status = 'published' AND d.is_active = 1 AND COALESCE(d.verification_status, 'verified') = 'verified'
+               AND f.status = 'published' AND f.is_active = 1 AND COALESCE(f.verification_status, 'verified') = 'verified'
+               AND u.status = 'published' AND u.is_active = 1 AND COALESCE(u.verification_status, 'verified') = 'verified'`
+          )
+          .get() as { c: number }
+      ).c,
+      majors: (
+        db
+          .prepare(
+            `SELECT COUNT(*) AS c
+             FROM majors m
+             JOIN departments d ON d.id = m.department_id
+             JOIN faculties f ON f.id = d.faculty_id
+             JOIN universities u ON u.id = f.university_id
+             WHERE m.status = 'published' AND m.is_active = 1 AND COALESCE(m.verification_status, 'verified') = 'verified'
+               AND d.status = 'published' AND d.is_active = 1 AND COALESCE(d.verification_status, 'verified') = 'verified'
+               AND f.status = 'published' AND f.is_active = 1 AND COALESCE(f.verification_status, 'verified') = 'verified'
+               AND u.status = 'published' AND u.is_active = 1 AND COALESCE(u.verification_status, 'verified') = 'verified'`
+          )
+          .get() as { c: number }
+      ).c,
+      academicPrograms: (
+        db
+          .prepare(
+            `SELECT COUNT(*) AS c
+             FROM academic_programs ap
+             JOIN majors m ON m.id = ap.major_id
+             JOIN departments d ON d.id = m.department_id
+             JOIN faculties f ON f.id = d.faculty_id
+             JOIN universities u ON u.id = ap.university_id
+             WHERE ap.status = 'published' AND ap.is_active = 1 AND COALESCE(ap.verification_status, 'verified') = 'verified'
+               AND m.is_active = 1 AND COALESCE(m.verification_status, 'verified') = 'verified'
+               AND d.is_active = 1 AND f.is_active = 1 AND COALESCE(f.verification_status, 'verified') = 'verified'
+               AND u.is_active = 1 AND COALESCE(u.verification_status, 'verified') = 'verified'`
+          )
+          .get() as { c: number }
+      ).c,
+    };
+
+    res.json({
+      service: 'masar-palestinian-academic-api',
+      version: '1.0.0',
+      corsPublicRead: true,
+      baseUrl: `${origin}/api/v1`,
+      docsUrl: `${origin}/api/docs`,
+      openApiUrl: `${origin}/api/v1/openapi.json`,
+      exportUrls: {
+        json: `${origin}/api/v1/catalog/export?format=json`,
+        csv: `${origin}/api/v1/catalog/export?format=csv`,
+      },
+      regions: ['gaza', 'west_bank', 'jerusalem', 'national'],
+      counts,
+      endpoints: {
+        universities: '/api/v1/universities',
+        universityDetail: '/api/v1/universities/{id}',
+        universityFaculties: '/api/v1/universities/{id}/faculties',
+        facultyDepartments: '/api/v1/faculties/{id}/departments',
+        facultyMajors: '/api/v1/faculties/{id}/majors',
+        departmentMajors: '/api/v1/departments/{id}/majors',
+        majors: '/api/v1/majors',
+        academicDegrees: '/api/v1/academic-degrees',
+        academicPrograms: '/api/v1/academic-programs',
+        catalogExport: '/api/v1/catalog/export',
+        openApi: '/api/v1/openapi.json',
+      },
+    });
+  });
+
+  router.get('/openapi.json', (req, res) => {
+    res.json(buildOpenApiSpec(resolveRequestOrigin(req)));
+  });
+
+  router.get('/docs', (req, res) => {
+    res.type('html').send(renderApiDocsHtml(resolveRequestOrigin(req)));
+  });
+
+  router.get('/catalog/export', (req, res) => {
+    const db = (req as AuthenticatedRequest).db;
+    const region = String(req.query.region ?? '').trim().toLowerCase();
+    const format = String(req.query.format ?? 'json').trim().toLowerCase();
+    const hasRegion = region === 'gaza' || region === 'west_bank' || region === 'jerusalem' || region === 'national';
+
+    const flatRows = db
+      .prepare(
+        `SELECT u.id AS university_id, u.slug AS university_slug, u.name_ar AS university_ar, u.name_en AS university_en,
+                u.region, u.city, u.governorate_ar, u.governorate_en, u.institution_type, u.official_website,
+                f.id AS faculty_id, f.name_ar AS faculty_ar, f.name_en AS faculty_en,
+                d.id AS department_id, d.name_ar AS department_ar, d.name_en AS department_en,
+                m.id AS major_id, m.name_ar AS major_ar, m.name_en AS major_en,
+                deg.code AS degree_code, deg.name_ar AS degree_ar, deg.name_en AS degree_en,
+                ap.id AS academic_program_id, ap.total_credits, ap.study_years, ap.language,
+                COALESCE(u.source_url, f.source_url, m.source_url) AS source_url
+         FROM academic_programs ap
+         JOIN universities u ON u.id = ap.university_id
+         JOIN majors m ON m.id = ap.major_id
+         JOIN departments d ON d.id = m.department_id
+         JOIN faculties f ON f.id = d.faculty_id
+         JOIN academic_degrees deg ON deg.id = ap.academic_degree_id
+         WHERE u.status = 'published' AND u.is_active = 1 AND COALESCE(u.verification_status, 'verified') = 'verified'
+           AND f.status = 'published' AND f.is_active = 1 AND COALESCE(f.verification_status, 'verified') = 'verified'
+           AND d.status = 'published' AND d.is_active = 1 AND COALESCE(d.verification_status, 'verified') = 'verified'
+           AND m.status = 'published' AND m.is_active = 1 AND COALESCE(m.verification_status, 'verified') = 'verified'
+           AND ap.status = 'published' AND ap.is_active = 1 AND COALESCE(ap.verification_status, 'verified') = 'verified'
+           ${hasRegion ? 'AND u.region = ?' : ''}
+         ORDER BY CASE u.region WHEN 'gaza' THEN 1 WHEN 'west_bank' THEN 2 WHEN 'jerusalem' THEN 3 ELSE 4 END,
+                  u.id ASC, f.id ASC, d.id ASC, m.id ASC, deg.sort_order ASC`
+      )
+      .all(...(hasRegion ? [region] : [])) as Array<Record<string, unknown>>;
+
+    if (format === 'csv') {
+      const headers = [
+        'university_ar',
+        'university_en',
+        'region',
+        'city',
+        'governorate_ar',
+        'institution_type',
+        'official_website',
+        'faculty_ar',
+        'faculty_en',
+        'department_ar',
+        'department_en',
+        'major_ar',
+        'major_en',
+        'degree_code',
+        'credits',
+        'study_years',
+        'language',
+        'source_url',
+      ];
+      const lines = [headers.join(',')];
+      for (const r of flatRows) {
+        lines.push(
+          [
+            csvCell(r.university_ar),
+            csvCell(r.university_en),
+            csvCell(r.region),
+            csvCell(r.city),
+            csvCell(r.governorate_ar),
+            csvCell(r.institution_type),
+            csvCell(r.official_website),
+            csvCell(r.faculty_ar),
+            csvCell(r.faculty_en),
+            csvCell(r.department_ar),
+            csvCell(r.department_en),
+            csvCell(r.major_ar),
+            csvCell(r.major_en),
+            csvCell(r.degree_code),
+            csvCell(r.total_credits),
+            csvCell(r.study_years),
+            csvCell(r.language),
+            csvCell(r.source_url),
+          ].join(',')
+        );
+      }
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="masar-palestinian-catalog.csv"');
+      res.send('\uFEFF' + lines.join('\n'));
+      return;
+    }
+
+    const uniMap = new Map<number, {
+      id: number;
+      slug: unknown;
+      name_ar: unknown;
+      name_en: unknown;
+      region: unknown;
+      city: unknown;
+      governorate_ar: unknown;
+      governorate_en: unknown;
+      institution_type: unknown;
+      official_website: unknown;
+      faculties: Map<number, {
+        id: number;
+        name_ar: unknown;
+        name_en: unknown;
+        departments: Map<number, {
+          id: number;
+          name_ar: unknown;
+          name_en: unknown;
+          majors: Map<number, {
+            id: number;
+            name_ar: unknown;
+            name_en: unknown;
+            programs: Array<Record<string, unknown>>;
+          }>;
+        }>;
+      }>;
+    }>();
+
+    for (const r of flatRows) {
+      const uid = Number(r.university_id);
+      let u = uniMap.get(uid);
+      if (!u) {
+        u = {
+          id: uid,
+          slug: r.university_slug,
+          name_ar: r.university_ar,
+          name_en: r.university_en,
+          region: r.region,
+          city: r.city,
+          governorate_ar: r.governorate_ar,
+          governorate_en: r.governorate_en,
+          institution_type: r.institution_type,
+          official_website: r.official_website,
+          faculties: new Map(),
+        };
+        uniMap.set(uid, u);
+      }
+      const fid = Number(r.faculty_id);
+      let f = u.faculties.get(fid);
+      if (!f) {
+        f = { id: fid, name_ar: r.faculty_ar, name_en: r.faculty_en, departments: new Map() };
+        u.faculties.set(fid, f);
+      }
+      const did = Number(r.department_id);
+      let d = f.departments.get(did);
+      if (!d) {
+        d = { id: did, name_ar: r.department_ar, name_en: r.department_en, majors: new Map() };
+        f.departments.set(did, d);
+      }
+      const mid = Number(r.major_id);
+      let m = d.majors.get(mid);
+      if (!m) {
+        m = { id: mid, name_ar: r.major_ar, name_en: r.major_en, programs: [] };
+        d.majors.set(mid, m);
+      }
+      m.programs.push({
+        id: r.academic_program_id,
+        degree_code: r.degree_code,
+        degree_ar: r.degree_ar,
+        degree_en: r.degree_en,
+        total_credits: r.total_credits,
+        study_years: r.study_years,
+        language: r.language,
+        source_url: r.source_url,
+      });
+    }
+
+    const universities = Array.from(uniMap.values()).map((u) => ({
+      ...u,
+      faculties: Array.from(u.faculties.values()).map((f) => ({
+        ...f,
+        departments: Array.from(f.departments.values()).map((d) => ({
+          ...d,
+          majors: Array.from(d.majors.values()),
+        })),
+      })),
+    }));
+
+    res.json({
+      exportedAt: new Date().toISOString(),
+      regionFilter: hasRegion ? region : 'all',
+      totalPrograms: flatRows.length,
+      totalUniversities: universities.length,
+      universities,
+    });
+  });
+
+  // =========================================================================
+  // Public Academic Hierarchy Read Endpoints (/api/v1/*)
+  // =========================================================================
+
+  router.get('/universities', (req, res) => {
     const authReq = req as AuthenticatedRequest;
     const db = authReq.db;
     const q = String(req.query.q ?? '').trim();
@@ -130,8 +456,8 @@ export function createV1Router(): Router {
     });
   });
 
-  router.get('/universities/:id', requireAuth, (req, res) => {
-    const authReq = req as AuthenticatedRequest;
+  router.get('/universities/:id', (req, res) => {
+    const authReq = req as unknown as AuthenticatedRequest;
     const db = authReq.db;
     const uniId = Number(req.params.id);
     if (!Number.isInteger(uniId) || uniId <= 0) {
@@ -178,8 +504,8 @@ export function createV1Router(): Router {
     res.json({ data: { ...university, faculties } });
   });
 
-  router.get('/universities/:id/faculties', requireAuth, (req, res) => {
-    const authReq = req as AuthenticatedRequest;
+  router.get('/universities/:id/faculties', (req, res) => {
+    const authReq = req as unknown as AuthenticatedRequest;
     const db = authReq.db;
     const uniId = Number(req.params.id);
     if (!Number.isInteger(uniId) || uniId <= 0) {
@@ -235,8 +561,8 @@ export function createV1Router(): Router {
     res.json({ data, university });
   });
 
-  router.get('/faculties/:id/departments', requireAuth, (req, res) => {
-    const authReq = req as AuthenticatedRequest;
+  router.get('/faculties/:id/departments', (req, res) => {
+    const authReq = req as unknown as AuthenticatedRequest;
     const db = authReq.db;
     const facultyId = Number(req.params.id);
     if (!Number.isInteger(facultyId) || facultyId <= 0) {
@@ -285,8 +611,8 @@ export function createV1Router(): Router {
   });
 
   // Direct Faculty (College) -> Majors (Specializations) dependent cascade for students & admins
-  router.get('/faculties/:id/majors', requireAuth, (req, res) => {
-    const authReq = req as AuthenticatedRequest;
+  router.get('/faculties/:id/majors', (req, res) => {
+    const authReq = req as unknown as AuthenticatedRequest;
     const db = authReq.db;
     const facultyId = Number(req.params.id);
     if (!Number.isInteger(facultyId) || facultyId <= 0) {
@@ -384,8 +710,8 @@ export function createV1Router(): Router {
     res.json({ data, faculty });
   });
 
-  router.get('/departments/:id/majors', requireAuth, (req, res) => {
-    const authReq = req as AuthenticatedRequest;
+  router.get('/departments/:id/majors', (req, res) => {
+    const authReq = req as unknown as AuthenticatedRequest;
     const db = authReq.db;
     const departmentId = Number(req.params.id);
     if (!Number.isInteger(departmentId) || departmentId <= 0) {
@@ -473,7 +799,7 @@ export function createV1Router(): Router {
     res.json({ data, department });
   });
 
-  router.get('/majors', requireAuth, (req, res) => {
+  router.get('/majors', (req, res) => {
     const authReq = req as AuthenticatedRequest;
     const db = authReq.db;
     const includeInactive = isAdminUser(authReq) && req.query.includeInactive === 'true';
@@ -557,7 +883,7 @@ export function createV1Router(): Router {
     });
   });
 
-  router.get('/academic-degrees', requireAuth, (req, res) => {
+  router.get('/academic-degrees', (req, res) => {
     const authReq = req as AuthenticatedRequest;
     const includeInactive = isAdminUser(authReq) && req.query.includeInactive === 'true';
     const data = authReq.db
@@ -571,7 +897,7 @@ export function createV1Router(): Router {
     res.json({ data });
   });
 
-  router.get('/academic-programs', requireAuth, (req, res) => {
+  router.get('/academic-programs', (req, res) => {
     const authReq = req as AuthenticatedRequest;
     const db = authReq.db;
     const includeInactive = isAdminUser(authReq) && req.query.activeOnly === 'false';

@@ -1,28 +1,38 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import type { Locale, MeResponse, NavSection } from './types/masar';
 import { ApiError, apiFetch } from './utils/api';
 import { translateError } from './i18n/translations';
-import { ErrorState } from './components/ui/DesignSystem';
+import { ErrorState, LoadingSkeleton } from './components/ui/DesignSystem';
 import { WelcomeAuth } from './components/WelcomeAuth';
 import { LayoutShell } from './components/LayoutShell';
-import { OnboardingWizard } from './components/OnboardingWizard';
-import { DashboardView } from './components/DashboardView';
-import { AcademicPlanView } from './components/AcademicPlanView';
-import { AcademicProgressView } from './components/AcademicProgressView';
-import { GpaCalculatorView } from './components/GpaCalculatorView';
-import { CalendarView } from './components/CalendarView';
-import { LibraryView } from './components/LibraryView';
-import { DailyMasarView } from './components/DailyMasarView';
-import { ExploreView } from './components/ExploreView';
-import { IntelligenceView } from './components/IntelligenceView';
-import { GuidanceView } from './components/GuidanceView';
-import {
-  ForcePasswordChangeView,
-  NotificationsView,
-  ProfilePrivacyView,
-  SubscriptionView,
-} from './components/AccountViews';
-import { AdminConsoleView, type AdminTab } from './components/AdminConsoleView';
+import type { AdminTab } from './components/AdminConsoleView';
+
+const OnboardingWizard = lazy(() => import('./components/OnboardingWizard').then((m) => ({ default: m.OnboardingWizard })));
+const DashboardView = lazy(() => import('./components/DashboardView').then((m) => ({ default: m.DashboardView })));
+const AcademicPlanView = lazy(() => import('./components/AcademicPlanView').then((m) => ({ default: m.AcademicPlanView })));
+const AcademicProgressView = lazy(() => import('./components/AcademicProgressView').then((m) => ({ default: m.AcademicProgressView })));
+const GpaCalculatorView = lazy(() => import('./components/GpaCalculatorView').then((m) => ({ default: m.GpaCalculatorView })));
+const CalendarView = lazy(() => import('./components/CalendarView').then((m) => ({ default: m.CalendarView })));
+const LibraryView = lazy(() => import('./components/LibraryView').then((m) => ({ default: m.LibraryView })));
+const DailyMasarView = lazy(() => import('./components/DailyMasarView').then((m) => ({ default: m.DailyMasarView })));
+const ExploreView = lazy(() => import('./components/ExploreView').then((m) => ({ default: m.ExploreView })));
+const IntelligenceView = lazy(() => import('./components/IntelligenceView').then((m) => ({ default: m.IntelligenceView })));
+const GuidanceView = lazy(() => import('./components/GuidanceView').then((m) => ({ default: m.GuidanceView })));
+const ForcePasswordChangeView = lazy(() =>
+  import('./components/AccountViews').then((m) => ({ default: m.ForcePasswordChangeView }))
+);
+const NotificationsView = lazy(() =>
+  import('./components/AccountViews').then((m) => ({ default: m.NotificationsView }))
+);
+const ProfilePrivacyView = lazy(() =>
+  import('./components/AccountViews').then((m) => ({ default: m.ProfilePrivacyView }))
+);
+const SubscriptionView = lazy(() =>
+  import('./components/AccountViews').then((m) => ({ default: m.SubscriptionView }))
+);
+const AdminConsoleView = lazy(() =>
+  import('./components/AdminConsoleView').then((m) => ({ default: m.AdminConsoleView }))
+);
 
 const ADMIN_SECTION_TO_TAB: Record<string, AdminTab> = {
   admin: 'reports',
@@ -147,12 +157,14 @@ export default function App() {
 
   if (user.mustChangePassword) {
     return (
-      <ForcePasswordChangeView
-        locale={locale}
-        user={user}
-        onSuccess={refreshMe}
-        onLogout={() => void handleLogout()}
-      />
+      <Suspense fallback={<div className="p-6"><LoadingSkeleton rows={4} /></div>}>
+        <ForcePasswordChangeView
+          locale={locale}
+          user={user}
+          onSuccess={refreshMe}
+          onLogout={() => void handleLogout()}
+        />
+      </Suspense>
     );
   }
 
@@ -283,7 +295,9 @@ export default function App() {
       unreadNotifications={me.unreadNotifications ?? 0}
       onLogout={() => void handleLogout()}
     >
-      {renderContent()}
+      <Suspense fallback={<LoadingSkeleton rows={5} />}>
+        {renderContent()}
+      </Suspense>
     </LayoutShell>
   );
 }
